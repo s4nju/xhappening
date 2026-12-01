@@ -1,0 +1,35 @@
+{
+  "$schema": "https://turbo.build/schema.json",
+  "ui": "tui",
+  "globalEnv": ["NODE_ENV"],
+  "tasks": {
+    "build": {
+      "dependsOn": ["^build"],
+      "env": [
+        "PUBLIC_API_URL",
+        "PUBLIC_CDN_URL",
+        "PUBLIC_SITE_URL",
+        "PUBLIC_TURNSTILE_SITE_KEY",
+        "VITE_API_URL",
+        "VITE_PUBLIC_SITE_URL",
+        "VITE_CDN_URL"
+      ],
+      "outputs": ["dist/**", ".astro/**"]
+    },
+    "typecheck": {
+      "dependsOn": ["^typecheck"],
+      "outputs": []
+    },
+    "lint": {
+      "dependsOn": ["^lint"],
+      "outputs": []
+    },
+    "dev": {
+      "cache": false,
+      "persistent": true
+    },
+    "sync:types": {
+      "cache": false
+    }
+  }
+}

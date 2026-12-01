@@ -1,0 +1,170 @@
+---
+import type { Receipt } from '@/lib/api';
+import { formatCompactNumber, formatTimeET } from '@/lib/constants';
+
+interface Props {
+  receipt: Receipt;
+  index: number;
+}
+
+const { receipt, index } = Astro.props;
+const metrics = receipt.engagement_snapshot ?? {};
+const platformLabel =
+  receipt.platform === 'x'
+    ? 'X / TWITTER RECEIPT'
+    : receipt.platform === 'reddit'
+      ? 'REDDIT RECEIPT'
+      : receipt.platform === 'bluesky'
+        ? 'BLUESKY RECEIPT'
+        : 'SOURCE ARTICLE';
+const receiptNum = String(index + 1).padStart(2, '0');
+---
+
+<article
+  class:list={[
+    'border bg-[#111114] p-4 sm:p-5 rounded-[2px] transition-colors',
+    receipt.is_deleted ? 'border-[#EF4444]/60' : 'border-[#26262C]',
+  ]}
+  data-receipt-id={receipt.id}
+>
+  {/* Evidence Header Bar */}
+  <div class="flex flex-wrap items-center justify-between gap-2 pb-3 mb-3 border-b border-[#26262C]">
+    <div class="flex items-center gap-2.5 min-w-0">
+      <span class="wire-mono text-[11px] text-[#71717A]">#{receiptNum}</span>
+      <span class="wire-mono text-[11px] tracking-wider uppercase text-[#9CA3AF]">
+        {platformLabel}
+      </span>
+      {receipt.is_deleted ? (
+        <span class="wire-stamp bg-[#EF4444]/15 text-[#EF4444] border border-[#EF4444]/60">
+          ● DELETED — ARCHIVED
+        </span>
+      ) : (
+        <span class="wire-stamp bg-[#10B981]/10 text-[#10B981] border border-[#10B981]/40">
+          ● LIVE AT CAPTURE
+        </span>
+      )}
+    </div>
+
+    {receipt.posted_at && (
+      <time
+        datetime={receipt.posted_at}
+        data-local-time={receipt.posted_at}
+        class="wire-mono text-[11px] text-[#9CA3AF]"
+      >
+        {formatTimeET(receipt.posted_at)}
+      </time>
+    )}
+  </div>
+
+  {/* Author Identity Row (Persisted DB Snapshot — zero external X JS embeds) */}
+  <div class="flex items-center justify-between gap-3 mb-3">
+    <div class="flex items-center gap-3 min-w-0">
+      <div class="h-9 w-9 shrink-0 rounded-[2px] border border-[#26262C] bg-[#1A1A1F] flex items-center justify-center wire-mono text-xs font-semibold text-[#F4F4F5]">
+        {receipt.author_avatar_url ? (
+          <img
+            src={receipt.author_avatar_url}
+            alt={receipt.author_name}
+            class="h-full w-full object-cover"
+            loading="lazy"
+          />
+        ) : (
+          receipt.author_name.slice(0, 2).toUpperCase()
+        )}
+      </div>
+      <div class="min-w-0">
+        <div class="font-semibold text-sm text-[#F4F4F5] truncate">{receipt.author_name}</div>
+        <div class="wire-mono text-xs text-[#D9FF00] truncate">{receipt.author_handle}</div>
+      </div>
+    </div>
+
+    {receipt.external_post_id && (
+      <span class="hidden sm:inline wire-mono text-[11px] text-[#71717A]">
+        ID:{receipt.external_post_id}
+      </span>
+    )}
+  </div>
+
+  {/* Persisted Text Body */}
+  <blockquote
+    class:list={[
+      'text-[15px] leading-relaxed whitespace-pre-line text-[#F4F4F5] pl-3.5 border-l-2 mb-3.5',
+      receipt.is_deleted ? 'border-[#EF4444]' : 'border-[#26262C]',
+    ]}
+  >
+    {receipt.content_snapshot}
+  </blockquote>
+
+  {/* Quoted Tweet Context (when present) */}
+  {receipt.quoted_snapshot && (
+    <div class="border border-[#26262C] bg-[#0A0A0B] p-3 mb-3.5 rounded-[2px]">
+      <div class="wire-mono text-[11px] text-[#9CA3AF] mb-1">
+        QUOTING <span class="text-[#F4F4F5]">{receipt.quoted_handle || '@account'}</span>
+      </div>
+      <p class="text-xs sm:text-[13px] text-[#A1A1AA] leading-relaxed">
+        {receipt.quoted_snapshot}
+      </p>
+    </div>
+  )}
+
+  {/* Optional R2 Archived Screenshot / Meme Thumbnail */}
+  {receipt.media_url && (
+    <div class="mb-3.5 border border-[#26262C] bg-[#0A0A0B] overflow-hidden rounded-[2px]">
+      <img
+        src={receipt.media_url}
+        alt={`Archived media from ${receipt.author_handle}`}
+        class="w-full max-h-[420px] object-contain bg-[#0A0A0B]"
+        loading="lazy"
+      />
+    </div>
+  )}
+
+  {/* Engagement Snapshot & Verification Links */}
+  <div class="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-[#26262C] wire-mono text-[11px]">
+    <div class="flex flex-wrap items-center gap-4 text-[#9CA3AF]">
+      {metrics.views !== undefined && (
+        <span>
+          <strong class="text-[#F4F4F5]">{formatCompactNumber(metrics.views)}</strong> VIEWS
+        </span>
+      )}
+      {metrics.likes !== undefined && (
+        <span>
+          <strong class="text-[#F4F4F5]">{formatCompactNumber(metrics.likes)}</strong> LIKES
+        </span>
+      )}
+      {metrics.reposts !== undefined && (
+        <span>
+          <strong class="text-[#F4F4F5]">{formatCompactNumber(metrics.reposts)}</strong> REPOSTS
+        </span>
+      )}
+      {metrics.replies !== undefined && (
+        <span>
+          <strong class="text-[#F4F4F5]">{formatCompactNumber(metrics.replies)}</strong> REPLIES
+        </span>
+      )}
+    </div>
+
+    <div class="flex items-center gap-3">
+      {receipt.archive_url && (
+        <a
+          href={receipt.archive_url}
+          target="_blank"
+          rel="noopener noreferrer"
+          class="text-[#D9FF00] hover:underline uppercase tracking-wider"
+        >
+          WAYBACK ARCHIVE ↗
+        </a>
+      )}
+      <a
+        href={receipt.source_url}
+        target="_blank"
+        rel="noopener noreferrer"
+        class:list={[
+          'hover:underline uppercase tracking-wider',
+          receipt.is_deleted ? 'text-[#9CA3AF] line-through' : 'text-[#F4F4F5]',
+        ]}
+      >
+        {receipt.is_deleted ? 'ORIGINAL URL (DELETED)' : 'VIEW ON X ↗'}
+      </a>
+    </div>
+  </div>
+</article>

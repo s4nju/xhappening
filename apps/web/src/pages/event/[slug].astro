@@ -1,0 +1,326 @@
+---
+import HeatStamp from '@/components/HeatStamp.astro';
+import ReceiptCard from '@/components/ReceiptCard.astro';
+import VerificationStamp from '@/components/VerificationStamp.astro';
+import BaseLayout from '@/layouts/BaseLayout.astro';
+import { fetchEventBySlug, getSiteUrl } from '@/lib/api';
+import {
+  CATEGORY_MAP,
+  ENTITY_TYPE_LABELS,
+  formatDisplayDate,
+  formatTimeET,
+} from '@/lib/constants';
+
+const { slug } = Astro.params;
+const event = slug ? await fetchEventBySlug(slug) : null;
+
+if (!event) {
+  Astro.response.status = 404;
+}
+
+const categoryInfo = event
+  ? (CATEGORY_MAP[event.category] ?? { label: event.category, shortLabel: event.category })
+  : null;
+
+const siteUrl = getSiteUrl();
+const jsonLd = event
+  ? {
+      '@context': 'https://schema.org',
+      '@type': 'NewsArticle',
+      headline: event.headline,
+      datePublished: event.published_at || event.updated_at,
+      dateModified: event.updated_at,
+      description: event.tldr_bullets[0] || event.origin_summary,
+      image: event.og_image_url ? [event.og_image_url] : undefined,
+      mainEntityOfPage: `${siteUrl}/event/${event.slug}`,
+      publisher: {
+        '@type': 'Organization',
+        name: 'What Happened on Twitter Today? (xhappening.com)',
+      },
+    }
+  : null;
+---
+
+<BaseLayout
+  title={event ? event.headline : 'Story Not Found'}
+  description={event ? event.tldr_bullets[0] || event.origin_summary : 'This story could not be found.'}
+  canonicalPath={event ? `/event/${event.slug}` : Astro.url.pathname}
+  ogImageUrl={event?.og_image_url ?? null}
+  activeCategory={event?.category ?? null}
+  editionDate={event?.edition_date ?? null}
+  jsonLd={jsonLd}
+>
+  {!event ? (
+    <section class="border border-[#26262C] bg-[#111114] p-10 rounded-[2px] text-center space-y-3">
+      <div class="wire-mono text-xs text-[#FF3B1D] uppercase">404 // WIRE ENTRY NOT FOUND</div>
+      <h1 class="font-display text-2xl font-bold">This event brief does not exist or is unpublished.</h1>
+      <a href="/" class="inline-block wire-mono text-xs text-[#D9FF00] hover:underline uppercase">
+        BACK TO TODAY’S EDITION →
+      </a>
+    </section>
+  ) : (
+    <article class="space-y-6">
+      {/* Breadcrumb Bar */}
+      <div class="flex flex-wrap items-center justify-between gap-2 wire-mono text-[11px] text-[#9CA3AF]">
+        <div class="flex flex-wrap items-center gap-2">
+          <a href={`/day/${event.edition_date}`} class="hover:text-[#F4F4F5]">
+            ← {formatDisplayDate(event.edition_date)} EDITION
+          </a>
+          <span class="text-[#52525B]">/</span>
+          <a href={`/category/${event.category}`} class="hover:text-[#F4F4F5] uppercase">
+            {categoryInfo?.label}
+          </a>
+        </div>
+
+        <button
+          type="button"
+          data-open-submission
+          data-submission-kind="error_report"
+          data-event-id={event.id}
+          data-event-headline={event.headline}
+          class="text-[#9CA3AF] hover:text-[#FF3B1D] uppercase cursor-pointer transition-colors"
+        >
+          [REPORT ERROR / ADD RECEIPT]
+        </button>
+      </div>
+
+      {/* Main Story Header Card */}
+      <header class="border border-[#26262C] bg-[#111114] p-5 sm:p-7 rounded-[2px] space-y-4">
+        <div class="flex flex-wrap items-center gap-2">
+          <HeatStamp tier={event.heat_tier} />
+          <a
+            href={`/category/${event.category}`}
+            class="wire-stamp bg-[#0A0A0B] text-[#E4E4E7] border border-[#26262C] hover:border-[#F4F4F5]/40"
+          >
+            {categoryInfo?.shortLabel}
+          </a>
+          <VerificationStamp status={event.verification_status} />
+          {event.is_autopilot && (
+            <span class="wire-stamp bg-[#1A1A1F] text-[#F59E0B] border border-[#F59E0B]/40">
+              AUTO-COMPILED
+            </span>
+          )}
+        </div>
+
+        <h1 class="font-display text-2xl sm:text-4xl font-bold leading-tight text-[#F4F4F5]">
+          {event.headline}
+        </h1>
+
+        <div class="flex flex-wrap items-center gap-x-4 gap-y-1 wire-mono text-[11px] text-[#9CA3AF] pt-2 border-t border-[#26262C]">
+          <span>EDITION: {formatDisplayDate(event.edition_date)} (ET)</span>
+          {event.published_at && (
+            <span>
+              FILED:{' '}
+              <time datetime={event.published_at} data-local-time={event.published_at}>
+                {formatTimeET(event.published_at)}
+              </time>
+            </span>
+          )}
+          <a href="#receipts" class="text-[#D9FF00] hover:underline">
+            {event.receipts.length} ARCHIVED RECEIPT{event.receipts.length === 1 ? '' : 'S'}
+          </a>
+        </div>
+
+        {/* Inline Correction Changelog Banner */}
+        {event.correction_note && (
+          <div class="border border-[#F59E0B]/60 bg-[#F59E0B]/10 p-3.5 rounded-[2px] space-y-1">
+            <div class="wire-mono text-[11px] font-semibold uppercase tracking-wider text-[#F59E0B]">
+              ● UPDATED / CORRECTED
+              {event.corrected_at && (
+                <span class="font-normal text-[#D4D4D8] ml-2">
+                  <time datetime={event.corrected_at} data-local-time={event.corrected_at}>
+                    {formatTimeET(event.corrected_at)}
+                  </time>
+                </span>
+              )}
+            </div>
+            <p class="text-xs sm:text-sm text-[#F4F4F5] leading-relaxed">{event.correction_note}</p>
+          </div>
+        )}
+      </header>
+
+      {/* Parent Story Arc Banner */}
+      {event.story_arc && (
+        <a
+          href={`/story/${event.story_arc.slug}`}
+          class="block border border-[#FF3B1D]/50 bg-[#111114] hover:bg-[#17171B] p-4 sm:p-5 rounded-[2px] transition-colors"
+        >
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+            <span class="wire-mono text-[11px] uppercase tracking-widest text-[#FF3B1D] font-semibold">
+              PART OF MULTI-DAY SAGA · DAY {event.story_arc.day_count} ({event.story_arc.status.toUpperCase()})
+            </span>
+            <span class="wire-mono text-xs text-[#D9FF00]">VIEW FULL TIMELINE →</span>
+          </div>
+          <div class="font-display text-lg font-bold text-[#F4F4F5] mb-1">
+            {event.story_arc.title}
+          </div>
+          <p class="text-xs sm:text-sm text-[#A1A1AA] line-clamp-2">
+            {event.story_arc.current_summary}
+          </p>
+        </a>
+      )}
+
+      {/* 10-Second TL;DR Bullets */}
+      {event.tldr_bullets.length > 0 && (
+        <section class="border border-[#26262C] bg-[#0A0A0B] p-5 sm:p-6 rounded-[2px]">
+          <h2 class="wire-mono text-[11px] uppercase tracking-widest text-[#D9FF00] mb-3.5">
+            [ 10-SECOND TL;DR ]
+          </h2>
+          <ul class="space-y-2.5">
+            {event.tldr_bullets.map((bullet, i) => (
+              <li class="flex items-start gap-3 text-sm sm:text-[15px] text-[#F4F4F5] leading-relaxed">
+                <span class="wire-mono text-xs text-[#FF3B1D] pt-1 shrink-0">
+                  0{i + 1}
+                </span>
+                <span>{bullet}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {/* How It Started & The Discourse Split */}
+      <div class="grid grid-cols-1 md:grid-cols-2 border border-[#26262C] rounded-[2px] overflow-hidden divide-y md:divide-y-0 md:divide-x divide-[#26262C]">
+        <section class="p-5 sm:p-6 bg-[#111114]">
+          <h2 class="wire-mono text-[11px] uppercase tracking-widest text-[#9CA3AF] mb-3">
+            01 // HOW IT STARTED
+          </h2>
+          <p class="text-sm sm:text-[15px] text-[#E4E4E7] leading-relaxed whitespace-pre-line">
+            {event.origin_summary}
+          </p>
+        </section>
+
+        <section class="p-5 sm:p-6 bg-[#111114]">
+          <h2 class="wire-mono text-[11px] uppercase tracking-widest text-[#9CA3AF] mb-3">
+            02 // THE DISCOURSE SPLIT
+          </h2>
+          <p class="text-sm sm:text-[15px] text-[#E4E4E7] leading-relaxed whitespace-pre-line">
+            {event.discourse_summary}
+          </p>
+        </section>
+      </div>
+
+      {/* Same-Day Updates Chronological Log */}
+      {event.updates.length > 0 && (
+        <section class="border border-[#26262C] bg-[#111114] p-5 sm:p-6 rounded-[2px]">
+          <div class="flex items-center justify-between gap-2 mb-4">
+            <h2 class="wire-mono text-[11px] uppercase tracking-widest text-[#FF3B1D] font-semibold">
+              [ SAME-DAY UPDATES · {event.updates.length} ESCALATION{event.updates.length === 1 ? '' : 'S'} ]
+            </h2>
+            <span class="wire-mono text-[10px] text-[#71717A] uppercase">CHRONOLOGICAL</span>
+          </div>
+
+          <ol class="relative border-l border-[#26262C] ml-2 space-y-4">
+            {event.updates.map((upd) => (
+              <li class="pl-5 relative">
+                <span
+                  class="absolute -left-[5px] top-1.5 h-2 w-2 rounded-full bg-[#D9FF00] border border-[#0A0A0B]"
+                  aria-hidden="true"
+                />
+                <div class="wire-mono text-[11px] text-[#D9FF00] mb-1">
+                  <time datetime={upd.occurred_at} data-local-time={upd.occurred_at}>
+                    {formatTimeET(upd.occurred_at)}
+                  </time>
+                </div>
+                <p class="text-sm text-[#E4E4E7] leading-relaxed">{upd.summary}</p>
+              </li>
+            ))}
+          </ol>
+        </section>
+      )}
+
+      {/* Custom Deletion-Proof Receipt Cards */}
+      <section id="receipts" class="space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h2 class="wire-mono text-[11px] uppercase tracking-widest text-[#F4F4F5] font-semibold">
+            [ DELETION-PROOF RECEIPTS · {event.receipts.length} ARCHIVED ]
+          </h2>
+          <span class="wire-mono text-[10px] text-[#71717A]">
+            PERSISTED TEXT SNAPSHOTS · ZERO LIVE X JS EMBEDS
+          </span>
+        </div>
+
+        {event.receipts.length > 0 ? (
+          <div class="space-y-3">
+            {event.receipts.map((receipt, idx) => (
+              <ReceiptCard receipt={receipt} index={idx} />
+            ))}
+          </div>
+        ) : (
+          <div class="border border-[#26262C] bg-[#111114] p-6 rounded-[2px] wire-mono text-xs text-[#9CA3AF]">
+            No post receipts attached yet. Have a primary link or screenshot?{' '}
+            <button
+              type="button"
+              data-open-submission
+              data-submission-kind="tip"
+              data-event-id={event.id}
+              data-event-headline={event.headline}
+              class="text-[#D9FF00] hover:underline uppercase cursor-pointer"
+            >
+              Submit a receipt →
+            </button>
+          </div>
+        )}
+      </section>
+
+      {/* Linked Entities / Key Players */}
+      {event.entities.length > 0 && (
+        <section class="border border-[#26262C] bg-[#111114] p-5 rounded-[2px]">
+          <h2 class="wire-mono text-[11px] uppercase tracking-widest text-[#9CA3AF] mb-3">
+            [ ENTITIES &amp; PLAYERS IN THIS STORY ]
+          </h2>
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            {event.entities.map((ent) => (
+              <a
+                href={`/who/${ent.slug}`}
+                class="border border-[#26262C] bg-[#0A0A0B] hover:border-[#D9FF00]/70 p-3.5 rounded-[2px] transition-colors block"
+              >
+                <div class="flex items-center justify-between gap-2 mb-1">
+                  <span class="font-display font-bold text-sm text-[#F4F4F5] truncate">
+                    {ent.name}
+                  </span>
+                  <span class="wire-mono text-[10px] text-[#71717A] uppercase shrink-0">
+                    {ENTITY_TYPE_LABELS[ent.entity_type] ?? ent.entity_type}
+                  </span>
+                </div>
+                <div class="flex items-center justify-between gap-2 wire-mono text-[11px]">
+                  <span class="text-[#D9FF00] truncate">{ent.x_handle || `/who/${ent.slug}`}</span>
+                  {ent.main_character_count > 0 && (
+                    <span class="text-[#FF3B1D] shrink-0">
+                      ★ {ent.main_character_count}× MC
+                    </span>
+                  )}
+                </div>
+              </a>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* Related Stories */}
+      {event.related_events.length > 0 && (
+        <section class="space-y-2.5">
+          <h2 class="wire-mono text-[11px] uppercase tracking-widest text-[#9CA3AF]">
+            [ RELATED WIRE ENTRIES ]
+          </h2>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            {event.related_events.map((rel) => (
+              <a
+                href={`/event/${rel.slug}`}
+                class="border border-[#26262C] bg-[#111114] hover:border-[#FF3B1D]/60 p-4 rounded-[2px] transition-colors block"
+              >
+                <div class="flex items-center justify-between gap-2 mb-1.5 wire-mono text-[10px] text-[#9CA3AF]">
+                  <span>{formatDisplayDate(rel.edition_date)}</span>
+                  <HeatStamp tier={rel.heat_tier} class="text-[10px] py-0.5 px-1.5" />
+                </div>
+                <div class="font-display font-bold text-sm sm:text-base text-[#F4F4F5] leading-snug">
+                  {rel.headline}
+                </div>
+              </a>
+            ))}
+          </div>
+        </section>
+      )}
+    </article>
+  )}
+</BaseLayout>

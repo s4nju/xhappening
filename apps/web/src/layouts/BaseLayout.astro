@@ -1,0 +1,99 @@
+---
+import '@/styles/global.css';
+import { getSiteUrl } from '@/lib/api';
+import CategoryBar from '@/components/CategoryBar.astro';
+import Footer from '@/components/Footer.astro';
+import InteractiveShell from '@/components/InteractiveShell.astro';
+import TickerHeader from '@/components/TickerHeader.astro';
+
+interface Props {
+  title: string;
+  description?: string;
+  canonicalPath?: string;
+  ogImageUrl?: string | null;
+  activeCategory?: string | null;
+  editionDate?: string | null;
+  storyCount?: number | null;
+  mainCharacterHandle?: string | null;
+  mainCharacterName?: string | null;
+  lastSweepAt?: string | null;
+  prevDate?: string | null;
+  nextDate?: string | null;
+  isAutopilotEdition?: boolean;
+  jsonLd?: Record<string, unknown> | null;
+}
+
+const {
+  title,
+  description = 'A fast, neutral, searchable daily directory of every major news story, viral moment, meme, and controversy on Twitter/X — with deletion-proof receipts.',
+  canonicalPath = Astro.url.pathname,
+  ogImageUrl = null,
+  activeCategory = null,
+  editionDate = null,
+  storyCount = null,
+  mainCharacterHandle = null,
+  mainCharacterName = null,
+  lastSweepAt = null,
+  prevDate = null,
+  nextDate = null,
+  isAutopilotEdition = false,
+  jsonLd = null,
+} = Astro.props;
+
+const siteUrl = getSiteUrl();
+const canonicalUrl = `${siteUrl}${canonicalPath.startsWith('/') ? canonicalPath : `/${canonicalPath}`}`;
+const fullTitle = title.includes('What Happened on Twitter Today?')
+  ? title
+  : `${title} — What Happened on Twitter Today?`;
+---
+
+<!doctype html>
+<html lang="en" class="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <title>{fullTitle}</title>
+    <meta name="description" content={description} />
+    <link rel="canonical" href={canonicalUrl} />
+
+    {/* Open Graph */}
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="What Happened on Twitter Today?" />
+    <meta property="og:title" content={fullTitle} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={canonicalUrl} />
+    {ogImageUrl && <meta property="og:image" content={ogImageUrl} />}
+
+    {/* Twitter Card */}
+    <meta name="twitter:card" content={ogImageUrl ? 'summary_large_image' : 'summary'} />
+    <meta name="twitter:title" content={fullTitle} />
+    <meta name="twitter:description" content={description} />
+    {ogImageUrl && <meta name="twitter:image" content={ogImageUrl} />}
+
+    {jsonLd && (
+      <script is:inline type="application/ld+json" set:html={JSON.stringify(jsonLd)} />
+    )}
+  </head>
+  <body class="bg-[#0A0A0B] text-[#F4F4F5] min-h-screen flex flex-col">
+    <TickerHeader
+      editionDate={editionDate}
+      storyCount={storyCount}
+      mainCharacterHandle={mainCharacterHandle}
+      mainCharacterName={mainCharacterName}
+      lastSweepAt={lastSweepAt}
+      prevDate={prevDate}
+      nextDate={nextDate}
+      isAutopilotEdition={isAutopilotEdition}
+    />
+
+    <CategoryBar activeCategory={activeCategory} />
+
+    <main class="flex-1 w-full max-w-6xl mx-auto px-4 pt-6">
+      <slot />
+    </main>
+
+    <Footer />
+    <InteractiveShell />
+  </body>
+</html>

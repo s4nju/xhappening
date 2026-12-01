@@ -1,0 +1,11 @@
+node_modules/
+.turbo/
+dist/
+.astro/
+.wrangler/
+.dev-r2/
+.env
+.env.local
+.DS_Store
+*.log
+*.tsbuildinfo

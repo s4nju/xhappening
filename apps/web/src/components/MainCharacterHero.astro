@@ -1,0 +1,122 @@
+---
+import type { DailyEditionPayload } from '@/lib/api';
+import { ENTITY_TYPE_LABELS } from '@/lib/constants';
+import HeatStamp from './HeatStamp.astro';
+import VerificationStamp from './VerificationStamp.astro';
+
+interface Props {
+  edition: DailyEditionPayload;
+}
+
+const { edition } = Astro.props;
+const mc = edition.main_character;
+const fallbackLead = edition.events[0] ?? null;
+---
+
+<section class="p-5 sm:p-6 bg-[#111114] flex flex-col justify-between">
+  {mc ? (
+    <div>
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+        <span class="wire-stamp bg-[#FF3B1D] text-white">
+          ★ MAIN CHARACTER OF THE DAY
+        </span>
+        <div class="flex items-center gap-2 wire-mono text-[11px] text-[#9CA3AF]">
+          <span>{ENTITY_TYPE_LABELS[mc.entity.entity_type] ?? 'ENTITY'}</span>
+          <span>·</span>
+          <span class="text-[#D9FF00]">
+            CROWN #{Math.max(1, mc.entity.main_character_count)}
+          </span>
+        </div>
+      </div>
+
+      <div class="mb-3">
+        <a
+          href={`/who/${mc.entity.slug}`}
+          class="group inline-block"
+        >
+          <h2 class="font-display text-2xl sm:text-4xl font-bold text-[#F4F4F5] group-hover:text-[#D9FF00] transition-colors leading-none mb-1.5">
+            {mc.entity.name}
+          </h2>
+          {mc.entity.x_handle && (
+            <div class="wire-mono text-sm text-[#FF3B1D]">{mc.entity.x_handle}</div>
+          )}
+        </a>
+      </div>
+
+      <p class="text-[15px] sm:text-base text-[#D4D4D8] leading-relaxed mb-5 max-w-2xl">
+        “{mc.blurb || mc.event_headline || 'Dominated timeline discourse across English Twitter today.'}”
+      </p>
+
+      <div class="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-[#26262C]">
+        <div class="flex flex-wrap items-center gap-2">
+          {mc.event_heat_tier && <HeatStamp tier={mc.event_heat_tier} />}
+          {mc.event_verification_status && (
+            <VerificationStamp status={mc.event_verification_status} />
+          )}
+          {mc.event_receipt_count !== null && (
+            <span class="wire-stamp bg-[#0A0A0B] text-[#A1A1AA] border border-[#26262C]">
+              {mc.event_receipt_count} RECEIPTS
+            </span>
+          )}
+        </div>
+
+        <div class="flex items-center gap-4 wire-mono text-xs">
+          <a
+            href={`/who/${mc.entity.slug}`}
+            class="text-[#9CA3AF] hover:text-[#F4F4F5] uppercase tracking-wider"
+          >
+            ARCHIVE →
+          </a>
+          {mc.event_slug && (
+            <a
+              href={`/event/${mc.event_slug}`}
+              class="text-[#D9FF00] hover:underline uppercase tracking-wider font-semibold"
+            >
+              READ BRIEF →
+            </a>
+          )}
+        </div>
+      </div>
+    </div>
+  ) : fallbackLead ? (
+    <div>
+      <div class="flex items-center justify-between gap-2 mb-4">
+        <span class="wire-stamp bg-[#1A1A1F] text-[#D9FF00] border border-[#D9FF00]/50">
+          ● TOP WIRE STORY — MAIN CHARACTER PENDING
+        </span>
+      </div>
+      <h2 class="font-display text-2xl sm:text-3xl font-bold text-[#F4F4F5] leading-tight mb-3">
+        <a href={`/event/${fallbackLead.slug}`} class="hover:underline decoration-[#FF3B1D]">
+          {fallbackLead.headline}
+        </a>
+      </h2>
+      <p class="text-sm sm:text-[15px] text-[#A1A1AA] leading-relaxed mb-5">
+        {fallbackLead.tldr_bullets[0] || fallbackLead.origin_summary}
+      </p>
+      <div class="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-[#26262C]">
+        <div class="flex items-center gap-2">
+          <HeatStamp tier={fallbackLead.heat_tier} />
+          <VerificationStamp status={fallbackLead.verification_status} />
+        </div>
+        <a
+          href={`/event/${fallbackLead.slug}`}
+          class="wire-mono text-xs text-[#D9FF00] hover:underline uppercase tracking-wider"
+        >
+          READ BRIEF ({fallbackLead.receipt_count} RECEIPTS) →
+        </a>
+      </div>
+    </div>
+  ) : (
+    <div class="py-6">
+      <span class="wire-stamp bg-[#1A1A1F] text-[#9CA3AF] border border-[#26262C] mb-3">
+        ● STANDBY DESK
+      </span>
+      <h2 class="font-display text-xl font-bold text-[#F4F4F5] mb-2">
+        No stories filed for this edition yet.
+      </h2>
+      <p class="text-sm text-[#9CA3AF]">
+        The 4-hour wire sweep runs continuously. Check yesterday’s edition or browse the full archive below.
+      </p>
+    </div>
+  )}
+</section>

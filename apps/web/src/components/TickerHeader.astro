@@ -1,0 +1,156 @@
+---
+import {
+  formatDisplayDate,
+  formatRelativeSweep,
+  formatShortDate,
+} from '@/lib/constants';
+
+interface Props {
+  editionDate?: string | null;
+  storyCount?: number | null;
+  mainCharacterHandle?: string | null;
+  mainCharacterName?: string | null;
+  lastSweepAt?: string | null;
+  prevDate?: string | null;
+  nextDate?: string | null;
+  isAutopilotEdition?: boolean;
+}
+
+const {
+  editionDate = null,
+  storyCount = null,
+  mainCharacterHandle = null,
+  mainCharacterName = null,
+  lastSweepAt = null,
+  prevDate = null,
+  nextDate = null,
+  isAutopilotEdition = false,
+} = Astro.props;
+
+const mcText = mainCharacterHandle || mainCharacterName;
+const displayDate = editionDate ? formatDisplayDate(editionDate) : 'ARCHIVE WIRE';
+---
+
+<header class="border-b border-[#26262C] bg-[#0A0A0B] sticky top-0 z-30">
+  {/* Top Live-Wire Ticker Strip */}
+  <div class="border-b border-[#26262C] bg-[#111114] overflow-x-auto wire-scroll">
+    <div class="max-w-6xl mx-auto px-4 h-8 flex items-center justify-between gap-4 wire-mono text-[11px] tracking-wider uppercase whitespace-nowrap">
+      <div class="flex items-center gap-2.5 text-[#D4D4D8]">
+        <span class="inline-flex items-center gap-1.5 text-[#FF3B1D] font-semibold">
+          <span class="h-1.5 w-1.5 rounded-full bg-[#FF3B1D] animate-wire-pulse" aria-hidden="true" />
+          LIVE WIRE
+        </span>
+        <span class="text-[#52525B]">·</span>
+        <span class="text-[#F4F4F5]">{displayDate} (ET)</span>
+
+        {storyCount !== null && (
+          <>
+            <span class="text-[#52525B]">·</span>
+            <span>{storyCount} {storyCount === 1 ? 'STORY' : 'STORIES'}</span>
+          </>
+        )}
+
+        {mcText && (
+          <>
+            <span class="text-[#52525B]">·</span>
+            <span>
+              MAIN CHARACTER:{' '}
+              <strong class="text-[#D9FF00] font-semibold">{mcText}</strong>
+            </span>
+          </>
+        )}
+
+        {isAutopilotEdition && (
+          <>
+            <span class="text-[#52525B]">·</span>
+            <span class="text-[#F59E0B]">AUTO-COMPILED EDITION</span>
+          </>
+        )}
+      </div>
+
+      <div class="hidden md:flex items-center gap-3 text-[#9CA3AF]">
+        <span>LAST SWEEP {formatRelativeSweep(lastSweepAt)}</span>
+        <span class="text-[#52525B]">·</span>
+        <a href="/archive" class="hover:text-[#F4F4F5] transition-colors">
+          FULL ARCHIVE
+        </a>
+      </div>
+    </div>
+  </div>
+
+  {/* Masthead + Date Switcher + Controls */}
+  <div class="max-w-6xl mx-auto px-4 py-3.5 flex flex-wrap items-center justify-between gap-3">
+    <a href="/" class="group flex items-baseline gap-2.5 min-w-0">
+      <span class="font-display text-lg sm:text-xl font-bold tracking-tight text-[#F4F4F5] group-hover:text-white uppercase">
+        What Happened on Twitter Today?
+      </span>
+      <span class="hidden lg:inline wire-mono text-[11px] text-[#71717A] group-hover:text-[#FF3B1D] transition-colors">
+        XHAPPENING.COM
+      </span>
+    </a>
+
+    <div class="flex flex-wrap items-center gap-2">
+      {/* Edition Date Switcher + Calendar Picker Popover Trigger */}
+      <div class="inline-flex items-center border border-[#26262C] bg-[#111114] rounded-[2px] wire-mono text-[11px]">
+        {prevDate ? (
+          <a
+            href={`/day/${prevDate}`}
+            class="px-2.5 py-1.5 text-[#9CA3AF] hover:text-[#F4F4F5] hover:bg-[#1A1A1F] border-r border-[#26262C] transition-colors"
+            title={`Previous edition: ${prevDate}`}
+          >
+            ‹ {formatShortDate(prevDate)}
+          </a>
+        ) : (
+          <span class="px-2.5 py-1.5 text-[#52525B] border-r border-[#26262C] select-none">‹ PREV</span>
+        )}
+
+        <button
+          type="button"
+          data-calendar-trigger
+          data-current-date={editionDate ?? ''}
+          aria-haspopup="dialog"
+          aria-expanded="false"
+          class="px-3 py-1.5 text-[#F4F4F5] hover:text-[#D9FF00] hover:bg-[#1A1A1F] font-semibold uppercase tracking-wider cursor-pointer transition-colors inline-flex items-center gap-1.5"
+        >
+          <span>{editionDate ? formatShortDate(editionDate) : 'CALENDAR'}</span>
+          <span class="text-[#71717A]" aria-hidden="true">▾</span>
+        </button>
+
+        {nextDate ? (
+          <a
+            href={`/day/${nextDate}`}
+            class="px-2.5 py-1.5 text-[#9CA3AF] hover:text-[#F4F4F5] hover:bg-[#1A1A1F] border-l border-[#26262C] transition-colors"
+            title={`Next edition: ${nextDate}`}
+          >
+            {formatShortDate(nextDate)} ›
+          </a>
+        ) : (
+          <span class="px-2.5 py-1.5 text-[#52525B] border-l border-[#26262C] select-none">NEXT ›</span>
+        )}
+      </div>
+
+      {/* Cmd+K Search Trigger */}
+      <button
+        type="button"
+        data-search-trigger
+        class="wire-mono text-[11px] uppercase tracking-wider border border-[#26262C] bg-[#111114] hover:border-[#FF3B1D] text-[#E4E4E7] px-2.5 py-1.5 rounded-[2px] inline-flex items-center gap-2 cursor-pointer transition-colors"
+      >
+        <span>SEARCH</span>
+        <kbd
+          data-shortcut-label
+          class="text-[10px] text-[#9CA3AF] bg-[#0A0A0B] border border-[#26262C] px-1 py-0.5 rounded-[2px]"
+        >
+          ⌘K
+        </kbd>
+      </button>
+
+      {/* Daily Digest Jump */}
+      <a
+        href="/#digest-signup"
+        class="hidden sm:inline-flex wire-mono text-[11px] uppercase tracking-wider bg-[#FF3B1D] hover:bg-[#e5351a] text-white font-semibold px-3 py-1.5 rounded-[2px] transition-colors"
+      >
+        DIGEST
+      </a>
+    </div>
+  </div>
+</header>

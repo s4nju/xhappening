@@ -1,0 +1,16 @@
+---
+import { VERIFICATION_META } from '@/lib/constants';
+import { cn } from '@/lib/cn';
+
+interface Props {
+  status: string | null | undefined;
+  class?: string;
+}
+
+const { status, class: className } = Astro.props;
+const meta = VERIFICATION_META[status ?? 'viral_discourse'] ?? VERIFICATION_META.viral_discourse!;
+---
+
+<span class={cn('wire-stamp', meta.badgeClass, className)}>
+  {meta.label}
+</span>

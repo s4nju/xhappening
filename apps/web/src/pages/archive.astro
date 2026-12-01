@@ -1,0 +1,104 @@
+---
+import BaseLayout from '@/layouts/BaseLayout.astro';
+import { fetchArchiveDates, fetchStories } from '@/lib/api';
+import { formatDisplayDate } from '@/lib/constants';
+
+const [dates, stories] = await Promise.all([fetchArchiveDates(), fetchStories()]);
+const publishedDates = dates.filter((d) => d.story_count > 0);
+---
+
+<BaseLayout
+  title="Archive — Every Daily Edition & Multi-Day Saga"
+  description="Browse the complete US Eastern Time calendar archive of daily Twitter/X editions, Main Characters, and multi-day sagas."
+  canonicalPath="/archive"
+>
+  <div class="space-y-8">
+    <header class="border border-[#26262C] bg-[#111114] p-5 sm:p-7 rounded-[2px] flex flex-wrap items-end justify-between gap-4">
+      <div>
+        <div class="wire-mono text-[11px] uppercase tracking-widest text-[#FF3B1D] mb-1">
+          CHRONOLOGICAL DIRECTORY // US EASTERN TIME
+        </div>
+        <h1 class="font-display text-3xl sm:text-4xl font-bold text-[#F4F4F5]">
+          Daily Edition Archive
+        </h1>
+      </div>
+      <div class="wire-mono text-xs text-[#9CA3AF]">
+        {publishedDates.length} EDITION{publishedDates.length === 1 ? '' : 'S'} · {stories.length} SAGA{stories.length === 1 ? '' : 'S'}
+      </div>
+    </header>
+
+    {/* Daily Editions Table / Grid */}
+    <section class="space-y-2.5">
+      <h2 class="wire-mono text-[11px] uppercase tracking-widest text-[#9CA3AF]">
+        [ BY EDITION DATE ]
+      </h2>
+
+      <div class="border border-[#26262C] rounded-[2px] divide-y divide-[#26262C] overflow-hidden">
+        {publishedDates.length > 0 ? (
+          publishedDates.map((d) => (
+            <a
+              href={`/day/${d.edition_date}`}
+              class="block p-4 sm:p-5 bg-[#0A0A0B] hover:bg-[#111114] transition-colors"
+            >
+              <div class="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+                <div class="flex flex-wrap items-center gap-2.5">
+                  <span class="font-display text-lg font-bold text-[#F4F4F5]">
+                    {formatDisplayDate(d.edition_date)}
+                  </span>
+                  <span class="wire-mono text-[11px] text-[#D9FF00]">
+                    {d.story_count} STOR{d.story_count === 1 ? 'Y' : 'IES'}
+                  </span>
+                  {d.is_autopilot_edition && (
+                    <span class="wire-stamp bg-[#1A1A1F] text-[#F59E0B] border border-[#F59E0B]/40">
+                      AUTO-COMPILED
+                    </span>
+                  )}
+                </div>
+
+                {d.main_character_name && (
+                  <span class="wire-mono text-[11px] text-[#FF3B1D]">
+                    ★ MC: {d.main_character_handle || d.main_character_name}
+                  </span>
+                )}
+              </div>
+
+              {d.headline_summary && (
+                <p class="text-sm text-[#A1A1AA] leading-relaxed">{d.headline_summary}</p>
+              )}
+            </a>
+          ))
+        ) : (
+          <div class="p-8 text-center bg-[#111114] wire-mono text-xs text-[#9CA3AF]">
+            NO ARCHIVED EDITIONS AVAILABLE YET.
+          </div>
+        )}
+      </div>
+    </section>
+
+    {/* Multi-Day Story Arcs Directory */}
+    {stories.length > 0 && (
+      <section class="space-y-2.5">
+        <h2 class="wire-mono text-[11px] uppercase tracking-widest text-[#9CA3AF]">
+          [ MULTI-DAY STORY ARCS &amp; SAGAS ]
+        </h2>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+          {stories.map((st) => (
+            <a
+              href={`/story/${st.slug}`}
+              class="border border-[#26262C] bg-[#111114] hover:border-[#FF3B1D]/70 p-5 rounded-[2px] transition-colors block space-y-2"
+            >
+              <div class="flex items-center justify-between gap-2 wire-mono text-[10px]">
+                <span class="text-[#FF3B1D] uppercase font-semibold">{st.status}</span>
+                <span class="text-[#D9FF00]">
+                  DAY {st.day_count} · {st.event_count} ENTRIES
+                </span>
+              </div>
+              <h3 class="font-display text-lg font-bold text-[#F4F4F5]">{st.title}</h3>
+              <p class="text-xs sm:text-sm text-[#A1A1AA] line-clamp-2">{st.current_summary}</p>
+            </a>
+          ))}
+        </div>
+      </section>
+    )}
+  </div>
+</BaseLayout>

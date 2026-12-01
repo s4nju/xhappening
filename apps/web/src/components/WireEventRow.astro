@@ -1,0 +1,125 @@
+---
+import type { EventListItem } from '@/lib/api';
+import { CATEGORY_MAP, formatTimeET } from '@/lib/constants';
+import HeatStamp from './HeatStamp.astro';
+import VerificationStamp from './VerificationStamp.astro';
+
+interface Props {
+  event: EventListItem;
+  index: number;
+  showDate?: boolean;
+}
+
+const { event, index, showDate = false } = Astro.props;
+const num = String(index + 1).padStart(2, '0');
+const categoryInfo = CATEGORY_MAP[event.category] ?? { label: event.category, shortLabel: event.category };
+const leadSummary = event.tldr_bullets[0] || event.origin_summary;
+const secondBullet = event.tldr_bullets[1] || '';
+---
+
+<article class="group border-b border-[#26262C] last:border-b-0 bg-[#0A0A0B] hover:bg-[#111114] transition-colors">
+  <div class="p-4 sm:p-5 flex gap-3 sm:gap-5">
+    {/* Wire Number Column */}
+    <div class="shrink-0 pt-0.5 flex flex-col items-center gap-1.5">
+      <span
+        class:list={[
+          'wire-mono text-sm sm:text-base font-semibold tracking-tight',
+          event.pin_order ? 'text-[#FF3B1D]' : 'text-[#71717A] group-hover:text-[#F4F4F5]',
+        ]}
+      >
+        {num}
+      </span>
+      {event.pin_order && (
+        <span class="wire-mono text-[9px] uppercase tracking-widest text-[#FF3B1D] border border-[#FF3B1D]/50 px-1 py-0.5">
+          PIN
+        </span>
+      )}
+    </div>
+
+    {/* Main Wire Content */}
+    <div class="min-w-0 flex-1">
+      {/* Top Stamp Rail */}
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+        <div class="flex flex-wrap items-center gap-1.5">
+          <HeatStamp tier={event.heat_tier} />
+          <a
+            href={`/category/${event.category}`}
+            class="wire-stamp bg-[#111114] text-[#A1A1AA] border border-[#26262C] hover:border-[#F4F4F5]/40 hover:text-[#F4F4F5] transition-colors"
+          >
+            {categoryInfo.shortLabel}
+          </a>
+          <VerificationStamp status={event.verification_status} />
+          {event.is_autopilot && (
+            <span class="wire-stamp bg-[#1A1A1F] text-[#9CA3AF] border border-[#26262C]">
+              AUTO-COMPILED
+            </span>
+          )}
+          {showDate && (
+            <a
+              href={`/day/${event.edition_date}`}
+              class="wire-mono text-[11px] text-[#9CA3AF] hover:text-[#F4F4F5] ml-1"
+            >
+              {event.edition_date}
+            </a>
+          )}
+        </div>
+
+        <a
+          href={`/event/${event.slug}#receipts`}
+          class="wire-mono text-[11px] uppercase tracking-wider text-[#9CA3AF] group-hover:text-[#D9FF00] transition-colors shrink-0"
+        >
+          {event.receipt_count} RECEIPT{event.receipt_count === 1 ? '' : 'S'} →
+        </a>
+      </div>
+
+      {/* Headline Link */}
+      <h2 class="font-display text-lg sm:text-[21px] font-bold leading-snug text-[#F4F4F5] group-hover:text-white mb-2">
+        <a href={`/event/${event.slug}`} class="hover:underline decoration-[#FF3B1D] underline-offset-4">
+          {event.headline}
+        </a>
+      </h2>
+
+      {/* 2-line Scannable TL;DR */}
+      <p class="text-sm text-[#A1A1AA] leading-relaxed line-clamp-2 mb-3">
+        {leadSummary}
+        {secondBullet ? ` ${secondBullet}` : ''}
+      </p>
+
+      {/* Bottom Meta Tags: Entities + Story Arc + Same-Day Update Timestamp */}
+      <div class="flex flex-wrap items-center gap-x-3 gap-y-1.5 wire-mono text-[11px] text-[#9CA3AF]">
+        {event.entities.length > 0 && (
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="text-[#71717A]">TAGS:</span>
+            {event.entities.slice(0, 4).map((ent) => (
+              <a
+                href={`/who/${ent.slug}`}
+                class="text-[#E4E4E7] hover:text-[#D9FF00] transition-colors"
+              >
+                {ent.x_handle || ent.name}
+              </a>
+            ))}
+          </div>
+        )}
+
+        {event.story_arc && (
+          <a
+            href={`/story/${event.story_arc.slug}`}
+            class="text-[#FF3B1D] hover:underline inline-flex items-center gap-1"
+          >
+            <span>SAGA: {event.story_arc.title}</span>
+            <span class="text-[#9CA3AF]">(DAY {event.story_arc.day_count})</span>
+          </a>
+        )}
+
+        {event.update_count > 0 && event.latest_update_at && (
+          <span class="text-[#D9FF00]">
+            +{event.update_count} UPDATE{event.update_count === 1 ? '' : 'S'} ·{' '}
+            <time datetime={event.latest_update_at} data-local-time={event.latest_update_at}>
+              {formatTimeET(event.latest_update_at)}
+            </time>
+          </span>
+        )}
+      </div>
+    </div>
+  </div>
+</article>

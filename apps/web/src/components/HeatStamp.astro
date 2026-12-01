@@ -1,0 +1,23 @@
+---
+import { HEAT_META } from '@/lib/constants';
+import { cn } from '@/lib/cn';
+
+interface Props {
+  tier: string | null | undefined;
+  class?: string;
+}
+
+const { tier, class: className } = Astro.props;
+const effectiveTier = tier ?? 'trending';
+const meta = HEAT_META[effectiveTier] ?? HEAT_META.trending!;
+---
+
+<span class={cn('wire-stamp', meta.badgeClass, className)}>
+  {effectiveTier === 'all_timer' && (
+    <span class="inline-block h-1.5 w-1.5 rounded-full bg-[#0A0A0B]" aria-hidden="true" />
+  )}
+  {effectiveTier === 'blowing_up' && (
+    <span class="inline-block h-1.5 w-1.5 rounded-full bg-white animate-wire-pulse" aria-hidden="true" />
+  )}
+  {meta.label}
+</span>

@@ -1,0 +1,50 @@
+---
+import EditionView from '@/components/EditionView.astro';
+import BaseLayout from '@/layouts/BaseLayout.astro';
+import { fetchEditionByDate } from '@/lib/api';
+import { formatDisplayDate } from '@/lib/constants';
+
+const { date } = Astro.params;
+const isValidDate = typeof date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(date);
+
+if (!isValidDate) {
+  return new Response('Invalid date format. Expected YYYY-MM-DD.', { status: 400 });
+}
+
+const edition = await fetchEditionByDate(date);
+if (!edition) {
+  Astro.response.status = 404;
+}
+
+const displayDate = formatDisplayDate(date);
+---
+
+<BaseLayout
+  title={`${displayDate} Edition`}
+  description={
+    edition?.headline_summary ||
+    `What happened on Twitter on ${displayDate} (US Eastern Time): Main Character of the Day, ranked viral stories, and archived receipts.`
+  }
+  canonicalPath={`/day/${date}`}
+  ogImageUrl={edition?.og_image_url ?? null}
+  editionDate={date}
+  storyCount={edition?.story_count ?? 0}
+  mainCharacterHandle={edition?.main_character?.entity.x_handle ?? null}
+  mainCharacterName={edition?.main_character?.entity.name ?? null}
+  lastSweepAt={edition?.last_sweep_at ?? null}
+  prevDate={edition?.prev_date ?? null}
+  nextDate={edition?.next_date ?? null}
+  isAutopilotEdition={edition?.is_autopilot_edition ?? false}
+>
+  {edition ? (
+    <EditionView edition={edition} />
+  ) : (
+    <section class="border border-[#26262C] bg-[#111114] p-8 rounded-[2px] text-center space-y-3">
+      <div class="wire-mono text-xs text-[#FF3B1D] uppercase">EDITION NOT FOUND</div>
+      <h1 class="font-display text-2xl font-bold">No archive data for {displayDate}</h1>
+      <a href="/archive" class="inline-block wire-mono text-xs text-[#D9FF00] hover:underline uppercase">
+        RETURN TO FULL ARCHIVE →
+      </a>
+    </section>
+  )}
+</BaseLayout>

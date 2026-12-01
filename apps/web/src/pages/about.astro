@@ -1,0 +1,77 @@
+---
+import BaseLayout from '@/layouts/BaseLayout.astro';
+---
+
+<BaseLayout
+  title="About & Editorial Standards"
+  description="How What Happened on Twitter Today? (xhappening.com) documents viral internet culture with attribution-first neutrality and deletion-proof receipts."
+  canonicalPath="/about"
+>
+  <article class="max-w-3xl space-y-6">
+    <header class="border border-[#26262C] bg-[#111114] p-6 rounded-[2px] space-y-2">
+      <div class="wire-mono text-[11px] uppercase tracking-widest text-[#FF3B1D]">
+        ABOUT // EDITORIAL PROTOCOL
+      </div>
+      <h1 class="font-display text-3xl sm:text-4xl font-bold text-[#F4F4F5]">
+        What Happened on Twitter Today?
+      </h1>
+      <p class="text-sm sm:text-base text-[#A1A1AA] leading-relaxed">
+        An independent, dark-mode internet-culture wire &amp; searchable daily directory built so you
+        can understand what everyone is arguing about on Twitter/X in 90 seconds—without doomscrolling.
+      </p>
+    </header>
+
+    <section class="border border-[#26262C] bg-[#111114] p-6 rounded-[2px] space-y-4">
+      <h2 class="wire-mono text-xs uppercase tracking-widest text-[#D9FF00]">
+        01 // ATTRIBUTION-FIRST NEUTRALITY
+      </h2>
+      <p class="text-sm text-[#D4D4D8] leading-relaxed">
+        Every story carries an explicit verification stamp (<span class="wire-mono text-[#10B981]">CONFIRMED NEWS</span>,{' '}
+        <span class="wire-mono text-[#E4E4E7]">VIRAL DISCOURSE</span>,{' '}
+        <span class="wire-mono text-[#F59E0B]">UNVERIFIED RUMOR</span>, or{' '}
+        <span class="wire-mono text-[#EF4444]">DEBUNKED</span>). Unproven accusations are never presented as
+        established fact, and every brief summarizes both what triggered the wave and how the timeline split.
+      </p>
+    </section>
+
+    <section class="border border-[#26262C] bg-[#111114] p-6 rounded-[2px] space-y-4">
+      <h2 class="wire-mono text-xs uppercase tracking-widest text-[#D9FF00]">
+        02 // DELETION-PROOF RECEIPTS
+      </h2>
+      <p class="text-sm text-[#D4D4D8] leading-relaxed">
+        Viral posts frequently disappear within hours. Instead of slow, fragile live tweet embeds,{' '}
+        <code class="wire-mono text-[#F4F4F5]">xhappening.com</code> persists primary text snapshots, quote
+        context, capture-time metrics, and Wayback Machine archive links inside custom Receipt Cards. When a
+        source post is removed, it is clearly stamped <span class="wire-mono text-[#EF4444]">DELETED — ARCHIVED</span>.
+      </p>
+    </section>
+
+    <section class="border border-[#26262C] bg-[#111114] p-6 rounded-[2px] space-y-4">
+      <h2 class="wire-mono text-xs uppercase tracking-widest text-[#D9FF00]">
+        03 // CORRECTIONS &amp; EXCLUSIONS
+      </h2>
+      <p class="text-sm text-[#D4D4D8] leading-relaxed">
+        We strictly exclude private individuals/doxxing, minors, and non-consensual content. Spotted a factual
+        error or a missing primary receipt? Use our{' '}
+        <button
+          type="button"
+          data-open-submission
+          data-submission-kind="error_report"
+          class="text-[#FF3B1D] hover:underline cursor-pointer"
+        >
+          Error Report / Tip Desk
+        </button>{' '}
+        — every amendment is logged inline with an <span class="wire-mono text-[#F59E0B]">UPDATED / CORRECTED</span> timestamp.
+      </p>
+    </section>
+
+    <section class="border border-[#FF3B1D]/40 bg-[#0A0A0B] p-5 rounded-[2px]">
+      <div class="wire-mono text-[10px] uppercase tracking-widest text-[#FF3B1D] mb-1">
+        LEGAL DISCLAIMER
+      </div>
+      <p class="wire-mono text-xs text-[#9CA3AF] leading-relaxed">
+        Independent internet-culture archive. Not affiliated with, endorsed by, or sponsored by X Corp.
+      </p>
+    </section>
+  </article>
+</BaseLayout>

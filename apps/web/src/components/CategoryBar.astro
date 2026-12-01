@@ -1,0 +1,51 @@
+---
+import { CATEGORIES } from '@/lib/constants';
+
+interface Props {
+  activeCategory?: string | null;
+}
+
+const { activeCategory = null } = Astro.props;
+---
+
+<nav
+  aria-label="Story Beats"
+  data-category-tabs
+  class="border-b border-[#26262C] bg-[#0A0A0B] overflow-x-auto wire-scroll"
+>
+  <div class="max-w-6xl mx-auto px-4 flex items-center gap-0.5" role="tablist">
+    <a
+      href="/"
+      role="tab"
+      aria-selected={activeCategory === null ? 'true' : 'false'}
+      data-tab-item
+      class:list={[
+        'wire-mono text-[11px] tracking-wider uppercase px-3 py-3 border-b-2 transition-colors whitespace-nowrap',
+        activeCategory === null
+          ? 'border-[#FF3B1D] text-[#F4F4F5] font-semibold'
+          : 'border-transparent text-[#9CA3AF] hover:text-[#F4F4F5]',
+      ]}
+    >
+      ALL BEATS
+    </a>
+    {CATEGORIES.map((cat) => {
+      const isActive = activeCategory === cat.slug;
+      return (
+        <a
+          href={`/category/${cat.slug}`}
+          role="tab"
+          aria-selected={isActive ? 'true' : 'false'}
+          data-tab-item
+          class:list={[
+            'wire-mono text-[11px] tracking-wider uppercase px-3 py-3 border-b-2 transition-colors whitespace-nowrap',
+            isActive
+              ? 'border-[#FF3B1D] text-[#F4F4F5] font-semibold'
+              : 'border-transparent text-[#9CA3AF] hover:text-[#F4F4F5]',
+          ]}
+        >
+          {cat.shortLabel}
+        </a>
+      );
+    })}
+  </div>
+</nav>

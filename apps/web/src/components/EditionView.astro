@@ -1,0 +1,85 @@
+---
+import type { DailyEditionPayload } from '@/lib/api';
+import { formatDisplayDate } from '@/lib/constants';
+import ActiveSagasSidebar from './ActiveSagasSidebar.astro';
+import MainCharacterHero from './MainCharacterHero.astro';
+import WireEventRow from './WireEventRow.astro';
+
+interface Props {
+  edition: DailyEditionPayload;
+  sectionLabel?: string;
+}
+
+const { edition, sectionLabel } = Astro.props;
+---
+
+<div class="space-y-6">
+  {sectionLabel && (
+    <div class="flex items-center justify-between border border-[#26262C] bg-[#111114] px-4 py-2.5 rounded-[2px]">
+      <span class="wire-mono text-xs uppercase tracking-wider text-[#D9FF00] font-semibold">
+        {sectionLabel}
+      </span>
+      <span class="wire-mono text-[11px] text-[#9CA3AF]">
+        {formatDisplayDate(edition.edition_date)} (ET) · {edition.story_count} STORIES
+      </span>
+    </div>
+  )}
+
+  {edition.is_autopilot_edition && (
+    <div class="border border-[#F59E0B]/50 bg-[#F59E0B]/10 px-4 py-2.5 rounded-[2px] flex flex-wrap items-center justify-between gap-2">
+      <span class="wire-mono text-xs text-[#F59E0B] font-semibold uppercase tracking-wider">
+        ● AUTO-COMPILED EDITION — VERIFIED MULTI-SOURCE WIRE
+      </span>
+      <span class="wire-mono text-[11px] text-[#D4D4D8]">
+        Compiled automatically under strict multi-source safety gates while the editor is away.
+      </span>
+    </div>
+  )}
+
+  {/* Asymmetric Top Grid: Main Character Hero (2/3) + Active Sagas & 8:30 PM Digest Sidebar (1/3) */}
+  <div class="grid grid-cols-1 lg:grid-cols-12 border border-[#26262C] rounded-[2px] overflow-hidden divide-y lg:divide-y-0 lg:divide-x divide-[#26262C]">
+    <div class="lg:col-span-8">
+      <MainCharacterHero edition={edition} />
+    </div>
+    <div class="lg:col-span-4">
+      <ActiveSagasSidebar activeSagas={edition.active_story_arcs} />
+    </div>
+  </div>
+
+  {/* Edition Editorial Summary Line (when present) */}
+  {edition.headline_summary && (
+    <div class="border border-[#26262C] bg-[#111114] px-4 sm:px-5 py-3 rounded-[2px] flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-4">
+      <span class="wire-mono text-[10px] uppercase tracking-widest text-[#FF3B1D] shrink-0">
+        EDITION BRIEF //
+      </span>
+      <p class="text-sm text-[#D4D4D8] leading-relaxed">{edition.headline_summary}</p>
+    </div>
+  )}
+
+  {/* Numbered Wire Story List (01..N) */}
+  <section aria-label={`Wire stories for ${edition.edition_date}`}>
+    <div class="flex items-center justify-between mb-2">
+      <h2 class="wire-mono text-[11px] uppercase tracking-widest text-[#9CA3AF]">
+        WIRE INDEX — {formatDisplayDate(edition.edition_date)} (ET)
+      </h2>
+      <span class="wire-mono text-[11px] text-[#71717A]">
+        RANKED BY HEAT &amp; EDITORIAL PIN
+      </span>
+    </div>
+
+    <div class="border border-[#26262C] rounded-[2px] overflow-hidden">
+      {edition.events.length > 0 ? (
+        edition.events.map((event, idx) => <WireEventRow event={event} index={idx} />)
+      ) : (
+        <div class="p-8 text-center bg-[#111114]">
+          <p class="wire-mono text-xs uppercase text-[#9CA3AF] mb-2">
+            NO PUBLISHED STORIES FILED FOR {formatDisplayDate(edition.edition_date)}
+          </p>
+          <a href="/archive" class="wire-mono text-xs text-[#D9FF00] hover:underline uppercase">
+            BROWSE ARCHIVED EDITIONS →
+          </a>
+        </div>
+      )}
+    </div>
+  </section>
+</div>
