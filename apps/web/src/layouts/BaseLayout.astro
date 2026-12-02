@@ -12,13 +12,12 @@ interface Props {
   canonicalPath?: string;
   ogImageUrl?: string | null;
   activeCategory?: string | null;
+  topicDate?: string;
   editionDate?: string | null;
-  storyCount?: number | null;
-  mainCharacterHandle?: string | null;
-  mainCharacterName?: string | null;
+  searchInSidebar?: boolean;
+  showLiveStatus?: boolean;
   lastSweepAt?: string | null;
-  prevDate?: string | null;
-  nextDate?: string | null;
+  calendarInEdition?: boolean;
   isAutopilotEdition?: boolean;
   jsonLd?: Record<string, unknown> | null;
   hideCategories?: boolean;
@@ -30,9 +29,10 @@ const {
   canonicalPath = Astro.url.pathname,
   ogImageUrl = null,
   activeCategory = null,
+  topicDate,
   editionDate = null,
-  prevDate = null,
-  nextDate = null,
+  searchInSidebar = false,
+  calendarInEdition = false,
   jsonLd = null,
   hideCategories = false,
 } = Astro.props;
@@ -45,7 +45,7 @@ const fullTitle = title.includes('What Happened on Twitter')
 ---
 
 <!doctype html>
-<html lang="en" data-theme="light">
+<html lang="en" class="dark">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -53,18 +53,6 @@ const fullTitle = title.includes('What Happened on Twitter')
     <title>{fullTitle}</title>
     <meta name="description" content={description} />
     <link rel="canonical" href={canonicalUrl} />
-
-    {/* Prevent flash of wrong theme before first paint */}
-    <script is:inline>
-      (() => {
-        try {
-          const saved = localStorage.getItem('xh-theme');
-          const theme = saved === 'dark' || saved === 'light' ? saved : 'light';
-          document.documentElement.dataset.theme = theme;
-          document.documentElement.classList.toggle('dark', theme === 'dark');
-        } catch {}
-      })();
-    </script>
 
     {/* Open Graph */}
     <meta property="og:type" content="website" />
@@ -94,11 +82,11 @@ const fullTitle = title.includes('What Happened on Twitter')
 
     <TickerHeader
       editionDate={editionDate}
-      prevDate={prevDate}
-      nextDate={nextDate}
+      searchInSidebar={searchInSidebar}
+      calendarInEdition={calendarInEdition}
     />
 
-    {!hideCategories && <CategoryBar activeCategory={activeCategory} />}
+    {!hideCategories && <CategoryBar activeCategory={activeCategory} date={topicDate} />}
 
     <main id="main-content" class="flex-1 w-full max-w-5xl mx-auto px-4 sm:px-6 pt-6 sm:pt-8">
       <slot />

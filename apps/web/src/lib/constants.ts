@@ -2,68 +2,25 @@ export const CATEGORIES = [
   { slug: 'news_politics', label: 'News & Politics', shortLabel: 'News' },
   { slug: 'pop_culture', label: 'Pop Culture', shortLabel: 'Pop Culture' },
   { slug: 'tech_ai', label: 'Tech & AI', shortLabel: 'Tech & AI' },
-  { slug: 'creators_drama', label: 'Creators & Drama', shortLabel: 'Creators' },
+  { slug: 'creators_drama', label: 'Creators & Media', shortLabel: 'Creators' },
   { slug: 'sports', label: 'Sports', shortLabel: 'Sports' },
   { slug: 'business_crypto', label: 'Business & Crypto', shortLabel: 'Business' },
-  { slug: 'memes_viral', label: 'Memes & Viral', shortLabel: 'Memes' },
+  { slug: 'memes_viral', label: 'Internet Culture', shortLabel: 'Culture' },
 ] as const;
 
 export type CategorySlug = (typeof CATEGORIES)[number]['slug'];
 
+export function getCategorySlug(value: string | null | undefined): CategorySlug | undefined {
+  return CATEGORIES.find((category) => category.slug === value)?.slug;
+}
+
+export function getEditionHref(date?: string | null, category?: CategorySlug | null): string {
+  if (category) return `/category/${category}${date ? `?date=${date}` : ''}`;
+  return date ? `/day/${date}` : '/';
+}
+
 export const CATEGORY_MAP: Record<string, { label: string; shortLabel: string }> =
   Object.fromEntries(CATEGORIES.map((c) => [c.slug, { label: c.label, shortLabel: c.shortLabel }]));
-
-export const HEAT_META: Record<
-  string,
-  { label: string; badgeClass: string; showOnFeed: boolean }
-> = {
-  all_timer: {
-    label: 'Biggest story',
-    badgeClass: 'tone-hot',
-    showOnFeed: true,
-  },
-  blowing_up: {
-    label: 'Blowing up',
-    badgeClass: 'tone-hot',
-    showOnFeed: true,
-  },
-  trending: {
-    label: 'Trending',
-    badgeClass: 'tone-warn',
-    showOnFeed: false,
-  },
-  simmering: {
-    label: 'Simmering',
-    badgeClass: 'tone-neutral',
-    showOnFeed: false,
-  },
-};
-
-export const VERIFICATION_META: Record<
-  string,
-  { label: string; badgeClass: string; showOnFeed: boolean }
-> = {
-  confirmed_news: {
-    label: 'Confirmed',
-    badgeClass: 'tone-verified',
-    showOnFeed: false,
-  },
-  viral_discourse: {
-    label: 'Viral topic',
-    badgeClass: 'tone-neutral',
-    showOnFeed: false,
-  },
-  unverified_rumor: {
-    label: 'Unverified',
-    badgeClass: 'tone-warn',
-    showOnFeed: true,
-  },
-  debunked: {
-    label: 'Debunked',
-    badgeClass: 'tone-danger',
-    showOnFeed: true,
-  },
-};
 
 export const ENTITY_TYPE_LABELS: Record<string, string> = {
   person: 'Person',
@@ -71,32 +28,6 @@ export const ENTITY_TYPE_LABELS: Record<string, string> = {
   group: 'Group',
   meme: 'Meme',
 };
-
-const AVATAR_TONES = [
-  'bg-sky-500/15 text-sky-700 dark:text-sky-300',
-  'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300',
-  'bg-amber-500/15 text-amber-700 dark:text-amber-300',
-  'bg-rose-500/15 text-rose-700 dark:text-rose-300',
-  'bg-indigo-500/15 text-indigo-700 dark:text-indigo-300',
-  'bg-teal-500/15 text-teal-700 dark:text-teal-300',
-];
-
-export function getAvatarTone(seed: string): string {
-  let hash = 0;
-  for (let i = 0; i < seed.length; i++) {
-    hash = (hash * 31 + seed.charCodeAt(i)) | 0;
-  }
-  return AVATAR_TONES[Math.abs(hash) % AVATAR_TONES.length]!;
-}
-
-export function getInitials(name: string): string {
-  const clean = name.replace(/^@/, '').trim();
-  const parts = clean.split(/\s+/).filter(Boolean);
-  if (parts.length >= 2) {
-    return `${parts[0]![0] ?? ''}${parts[1]![0] ?? ''}`.toUpperCase();
-  }
-  return clean.slice(0, 2).toUpperCase() || 'X';
-}
 
 export function formatDisplayDate(isoDate: string): string {
   const parts = isoDate.split('-').map(Number);

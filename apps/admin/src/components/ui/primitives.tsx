@@ -2,25 +2,22 @@ import * as React from 'react';
 import { cva, type VariantProps } from 'class-variance-authority';
 import { cn } from '@/lib/utils';
 
-// --- shadcn/ui dark-wire Button ---
 const buttonVariants = cva(
-  'inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-[2px] wire-mono text-xs font-semibold uppercase tracking-wider transition-colors cursor-pointer disabled:pointer-events-none disabled:opacity-45',
+  'inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-full text-sm font-semibold transition-colors cursor-pointer disabled:pointer-events-none disabled:opacity-45',
   {
     variants: {
       variant: {
-        default: 'bg-[#FF3B1D] text-white hover:bg-[#e5351a]',
-        lime: 'bg-[#D9FF00] text-[#0A0A0B] hover:bg-[#c8eb00]',
-        emerald: 'bg-[#10B981] text-[#0A0A0B] hover:bg-[#0ea371]',
-        outline:
-          'border border-[#26262C] bg-[#111114] text-[#F4F4F5] hover:border-[#F4F4F5]/40 hover:bg-[#1A1A1F]',
-        ghost: 'text-[#9CA3AF] hover:text-[#F4F4F5] hover:bg-[#1A1A1F]',
-        danger:
-          'border border-[#EF4444]/60 bg-[#EF4444]/15 text-[#EF4444] hover:bg-[#EF4444]/25',
+        default: 'bg-accent text-bg hover:bg-accent-hover',
+        accent: 'bg-accent/15 text-accent hover:bg-accent/25',
+        success: 'bg-success/15 text-success hover:bg-success/25',
+        outline: 'border border-line text-ink hover:bg-surface-hover',
+        ghost: 'text-secondary hover:text-ink hover:bg-surface-hover',
+        danger: 'bg-danger/10 text-danger hover:bg-danger/20',
       },
       size: {
-        sm: 'h-7 px-2.5 text-[11px]',
-        md: 'h-8 px-3 text-xs',
-        lg: 'h-10 px-4 text-xs',
+        sm: 'h-8 px-3 text-xs',
+        md: 'h-9 px-4',
+        lg: 'h-11 px-5',
       },
     },
     defaultVariants: {
@@ -38,18 +35,16 @@ export function Button({ className, variant, size, ...props }: ButtonProps) {
   return <button className={cn(buttonVariants({ variant, size }), className)} {...props} />;
 }
 
-// --- shadcn/ui dark-wire Badge ---
 const badgeVariants = cva(
-  'inline-flex items-center gap-1 rounded-[2px] wire-mono text-[10px] font-semibold uppercase tracking-wider px-1.5 py-0.5 border whitespace-nowrap',
+  'inline-flex items-center gap-1 rounded-full text-xs font-medium px-2 py-0.5 whitespace-nowrap',
   {
     variants: {
       variant: {
-        default: 'border-[#26262C] bg-[#1A1A1F] text-[#E4E4E7]',
-        primary: 'border-[#FF3B1D] bg-[#FF3B1D] text-white',
-        lime: 'border-[#D9FF00] bg-[#D9FF00] text-[#0A0A0B]',
-        emerald: 'border-[#10B981]/50 bg-[#10B981]/10 text-[#10B981]',
-        warn: 'border-[#F59E0B]/50 bg-[#F59E0B]/10 text-[#F59E0B]',
-        danger: 'border-[#EF4444]/60 bg-[#EF4444]/15 text-[#EF4444]',
+        default: 'bg-surface-hover text-secondary',
+        accent: 'bg-accent/15 text-accent',
+        success: 'bg-success/15 text-success',
+        warn: 'bg-warning/10 text-warning',
+        danger: 'bg-danger/10 text-danger',
       },
     },
     defaultVariants: {
@@ -66,59 +61,30 @@ export function Badge({ className, variant, ...props }: BadgeProps) {
   return <span className={cn(badgeVariants({ variant }), className)} {...props} />;
 }
 
-// --- Input / Textarea / Select / Label ---
+const fieldClassName =
+  'w-full min-w-0 rounded-lg border border-line bg-bg px-3 py-2 text-sm text-ink placeholder:text-secondary focus:border-accent';
+
 export function Label({ className, ...props }: React.LabelHTMLAttributes<HTMLLabelElement>) {
   return (
-    <label
-      className={cn(
-        'block wire-mono text-[10px] uppercase tracking-wider text-[#9CA3AF] mb-1',
-        className,
-      )}
-      {...props}
-    />
+    <label className={cn('mb-1.5 block text-sm font-medium text-secondary', className)} {...props} />
   );
 }
 
 export function Input({ className, ...props }: React.InputHTMLAttributes<HTMLInputElement>) {
-  return (
-    <input
-      className={cn(
-        'w-full rounded-[2px] border border-[#26262C] bg-[#0A0A0B] px-2.5 py-1.5 text-sm text-[#F4F4F5] placeholder:text-[#71717A] focus:border-[#FF3B1D] focus:outline-none',
-        className,
-      )}
-      {...props}
-    />
-  );
+  return <input className={cn(fieldClassName, className)} {...props} />;
 }
 
 export function Textarea({
   className,
   ...props
 }: React.TextareaHTMLAttributes<HTMLTextAreaElement>) {
-  return (
-    <textarea
-      className={cn(
-        'w-full rounded-[2px] border border-[#26262C] bg-[#0A0A0B] px-2.5 py-2 text-sm text-[#F4F4F5] placeholder:text-[#71717A] focus:border-[#FF3B1D] focus:outline-none leading-relaxed',
-        className,
-      )}
-      {...props}
-    />
-  );
+  return <textarea className={cn(fieldClassName, 'leading-relaxed', className)} {...props} />;
 }
 
 export function Select({ className, ...props }: React.SelectHTMLAttributes<HTMLSelectElement>) {
-  return (
-    <select
-      className={cn(
-        'w-full rounded-[2px] border border-[#26262C] bg-[#0A0A0B] px-2.5 py-1.5 text-sm text-[#F4F4F5] focus:border-[#FF3B1D] focus:outline-none',
-        className,
-      )}
-      {...props}
-    />
-  );
+  return <select className={cn(fieldClassName, className)} {...props} />;
 }
 
-// --- Switch (Autopilot Toggle) ---
 export function Switch({
   checked,
   onCheckedChange,
@@ -139,16 +105,14 @@ export function Switch({
       disabled={disabled}
       onClick={() => onCheckedChange(!checked)}
       className={cn(
-        'relative inline-flex h-5 w-9 shrink-0 items-center rounded-[2px] border transition-colors cursor-pointer disabled:opacity-50',
-        checked
-          ? 'border-[#D9FF00] bg-[#D9FF00]/25'
-          : 'border-[#26262C] bg-[#0A0A0B]',
+        'inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition-colors cursor-pointer disabled:opacity-50',
+        checked ? 'border-accent bg-accent' : 'border-line bg-surface-hover',
       )}
     >
       <span
         className={cn(
-          'inline-block h-3.5 w-3.5 rounded-[1px] transition-transform',
-          checked ? 'translate-x-4 bg-[#D9FF00]' : 'translate-x-0.5 bg-[#71717A]',
+          'size-4 rounded-full motion-safe:transition-transform',
+          checked ? 'translate-x-5.5 bg-bg' : 'translate-x-1 bg-ink',
         )}
       />
     </button>
@@ -156,10 +120,5 @@ export function Switch({
 }
 
 export function Panel({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
-  return (
-    <div
-      className={cn('rounded-[2px] border border-[#26262C] bg-[#111114]', className)}
-      {...props}
-    />
-  );
+  return <div className={cn('min-w-0 rounded-2xl border border-line bg-bg', className)} {...props} />;
 }

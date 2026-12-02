@@ -280,7 +280,7 @@ export interface SignalProvider {
    - `GrokXSearchProvider`: Runs 7 concise category-scoped prompts (or 2 batched prompts covering all 7 beats) via xAI Responses/Live X Search API asking for the top viral English-language X/Twitter stories & controversies from the last 4–6 hours, returning canonical tweet URLs + handles.
    - `RedditProvider`: Fetches rising/hot JSON from curated English culture/news/drama/sports subreddits.
    - `TrendsAndRssProvider`: Fetches US/UK/Global Google Trends RSS + HN + select internet-culture RSS feeds.
-2. **Cluster & Draft (`OpenRouter` -> `DRAFT_LLM_MODEL`, default `deepseek/deepseek-chat`):**
+2. **Cluster & Draft (`OpenRouter` -> `DRAFT_LLM_MODEL`, default `deepseek/deepseek-v4.1-flash-1017`):**
    - Feeds raw signals + **today's existing published/draft Events** + **last 14 days of active Story Arcs** into a strict JSON-schema prompt.
    - System prompt enforces:
      - **Attribution-first neutrality** (*"Users accused..."*, *"In a post on X..."* — never state unverified accusations as fact).
@@ -379,6 +379,6 @@ export interface SignalProvider {
 
 | Repo | Required Environment Variables |
 | :--- | :--- |
-| **`xhappening-api`** (Railway) | `DATABASE_URL`, `PORT`, `NODE_ENV`, `ADMIN_PASSWORD_HASH`, `SESSION_SECRET`, `ADMIN_ORIGIN` (`https://admin.xhappening.com`), `WEB_ORIGIN` (`https://xhappening.com`), `XAI_API_KEY`, `OPENROUTER_API_KEY`, `DRAFT_LLM_MODEL` (`deepseek/deepseek-chat`), `X_API_BEARER_TOKEN`, `MAX_X_READS_PER_SWEEP` (`20`), `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET_NAME`, `R2_PUBLIC_URL` (`https://cdn.xhappening.com`), `CF_ZONE_ID`, `CF_CACHE_PURGE_TOKEN`, `TURNSTILE_SECRET_KEY`, `RESEND_API_KEY`, `RESEND_FROM_EMAIL` |
+| **`xhappening-api`** (Railway) | `DATABASE_URL`, `PORT`, `NODE_ENV`, `ADMIN_PASSWORD_HASH`, `SESSION_SECRET`, `ADMIN_ORIGIN` (`https://admin.xhappening.com`), `WEB_ORIGIN` (`https://xhappening.com`), `XAI_API_KEY`, `OPENROUTER_API_KEY`, `DRAFT_LLM_MODEL` (`deepseek/deepseek-v4.1-flash-1017`), `X_API_BEARER_TOKEN`, `MAX_X_READS_PER_SWEEP` (`20`), `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET_NAME`, `R2_PUBLIC_URL` (`https://cdn.xhappening.com`), `CF_ZONE_ID`, `CF_CACHE_PURGE_TOKEN`, `TURNSTILE_SECRET_KEY`, `RESEND_API_KEY`, `RESEND_FROM_EMAIL` |
 | **`xhappening-web`** (Cloudflare) | `PUBLIC_API_URL` (`https://api.xhappening.com`), `PUBLIC_CDN_URL` (`https://cdn.xhappening.com`), `PUBLIC_TURNSTILE_SITE_KEY`, `PUBLIC_SITE_URL` (`https://xhappening.com`) |
 | **`xhappening-admin`** (Cloudflare) | `VITE_API_URL` (`https://api.xhappening.com`), `VITE_PUBLIC_SITE_URL` (`https://xhappening.com`), `VITE_CDN_URL` (`https://cdn.xhappening.com`) |

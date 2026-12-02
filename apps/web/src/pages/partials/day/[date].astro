@@ -1,6 +1,7 @@
 ---
 import EditionDayBlock from '@/components/EditionDayBlock.astro';
 import { fetchEditionByDate, type DailyEditionPayload } from '@/lib/api';
+import { getCategorySlug } from '@/lib/constants';
 
 export const partial = true;
 
@@ -11,6 +12,12 @@ if (!isValidDate) {
   return new Response('Invalid date format. Expected YYYY-MM-DD.', { status: 400 });
 }
 
+const categoryParam = Astro.url.searchParams.get('category');
+const category = getCategorySlug(categoryParam);
+if (categoryParam !== null && !category) {
+  return new Response('Unknown topic', { status: 400 });
+}
+
 let candidateDate: string | null = date;
 let edition: DailyEditionPayload | null = null;
 const visited = new Set<string>();
@@ -18,9 +25,9 @@ const visited = new Set<string>();
 // Walk past any empty gap days until we find a prior edition with published stories
 for (let step = 0; step < 12 && candidateDate && !visited.has(candidateDate); step += 1) {
   visited.add(candidateDate);
-  const fetched = await fetchEditionByDate(candidateDate);
+  const fetched = await fetchEditionByDate(candidateDate, category);
   if (!fetched) break;
-  if (fetched.story_count > 0 && fetched.events.length > 0) {
+  if (fetched.events.length > 0) {
     edition = fetched;
     break;
   }
@@ -40,4 +47,4 @@ Astro.response.headers.set('X-Prev-Date', edition.prev_date ?? '');
 Astro.response.headers.set('Cache-Control', 'public, max-age=60, stale-while-revalidate=300');
 ---
 
-<EditionDayBlock edition={edition} />
+<EditionDayBlock edition={edition} category={category} />

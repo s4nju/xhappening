@@ -6,15 +6,11 @@ import {
   api,
   type Category,
   type EventListItem,
-  type HeatTier,
   type IngestionCandidate,
   type StoryArcSummary,
-  type VerificationStatus,
 } from '@/lib/api';
 import {
   CATEGORIES,
-  HEAT_TIERS,
-  VERIFICATION_STATUSES,
   cn,
   formatShortTime,
 } from '@/lib/utils';
@@ -26,8 +22,6 @@ interface DraftFields {
   storyArcId: string;
   headline: string;
   category: Category;
-  heatTier: HeatTier;
-  verificationStatus: VerificationStatus;
   tldrText: string;
   originSummary: string;
   discourseSummary: string;
@@ -42,11 +36,7 @@ function extractDraft(cand: IngestionCandidate): DraftFields {
     matchedEventId: cand.matched_event_id ?? '',
     storyArcId: cand.matched_story_arc_id ?? '',
     headline: typeof d.headline === 'string' ? d.headline : '',
-    category: (typeof d.category === 'string' ? d.category : 'viral_discourse') as Category,
-    heatTier: (typeof d.heat_tier === 'string' ? d.heat_tier : 'trending') as HeatTier,
-    verificationStatus: (typeof d.verification_status === 'string'
-      ? d.verification_status
-      : 'viral_discourse') as VerificationStatus,
+    category: (typeof d.category === 'string' ? d.category : 'memes_viral') as Category,
     tldrText: bullets.join('\n'),
     originSummary: typeof d.origin_summary === 'string' ? d.origin_summary : '',
     discourseSummary: typeof d.discourse_summary === 'string' ? d.discourse_summary : '',
@@ -180,8 +170,6 @@ export function TriageQueueTab({
           story_arc_id: form.storyArcId || null,
           headline: form.headline || undefined,
           category: form.category,
-          heat_tier: form.heatTier,
-          verification_status: form.verificationStatus,
           tldr_bullets: bullets,
           origin_summary: form.originSummary || undefined,
           discourse_summary: form.discourseSummary || undefined,
@@ -209,11 +197,13 @@ export function TriageQueueTab({
     <div className="space-y-4">
       {/* Queue Filter & Shortcut Bar */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-1">
           {(['pending', 'approved', 'dismissed', 'all'] as const).map((st) => (
             <Button
               key={st}
-              variant={statusFilter === st ? 'default' : 'outline'}
+              aria-pressed={statusFilter === st}
+              className="capitalize"
+              variant={statusFilter === st ? 'accent' : 'ghost'}
               size="sm"
               onClick={() => setStatusFilter(st)}
             >
@@ -222,32 +212,29 @@ export function TriageQueueTab({
           ))}
         </div>
 
-        <div className="wire-mono text-[11px] text-[#9CA3AF] flex items-center gap-3">
-          <span>
-            KEYS: <kbd className="border border-[#26262C] px-1 text-[#D9FF00]">J</kbd> /{' '}
-            <kbd className="border border-[#26262C] px-1 text-[#D9FF00]">K</kbd> NAVIGATE ·{' '}
-            <kbd className="border border-[#26262C] px-1 text-[#EF4444]">D</kbd> DISMISS
-          </span>
-        </div>
+        {candidates.length > 0 && (
+          <p className="hidden text-xs text-secondary lg:block">
+            <kbd>J</kbd> / <kbd>K</kbd> to move · <kbd>D</kbd> to dismiss
+          </p>
+        )}
       </div>
 
       {/* Split-Pane Triage Inbox */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
         {/* Left Listbox Pane */}
-        <Panel className="lg:col-span-4 divide-y divide-[#26262C] overflow-hidden">
-          <div className="px-3.5 py-2.5 bg-[#0A0A0B] flex items-center justify-between wire-mono text-[11px] text-[#9CA3AF]">
-            <span>INBOX QUEUE ({candidates.length})</span>
-            <span>CONFIDENCE</span>
-          </div>
+        <Panel className={cn('divide-y divide-line overflow-hidden', selected ? 'lg:col-span-4' : 'lg:col-span-12')}>
+          <h2 className="px-4 py-3 text-base font-bold">
+            Candidates <span className="ml-1 text-sm font-medium text-secondary">{candidates.length}</span>
+          </h2>
 
           {loading ? (
-            <div className="p-6 wire-mono text-xs text-[#71717A]">LOADING CANDIDATES...</div>
+            <div className="p-6 text-xs text-secondary">Loading candidates…</div>
           ) : candidates.length === 0 ? (
-            <div className="p-8 text-center wire-mono text-xs text-[#71717A]">
-              QUEUE CLEAR — NO {statusFilter.toUpperCase()} CANDIDATES.
+            <div className="p-12 text-center text-sm text-secondary">
+              {statusFilter === 'all' ? 'No candidates yet.' : `No ${statusFilter} candidates.`}
             </div>
           ) : (
-            <div role="listbox" aria-label="Ingestion candidates" className="divide-y divide-[#26262C] max-h-[72vh] overflow-y-auto">
+            <div role="listbox" aria-label="Ingestion candidates" className="max-h-[40vh] divide-y divide-line overflow-y-auto lg:max-h-[68vh]">
               {candidates.map((cand) => {
                 const draft = cand.llm_draft as { headline?: string; category?: string };
                 const active = cand.id === selectedId;
@@ -259,34 +246,34 @@ export function TriageQueueTab({
                     aria-selected={active}
                     onClick={() => setSelectedId(cand.id)}
                     className={cn(
-                      'w-full text-left p-3.5 transition-colors cursor-pointer block',
+                      'w-full border-l-2 text-left p-3.5 transition-colors cursor-pointer block',
                       active
-                        ? 'bg-[#1A1A1F] border-l-2 border-l-[#FF3B1D]'
-                        : 'bg-[#111114] hover:bg-[#16161B]',
+                        ? 'bg-accent/10 border-l-accent'
+                        : 'border-l-transparent hover:bg-surface',
                     )}
                   >
-                    <div className="flex items-center justify-between gap-2 mb-1.5">
+                    <div className="flex items-start justify-between gap-2 mb-1.5">
                       <div className="flex flex-wrap items-center gap-1">
                         {cand.suggested_action === 'append_update' ? (
-                          <Badge variant="lime">UPDATE</Badge>
+                          <Badge variant="accent">Update</Badge>
                         ) : (
-                          <Badge variant="default">NEW EVENT</Badge>
+                          <Badge variant="default">New event</Badge>
                         )}
-                        <Badge variant="default">{cand.source_count} SRC</Badge>
+                        <Badge variant="default">{cand.source_count} sources</Badge>
                         {cand.has_personal_allegation && (
-                          <Badge variant="danger">ALLEGATION</Badge>
+                          <Badge variant="danger">Allegation</Badge>
                         )}
                       </div>
-                      <span className="wire-mono text-[11px] text-[#D9FF00]">
+                      <span className="text-xs tabular-nums text-secondary" title="Confidence score">
                         {Math.round(cand.confidence_score * 100)}%
                       </span>
                     </div>
 
-                    <div className="font-display font-semibold text-sm text-[#F4F4F5] line-clamp-2 mb-1">
+                    <div className="font-display font-semibold text-base text-ink line-clamp-2 mb-1">
                       {draft.headline || cand.cluster_hash}
                     </div>
 
-                    <div className="wire-mono text-[10px] text-[#71717A] flex items-center justify-between">
+                    <div className="text-xs text-secondary flex items-center justify-between">
                       <span>{cand.edition_date}</span>
                       <span>{formatShortTime(cand.created_at)}</span>
                     </div>
@@ -298,283 +285,245 @@ export function TriageQueueTab({
         </Panel>
 
         {/* Right Review & One-Click Action Pane */}
-        <Panel className="lg:col-span-8 p-5 space-y-5">
-          {!selected || !form ? (
-            <div className="py-16 text-center wire-mono text-xs text-[#71717A]">
-              SELECT A CANDIDATE FROM THE LEFT PANE TO TRIAGE.
-            </div>
-          ) : (
-            <>
-              {/* Header + Action Strip */}
-              <div className="flex flex-wrap items-start justify-between gap-3 pb-4 border-b border-[#26262C]">
-                <div className="space-y-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Badge variant={selected.triage_status === 'pending' ? 'warn' : 'emerald'}>
-                      {selected.triage_status}
-                    </Badge>
-                    <span className="wire-mono text-[11px] text-[#9CA3AF]">
-                      HASH: {selected.cluster_hash}
-                    </span>
-                  </div>
-                  {selected.has_personal_allegation && (
-                    <div className="flex items-center gap-1.5 wire-mono text-[11px] text-[#EF4444] pt-1">
-                      <AlertTriangle className="h-3.5 w-3.5" />
-                      <span>
-                        PERSONAL ALLEGATION FLAG — AUTOPILOT BLOCKED. VERIFY ATTRIBUTION BEFORE PUBLISHING.
-                      </span>
-                    </div>
-                  )}
+        {selected && form && (
+          <Panel className="space-y-5 p-4 sm:p-5 lg:col-span-8">
+            {/* Header + Action Strip */}
+            <div className="flex flex-wrap items-start justify-between gap-3 pb-4 border-b border-line">
+              <div className="min-w-0 space-y-2">
+                <h2 className="text-lg font-bold">Review candidate</h2>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Badge variant={selected.triage_status === 'pending' ? 'warn' : 'success'}>
+                    {selected.triage_status}
+                  </Badge>
+                  <span className="max-w-full font-mono text-xs break-all text-secondary">
+                    {selected.cluster_hash}
+                  </span>
                 </div>
-
-                {selected.triage_status === 'pending' && (
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Button
-                      variant="danger"
-                      size="sm"
-                      disabled={busy}
-                      onClick={() => void handleDismiss(selected.id)}
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                      <span>DISMISS (D)</span>
-                    </Button>
-                    {form.action === 'append_update' ? (
-                      <Button
-                        variant="lime"
-                        size="sm"
-                        disabled={busy || !form.matchedEventId}
-                        onClick={() => void handleApprove(true)}
-                      >
-                        <GitMerge className="h-3.5 w-3.5" />
-                        <span>APPEND SAME-DAY UPDATE</span>
-                      </Button>
-                    ) : (
-                      <>
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          disabled={busy}
-                          onClick={() => void handleApprove(false)}
-                        >
-                          <Check className="h-3.5 w-3.5" />
-                          <span>SAVE DRAFT</span>
-                        </Button>
-                        <Button
-                          variant="default"
-                          size="sm"
-                          disabled={busy}
-                          onClick={() => void handleApprove(true)}
-                        >
-                          <Zap className="h-3.5 w-3.5" />
-                          <span>APPROVE &amp; PUBLISH</span>
-                        </Button>
-                      </>
-                    )}
+                {selected.has_personal_allegation && (
+                  <div className="flex items-center gap-1.5 text-xs text-danger pt-1">
+                    <AlertTriangle className="h-3.5 w-3.5" />
+                    <span>
+                      Autopilot is blocked for this candidate. Verify the attribution before publishing.
+                    </span>
                   </div>
                 )}
               </div>
 
-              {/* Action Mode & Story Arc Linking */}
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div>
-                  <Label>Editorial Action</Label>
-                  <Select
-                    value={form.action}
-                    onChange={(e) =>
-                      setForm({
-                        ...form,
-                        action: e.target.value === 'append_update' ? 'append_update' : 'new_event',
-                      })
-                    }
+              {selected.triage_status === 'pending' && (
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                    variant="danger"
+                    size="sm"
+                    disabled={busy}
+                    onClick={() => void handleDismiss(selected.id)}
                   >
-                    <option value="new_event">Create New Event</option>
-                    <option value="append_update">Append Same-Day Update</option>
-                  </Select>
+                    <Trash2 className="h-3.5 w-3.5" />
+                    <span>Dismiss</span>
+                  </Button>
+                  {form.action === 'append_update' ? (
+                    <Button
+                      variant="accent"
+                      size="sm"
+                      disabled={busy || !form.matchedEventId}
+                      onClick={() => void handleApprove(true)}
+                    >
+                      <GitMerge className="h-3.5 w-3.5" />
+                      <span>Append update</span>
+                    </Button>
+                  ) : (
+                    <>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        disabled={busy}
+                        onClick={() => void handleApprove(false)}
+                      >
+                        <Check className="h-3.5 w-3.5" />
+                        <span>Save draft</span>
+                      </Button>
+                      <Button
+                        variant="default"
+                        size="sm"
+                        disabled={busy}
+                        onClick={() => void handleApprove(true)}
+                      >
+                        <Zap className="h-3.5 w-3.5" />
+                        <span>Approve &amp; publish</span>
+                      </Button>
+                    </>
+                  )}
                 </div>
+              )}
+            </div>
 
-                {form.action === 'append_update' ? (
-                  <div className="sm:col-span-2">
-                    <Label>Target Existing Event</Label>
-                    <Select
-                      value={form.matchedEventId}
-                      onChange={(e) => setForm({ ...form, matchedEventId: e.target.value })}
-                    >
-                      <option value="">-- Select Event to Update --</option>
-                      {events.map((ev) => (
-                        <option key={ev.id} value={ev.id}>
-                          [{ev.edition_date}] {ev.headline}
-                        </option>
-                      ))}
-                    </Select>
-                  </div>
-                ) : (
-                  <div className="sm:col-span-2">
-                    <Label>Merge into Multi-Day Story Arc (Optional)</Label>
-                    <Select
-                      value={form.storyArcId}
-                      onChange={(e) => setForm({ ...form, storyArcId: e.target.value })}
-                    >
-                      <option value="">None (Standalone Event)</option>
-                      {stories.map((st) => (
-                        <option key={st.id} value={st.id}>
-                          {st.title} (Day {st.day_count} · {st.status})
-                        </option>
-                      ))}
-                    </Select>
-                  </div>
-                )}
+            {/* Action Mode & Story Arc Linking */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div>
+                <Label>Editorial Action</Label>
+                <Select
+                  value={form.action}
+                  onChange={(e) =>
+                    setForm({
+                      ...form,
+                      action: e.target.value === 'append_update' ? 'append_update' : 'new_event',
+                    })
+                  }
+                >
+                  <option value="new_event">Create New Event</option>
+                  <option value="append_update">Append Same-Day Update</option>
+                </Select>
               </div>
 
               {form.action === 'append_update' ? (
-                <div>
-                  <Label>Same-Day Escalation Summary</Label>
-                  <Textarea
-                    rows={4}
-                    value={form.updateSummary || form.originSummary}
-                    onChange={(e) => setForm({ ...form, updateSummary: e.target.value })}
-                  />
+                <div className="sm:col-span-2">
+                  <Label>Target Existing Event</Label>
+                  <Select
+                    value={form.matchedEventId}
+                    onChange={(e) => setForm({ ...form, matchedEventId: e.target.value })}
+                  >
+                    <option value="">-- Select Event to Update --</option>
+                    {events.map((ev) => (
+                      <option key={ev.id} value={ev.id}>
+                        [{ev.edition_date}] {ev.headline}
+                      </option>
+                    ))}
+                  </Select>
                 </div>
               ) : (
-                <div className="space-y-3">
-                  <div>
-                    <Label>Neutral Wire Headline</Label>
-                    <Input
-                      value={form.headline}
-                      onChange={(e) => setForm({ ...form, headline: e.target.value })}
-                    />
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                    <div>
-                      <Label>Beat Category</Label>
-                      <Select
-                        value={form.category}
-                        onChange={(e) => setForm({ ...form, category: e.target.value as Category })}
-                      >
-                        {CATEGORIES.map((c) => (
-                          <option key={c.value} value={c.value}>
-                            {c.label}
-                          </option>
-                        ))}
-                      </Select>
-                    </div>
-                    <div>
-                      <Label>Heat Tier</Label>
-                      <Select
-                        value={form.heatTier}
-                        onChange={(e) => setForm({ ...form, heatTier: e.target.value as HeatTier })}
-                      >
-                        {HEAT_TIERS.map((h) => (
-                          <option key={h.value} value={h.value}>
-                            {h.label}
-                          </option>
-                        ))}
-                      </Select>
-                    </div>
-                    <div>
-                      <Label>Verification Stamp</Label>
-                      <Select
-                        value={form.verificationStatus}
-                        onChange={(e) =>
-                          setForm({
-                            ...form,
-                            verificationStatus: e.target.value as VerificationStatus,
-                          })
-                        }
-                      >
-                        {VERIFICATION_STATUSES.map((v) => (
-                          <option key={v.value} value={v.value}>
-                            {v.label}
-                          </option>
-                        ))}
-                      </Select>
-                    </div>
-                  </div>
-
-                  <div>
-                    <Label>10-Second TL;DR Bullets (one per line)</Label>
-                    <Textarea
-                      rows={3}
-                      value={form.tldrText}
-                      onChange={(e) => setForm({ ...form, tldrText: e.target.value })}
-                    />
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div>
-                      <Label>How It Started</Label>
-                      <Textarea
-                        rows={4}
-                        value={form.originSummary}
-                        onChange={(e) => setForm({ ...form, originSummary: e.target.value })}
-                      />
-                    </div>
-                    <div>
-                      <Label>The Discourse Split</Label>
-                      <Textarea
-                        rows={4}
-                        value={form.discourseSummary}
-                        onChange={(e) => setForm({ ...form, discourseSummary: e.target.value })}
-                      />
-                    </div>
-                  </div>
+                <div className="sm:col-span-2">
+                  <Label>Merge into Multi-Day Story Arc (Optional)</Label>
+                  <Select
+                    value={form.storyArcId}
+                    onChange={(e) => setForm({ ...form, storyArcId: e.target.value })}
+                  >
+                    <option value="">None (Standalone Event)</option>
+                    {stories.map((st) => (
+                      <option key={st.id} value={st.id}>
+                        {st.title} (Day {st.day_count} · {st.status})
+                      </option>
+                    ))}
+                  </Select>
                 </div>
               )}
+            </div>
 
-              {/* Hydrated Receipts & Raw Signal Sources */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-3 border-t border-[#26262C]">
-                <div className="space-y-2">
-                  <div className="wire-mono text-[10px] uppercase tracking-wider text-[#9CA3AF]">
-                    HYDRATED RECEIPTS ({selected.hydrated_receipts.length})
-                  </div>
-                  {selected.hydrated_receipts.length === 0 ? (
-                    <div className="border border-dashed border-[#26262C] p-3 wire-mono text-[11px] text-[#F59E0B]">
-                      No hydrated receipts — attach manually after approving.
-                    </div>
-                  ) : (
-                    selected.hydrated_receipts.map((rec, idx) => (
-                      <div
-                        key={idx}
-                        className="border border-[#26262C] bg-[#0A0A0B] p-3 rounded-[2px] space-y-1"
-                      >
-                        <div className="wire-mono text-[11px] text-[#D9FF00]">
-                          {String(rec.author_handle ?? '@unknown')}
-                        </div>
-                        <p className="text-xs text-[#E4E4E7] leading-relaxed">
-                          {String(rec.content_snapshot ?? '')}
-                        </p>
-                      </div>
-                    ))
-                  )}
+            {form.action === 'append_update' ? (
+              <div>
+                <Label>Same-Day Update Summary</Label>
+                <Textarea
+                  rows={4}
+                  value={form.updateSummary || form.originSummary}
+                  onChange={(e) => setForm({ ...form, updateSummary: e.target.value })}
+                />
+              </div>
+            ) : (
+              <div className="space-y-3">
+                <div>
+                  <Label>Neutral Wire Headline</Label>
+                  <Input
+                    value={form.headline}
+                    onChange={(e) => setForm({ ...form, headline: e.target.value })}
+                  />
                 </div>
 
-                <div className="space-y-2">
-                  <div className="wire-mono text-[10px] uppercase tracking-wider text-[#9CA3AF]">
-                    DISCOVERY SIGNAL SOURCES ({selected.signal_sources.length})
-                  </div>
-                  <div className="space-y-1.5">
-                    {selected.signal_sources.map((src, idx) => (
-                      <a
-                        key={idx}
-                        href={src.url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="flex items-start justify-between gap-2 border border-[#26262C] bg-[#0A0A0B] hover:border-[#D9FF00]/60 p-2.5 rounded-[2px] text-xs"
-                      >
-                        <div className="min-w-0">
-                          <div className="wire-mono text-[10px] text-[#FF3B1D] uppercase">
-                            {src.provider}
-                          </div>
-                          <div className="text-[#E4E4E7] line-clamp-2">{src.title}</div>
-                        </div>
-                        <ExternalLink className="h-3.5 w-3.5 text-[#71717A] shrink-0 mt-0.5" />
-                      </a>
+                <div>
+                  <Label>Beat Category</Label>
+                  <Select
+                    value={form.category}
+                    onChange={(e) => setForm({ ...form, category: e.target.value as Category })}
+                  >
+                    {CATEGORIES.map((c) => (
+                      <option key={c.value} value={c.value}>
+                        {c.label}
+                      </option>
                     ))}
+                  </Select>
+                </div>
+
+                <div>
+                  <Label>10-Second TL;DR Bullets (one per line)</Label>
+                  <Textarea
+                    rows={3}
+                    value={form.tldrText}
+                    onChange={(e) => setForm({ ...form, tldrText: e.target.value })}
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <Label>How It Started</Label>
+                    <Textarea
+                      rows={4}
+                      value={form.originSummary}
+                      onChange={(e) => setForm({ ...form, originSummary: e.target.value })}
+                    />
+                  </div>
+                  <div>
+                    <Label>Reactions &amp; Responses</Label>
+                    <Textarea
+                      rows={4}
+                      value={form.discourseSummary}
+                      onChange={(e) => setForm({ ...form, discourseSummary: e.target.value })}
+                    />
                   </div>
                 </div>
               </div>
-            </>
-          )}
-        </Panel>
+            )}
+
+            {/* Hydrated Receipts & Raw Signal Sources */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-3 border-t border-line">
+              <div className="space-y-2">
+                <div className="text-xs text-secondary">
+                  Receipts ({selected.hydrated_receipts.length})
+                </div>
+                {selected.hydrated_receipts.length === 0 ? (
+                  <div className="border border-dashed border-line p-3 text-xs text-warning">
+                    No hydrated receipts — attach manually after approving.
+                  </div>
+                ) : (
+                  selected.hydrated_receipts.map((rec, idx) => (
+                    <div
+                      key={idx}
+                      className="border-b border-line py-3 space-y-1 last:border-0"
+                    >
+                      <div className="text-xs text-accent">
+                        {String(rec.author_handle ?? '@unknown')}
+                      </div>
+                      <p className="text-xs text-ink leading-relaxed">
+                        {String(rec.content_snapshot ?? '')}
+                      </p>
+                    </div>
+                  ))
+                )}
+              </div>
+
+              <div className="space-y-2">
+                <div className="text-xs text-secondary">
+                  Sources ({selected.signal_sources.length})
+                </div>
+                <div className="space-y-1.5">
+                  {selected.signal_sources.map((src, idx) => (
+                    <a
+                      key={idx}
+                      href={src.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="flex items-start justify-between gap-2 border-b border-line px-1 py-2.5 text-sm hover:bg-surface last:border-0"
+                    >
+                      <div className="min-w-0">
+                        <div className="text-xs text-accent uppercase">
+                          {src.provider}
+                        </div>
+                        <div className="text-ink line-clamp-2">{src.title}</div>
+                      </div>
+                      <ExternalLink className="h-3.5 w-3.5 text-secondary shrink-0 mt-0.5" />
+                    </a>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </Panel>
+        )}
       </div>
     </div>
   );

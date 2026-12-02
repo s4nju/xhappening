@@ -1,0 +1,79 @@
+---
+import EditionView from '@/components/EditionView.astro';
+import BaseLayout from '@/layouts/BaseLayout.astro';
+import { fetchEditionByDate, fetchTodayEdition, getSiteUrl } from '@/lib/api';
+import { CATEGORY_MAP, formatDisplayDate, getEditionHref, type CategorySlug } from '@/lib/constants';
+import { getTodayEditionDate } from '@/lib/dates';
+
+interface Props {
+  category?: CategorySlug;
+  date?: string;
+}
+
+const { category, date } = Astro.props;
+const data = date ? null : await fetchTodayEdition(category);
+const primaryEdition = date ? await fetchEditionByDate(date, category) : data?.edition ?? null;
+const fallbackEdition = data?.fallback_edition ?? null;
+const isEarlyEdition = Boolean(data?.is_early_edition);
+const hasStoriesToday = (primaryEdition?.events.length ?? 0) > 0;
+const shouldCarryOverFallback = !hasStoriesToday && Boolean(fallbackEdition);
+
+const headerEdition = hasStoriesToday
+  ? primaryEdition
+  : fallbackEdition ?? primaryEdition;
+
+const displayDate = date ?? data?.today_date_et ?? headerEdition?.edition_date ?? null;
+const categoryLabel = category ? CATEGORY_MAP[category]?.label : undefined;
+const description = categoryLabel
+  ? `Catch up on ${categoryLabel} stories and original posts from Twitter/X.`
+  : headerEdition?.headline_summary ||
+    'Catch up on what everyone is talking about on Twitter/X today—clean summaries and original posts in under a minute.';
+
+const siteUrl = getSiteUrl();
+const jsonLd = {
+  '@context': 'https://schema.org',
+  '@type': 'WebSite',
+  name: 'What Happened on Twitter Today?',
+  alternateName: 'xhappening.com',
+  url: siteUrl,
+  description:
+    'Catch up on what everyone is talking about on Twitter/X today—clean summaries and original posts in under a minute.',
+};
+---
+
+<BaseLayout
+  title={categoryLabel ?? 'What Happened on Twitter Today?'}
+  description={description}
+  canonicalPath={getEditionHref(date, category)}
+  activeCategory={category}
+  topicDate={date}
+  ogImageUrl={headerEdition?.og_image_url ?? null}
+  editionDate={displayDate}
+  searchInSidebar={Boolean(headerEdition)}
+  showLiveStatus={Boolean(headerEdition)}
+  lastSweepAt={headerEdition?.last_sweep_at ?? null}
+  calendarInEdition={Boolean(headerEdition)}
+  isAutopilotEdition={headerEdition?.is_autopilot_edition ?? false}
+  jsonLd={category ? null : jsonLd}
+>
+  {!headerEdition ? (
+    <section class="card-surface rounded-2xl p-10 text-center space-y-3 max-w-lg mx-auto my-8">
+      <h1 class="font-display text-xl font-bold text-ink">Stories are temporarily unavailable</h1>
+      <p class="text-sm text-secondary">
+        We couldn’t load today’s roundup right now. Please refresh in a moment.
+      </p>
+    </section>
+  ) : (
+    <EditionView
+      edition={headerEdition}
+      category={category}
+      homeFeed
+      displayDate={shouldCarryOverFallback ? data?.today_date_et : undefined}
+      todayDate={date ? getTodayEditionDate() : undefined}
+      sectionLabel={hasStoriesToday && isEarlyEdition && fallbackEdition && data
+        ? `Today so far · ${formatDisplayDate(data.today_date_et)}`
+        : undefined}
+      secondaryEdition={hasStoriesToday && isEarlyEdition ? fallbackEdition : null}
+    />
+  )}
+</BaseLayout>

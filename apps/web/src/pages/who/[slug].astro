@@ -1,88 +1,432 @@
 ---
+import ProfileAvatar from '@/components/ProfileAvatar.astro';
+import WhoSidebar, { type RelatedEntityItem } from '@/components/WhoSidebar.astro';
 import WireEventRow from '@/components/WireEventRow.astro';
 import BaseLayout from '@/layouts/BaseLayout.astro';
-import { fetchEntityBySlug } from '@/lib/api';
-import { getAvatarTone, getInitials } from '@/lib/constants';
+import {
+  fetchEntityBySlug,
+  fetchStories,
+  getSiteUrl,
+} from '@/lib/api';
+import {
+  CATEGORY_MAP,
+  ENTITY_TYPE_LABELS,
+  formatDisplayDate,
+  formatShortDate,
+} from '@/lib/constants';
 
 const { slug } = Astro.params;
-const entity = slug ? await fetchEntityBySlug(slug) : null;
+const [entity, allStories] = slug
+  ? await Promise.all([fetchEntityBySlug(slug), fetchStories()])
+  : [null, []];
 
 if (!entity) {
   Astro.response.status = 404;
 }
+
+const cleanHandle = entity?.x_handle ? entity.x_handle.replace(/^@+/, '').trim() : '';
+const displayHandle = cleanHandle ? `@${cleanHandle}` : null;
+const xProfileUrl = cleanHandle ? `https://x.com/${encodeURIComponent(cleanHandle)}` : null;
+const entityTypeLabel =
+  entity && entity.entity_type !== 'person'
+    ? (ENTITY_TYPE_LABELS[entity.entity_type] ?? entity.entity_type)
+    : null;
+
+const appearances = entity?.appearances ?? [];
+const primaryAppearances = appearances.filter((a) => a.entity_role === 'primary');
+const mentionedAppearances = appearances.filter((a) => a.entity_role !== 'primary');
+const showRoleTabs = primaryAppearances.length > 0 && mentionedAppearances.length > 0;
+
+// Date span across appearances
+const appearanceDatesAsc = Array.from(
+  new Set(appearances.map((a) => a.edition_date).filter(Boolean)),
+).sort((a, b) => a.localeCompare(b));
+const earliestDate = appearanceDatesAsc[0] ?? null;
+const latestDate = appearanceDatesAsc[appearanceDatesAsc.length - 1] ?? null;
+
+const activitySpanLabel =
+  earliestDate && latestDate
+    ? earliestDate !== latestDate
+      ? `Covered ${formatShortDate(earliestDate)} – ${formatDisplayDate(latestDate)}`
+      : `Covered ${formatDisplayDate(latestDate)}`
+    : null;
+
+// Top topics where this entity appears
+const categoryCounts = new Map<string, number>();
+for (const app of appearances) {
+  categoryCounts.set(app.category, (categoryCounts.get(app.category) ?? 0) + 1);
+}
+const topCategories = Array.from(categoryCounts.entries())
+  .sort((a, b) => b[1] - a[1])
+  .slice(0, 3)
+  .map(([catSlug]) => ({
+    slug: catSlug,
+    label: CATEGORY_MAP[catSlug]?.shortLabel ?? catSlug,
+  }));
+
+// Co-occurring entities across this profile appearances
+const relatedMap = new Map<string, RelatedEntityItem>();
+if (entity) {
+  for (const app of appearances) {
+    const seen = new Set<string>();
+    for (const ent of app.entities) {
+      if (ent.id === entity.id || seen.has(ent.id)) continue;
+      seen.add(ent.id);
+      const existing = relatedMap.get(ent.id);
+      if (existing) {
+        existing.sharedStories += 1;
+      } else {
+        relatedMap.set(ent.id, { entity: ent, sharedStories: 1 });
+      }
+    }
+  }
+}
+const relatedEntities = Array.from(relatedMap.values()).sort((a, b) => {
+  if (b.sharedStories !== a.sharedStories) return b.sharedStories - a.sharedStories;
+  return a.entity.name.localeCompare(b.entity.name);
+});
+
+// Story timelines directly involving this entity (fallback to active ongoing stories)
+const directStoryIds = new Set(
+  appearances.map((a) => a.story_arc_id).filter((id): id is string => Boolean(id)),
+);
+const directStories = allStories.filter((s) => directStoryIds.has(s.id) && s.event_count > 0);
+const hasDirectStories = directStories.length > 0;
+const relatedStories = (
+  hasDirectStories
+    ? directStories
+    : allStories.filter((s) => s.status !== 'resolved' && s.event_count > 0)
+).slice(0, 4);
+
+const siteUrl = getSiteUrl();
+const jsonLd = entity
+  ? {
+      '@context': 'https://schema.org',
+      '@type': 'ProfilePage',
+      name: `${entity.name}${displayHandle ? ` (${displayHandle})` : ''}`,
+      url: `${siteUrl}/who/${entity.slug}`,
+      mainEntity: {
+        '@type': entity.entity_type === 'person' ? 'Person' : 'Thing',
+        name: entity.name,
+        description: entity.short_bio ?? undefined,
+        image: entity.avatar_url ?? undefined,
+        sameAs: xProfileUrl ? [xProfileUrl] : undefined,
+      },
+    }
+  : null;
 ---
 
 <BaseLayout
-  title={entity ? `${entity.name}${entity.x_handle ? ` (${entity.x_handle})` : ''}` : 'Profile Not Found'}
+  title={entity ? `${entity.name}${displayHandle ? ` (${displayHandle})` : ''}` : 'Profile Not Found'}
   description={
     entity
       ? entity.short_bio || `Stories featuring ${entity.name} on Twitter/X.`
       : 'Profile not found.'
   }
   canonicalPath={entity ? `/who/${entity.slug}` : Astro.url.pathname}
+  ogImageUrl={entity?.avatar_url ?? null}
+  hideCategories={true}
+  editionDate={latestDate}
+  searchInSidebar={Boolean(entity)}
+  calendarInEdition={Boolean(entity)}
+  jsonLd={jsonLd}
 >
   {!entity ? (
     <section class="card-surface rounded-2xl p-10 text-center space-y-3 max-w-lg mx-auto my-8">
       <h1 class="font-display text-2xl font-bold text-ink">Profile not found</h1>
+      <p class="text-sm text-secondary">
+        This profile may have been moved or doesn’t have published coverage yet.
+      </p>
       <a href="/" class="inline-block text-sm font-medium text-accent-text hover:underline">
         ← Back to today’s roundup
       </a>
     </section>
   ) : (
-    <div class="max-w-3xl mx-auto space-y-6">
-      <header class="card-surface rounded-2xl p-6 flex items-start gap-4">
-        <div
-          class:list={[
-            'h-14 w-14 rounded-full flex items-center justify-center font-bold text-lg shrink-0 overflow-hidden',
-            !entity.avatar_url && getAvatarTone(entity.x_handle || entity.name),
-          ]}
-        >
-          {entity.avatar_url ? (
-            <img src={entity.avatar_url} alt={entity.name} class="h-full w-full object-cover" />
+    <div data-topic-layout class="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
+      {/* Main X-Style Profile Column */}
+      <section class="story-feed lg:col-span-8 min-w-0" aria-label={`${entity.name} profile`}>
+        {/* In-column X-style Back Bar */}
+        <div class="flex items-center justify-between gap-2 border-b border-line px-3.5 py-3 sm:gap-4 sm:px-4">
+          <div class="flex items-center gap-2 min-w-0">
+            <a
+              href="/"
+              aria-label="Back to today’s roundup"
+              title="Back to today’s roundup"
+              class="size-8 -ml-1.5 rounded-full hover:bg-surface-hover text-ink inline-flex items-center justify-center shrink-0 pressable lg:size-9"
+            >
+              <svg
+                class="size-4 lg:size-[18px]"
+                fill="none"
+                viewBox="0 0 24 24"
+                stroke="currentColor"
+                stroke-width="2"
+                aria-hidden="true"
+              >
+                <path stroke-linecap="round" stroke-linejoin="round" d="M10.5 19.5 3 12m0 0 7.5-7.5M3 12h18" />
+              </svg>
+            </a>
+
+            <div class="min-w-0">
+              <div class="font-display text-base sm:text-lg font-bold leading-tight text-ink truncate">
+                {entity.name}
+              </div>
+              <div class="text-xs text-muted tabular-nums truncate">
+                {appearances.length} {appearances.length === 1 ? 'story' : 'stories'}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Authentic X-Style Profile Cover & Identity Header */}
+        <header class="border-b border-line">
+          <div class="who-profile-banner h-24 sm:h-28 border-b border-line-subtle" aria-hidden="true"></div>
+
+          <div class="px-4 sm:px-6 pb-5">
+            {/* Overlapping Avatar + Right Action Controls */}
+            <div class="flex items-end justify-between gap-3">
+              <ProfileAvatar
+                name={entity.name}
+                handle={entity.x_handle}
+                src={entity.avatar_url}
+                class="relative -mt-10 sm:-mt-12 h-20 w-20 sm:h-24 sm:w-24 ring-4 ring-bg"
+              />
+
+              <div class="flex items-center gap-2 pt-3 shrink-0">
+                <button
+                  type="button"
+                  data-copy-link={`/who/${entity.slug}`}
+                  data-copy-toast="Profile link copied"
+                  aria-label="Copy profile link"
+                  title="Copy profile link"
+                  class="inline-flex size-9 items-center justify-center rounded-full border border-line bg-bg/80 hover:bg-surface-hover hover:border-[var(--border-hover)] text-ink cursor-pointer pressable"
+                >
+                  <span class="relative h-4 w-4 inline-flex items-center justify-center">
+                    <svg
+                      data-copy-icon
+                      class="h-4 w-4 icon-morph"
+                      fill="none"
+                      viewBox="0 0 24 24"
+                      stroke="currentColor"
+                      stroke-width="2"
+                      aria-hidden="true"
+                    >
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75V16.5m-13.5-9L12 3m0 0 4.5 4.5M12 3v13.5" />
+                    </svg>
+                    <svg
+                      data-check-icon
+                      class="h-4 w-4 absolute text-[var(--x-green)] icon-morph icon-morph-hidden"
+                      fill="none"
+                      viewBox="0 0 24 24"
+                      stroke="currentColor"
+                      stroke-width="2.4"
+                      aria-hidden="true"
+                    >
+                      <path stroke-linecap="round" stroke-linejoin="round" d="m4.5 12.75 6 6 9-13.5" />
+                    </svg>
+                  </span>
+                </button>
+
+                {xProfileUrl && (
+                  <a
+                    href={xProfileUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="inline-flex h-9 items-center gap-1.5 rounded-full border border-line bg-bg/80 hover:bg-surface-hover hover:border-[var(--border-hover)] px-3.5 text-xs sm:text-[13px] font-bold text-ink transition-colors pressable"
+                  >
+                    <svg class="h-3.5 w-3.5 fill-current shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+                      <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" />
+                    </svg>
+                    <span>View on X</span>
+                  </a>
+                )}
+              </div>
+            </div>
+
+            {/* Name, Handle, Entity Type & Bio */}
+            <div class="mt-3.5">
+              <div class="flex flex-wrap items-center gap-2">
+                <h1 class="font-display text-2xl sm:text-[28px] font-bold leading-tight tracking-[-0.02em] text-ink">
+                  {entity.name}
+                </h1>
+                {entityTypeLabel && (
+                  <span class="pill-badge tone-neutral text-[11px]">{entityTypeLabel}</span>
+                )}
+              </div>
+
+              {displayHandle && (
+                <div class="text-sm text-muted mt-0.5">{displayHandle}</div>
+              )}
+
+              {entity.short_bio && (
+                <p class="mt-3 text-[15px] text-ink/90 leading-[1.6]">
+                  {entity.short_bio}
+                </p>
+              )}
+
+              {/* X-style Metadata & Coverage Stats */}
+              <div class="mt-3.5 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs sm:text-[13px] text-muted">
+                {activitySpanLabel && (
+                  <span class="inline-flex items-center gap-1.5 tabular-nums">
+                    <svg
+                      class="h-3.5 w-3.5 shrink-0"
+                      fill="none"
+                      viewBox="0 0 24 24"
+                      stroke="currentColor"
+                      stroke-width="1.8"
+                      aria-hidden="true"
+                    >
+                      <path
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        d="M6.75 3v2.25M17.25 3v2.25M3 18.75V7.5a2.25 2.25 0 0 1 2.25-2.25h13.5A2.25 2.25 0 0 1 21 7.5v11.25m-18 0A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75m-18 0v-7.5A2.25 2.25 0 0 1 5.25 9h13.5A2.25 2.25 0 0 1 21 11.25v7.5"
+                      />
+                    </svg>
+                    <span>{activitySpanLabel}</span>
+                  </span>
+                )}
+
+                {topCategories.length > 0 && (
+                  <span class="inline-flex flex-wrap items-center gap-1.5">
+                    {topCategories.map((cat, idx) => (
+                      <>
+                        {idx > 0 && <span aria-hidden="true">·</span>}
+                        <a
+                          href={`/category/${cat.slug}`}
+                          class="hover:text-ink hover:underline transition-colors"
+                        >
+                          {cat.label}
+                        </a>
+                      </>
+                    ))}
+                  </span>
+                )}
+              </div>
+
+              <div class="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1 text-xs sm:text-[13px] tabular-nums">
+                <div>
+                  <span class="font-bold text-ink">{appearances.length}</span>{' '}
+                  <span class="text-muted">
+                    {appearances.length === 1 ? 'Story' : 'Stories'}
+                  </span>
+                </div>
+
+                {showRoleTabs && (
+                  <div>
+                    <span class="font-bold text-ink">{primaryAppearances.length}</span>{' '}
+                    <span class="text-muted">Lead</span>
+                  </div>
+                )}
+
+                {directStories.length > 0 && (
+                  <div>
+                    <span class="font-bold text-ink">{directStories.length}</span>{' '}
+                    <span class="text-muted">
+                      {directStories.length === 1 ? 'Timeline' : 'Timelines'}
+                    </span>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+
+          {/* X-Style Profile Feed Tabs */}
+          {showRoleTabs ? (
+            <div
+              role="tablist"
+              aria-label="Filter stories by role"
+              data-who-tabs
+              class="grid grid-cols-2 border-t border-line"
+            >
+              <button
+                type="button"
+                role="tab"
+                aria-selected="true"
+                data-who-tab="all"
+                class="who-tab-btn py-3 text-sm font-bold text-ink hover:bg-surface-hover/70 transition-colors cursor-pointer"
+              >
+                All stories
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected="false"
+                data-who-tab="primary"
+                class="who-tab-btn py-3 text-sm font-medium text-muted hover:text-ink hover:bg-surface-hover/70 transition-colors cursor-pointer"
+              >
+                Lead stories
+              </button>
+            </div>
           ) : (
-            getInitials(entity.name)
+            <div class="border-t border-line px-4 sm:px-6 py-3">
+              <h2 class="font-display text-base sm:text-lg font-bold text-ink">
+                Stories
+              </h2>
+            </div>
           )}
-        </div>
+        </header>
 
-        <div class="min-w-0 space-y-1.5 flex-1">
-          <div class="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
-            <h1 class="font-display text-2xl sm:text-3xl font-bold text-ink">
-              {entity.name}
-            </h1>
-            {entity.x_handle && (
-              <span class="text-sm text-secondary">{entity.x_handle}</span>
-            )}
+        {/* Appearances Feed */}
+        {appearances.length > 0 ? (
+          <div data-who-feed>
+            {appearances.map((appearance) => (
+              <div data-who-appearance data-role={appearance.entity_role}>
+                <WireEventRow event={appearance} showDate />
+              </div>
+            ))}
           </div>
-          {entity.short_bio && (
-            <p class="text-sm sm:text-[15px] text-secondary leading-relaxed">
-              {entity.short_bio}
-            </p>
-          )}
-          <div class="flex flex-wrap items-center gap-3 pt-1 text-xs text-secondary tabular-nums">
-            <span>{entity.appearances.length} {entity.appearances.length === 1 ? 'story' : 'stories'}</span>
-            {entity.main_character_count > 0 && (
-              <>
-                <span>·</span>
-                <span class="font-medium text-accent-text">
-                  Main character {entity.main_character_count}×
-                </span>
-              </>
-            )}
-          </div>
-        </div>
-      </header>
-
-      <section aria-label="Stories" class="space-y-4">
-        {entity.appearances.length > 0 ? (
-          entity.appearances.map((app, idx) => (
-            <WireEventRow event={app} index={idx} showDate={true} />
-          ))
         ) : (
-          <div class="card-surface rounded-2xl p-8 text-center text-sm text-secondary">
-            No stories logged yet.
+          <div class="px-6 py-12 text-center space-y-2.5">
+            <p class="text-sm text-secondary">No stories logged for {entity.name} yet.</p>
+            <button
+              type="button"
+              data-open-submission
+              data-submission-kind="tweet_submission"
+              class="text-sm font-medium text-accent-text hover:underline cursor-pointer"
+            >
+              Submit a tweet featuring {entity.name} →
+            </button>
           </div>
         )}
       </section>
+
+      {/* Right Rail: Search, Co-Occurring People, Story Timelines, Saved & Recap */}
+      <div class="lg:col-span-4 lg:sticky lg:top-22 lg:mt-4">
+        <WhoSidebar
+          relatedEntities={relatedEntities}
+          relatedStories={relatedStories}
+          hasDirectStories={hasDirectStories}
+        />
+      </div>
     </div>
   )}
 </BaseLayout>
+
+<script>
+  const tabBar = document.querySelector<HTMLElement>('[data-who-tabs]');
+  const feed = document.querySelector<HTMLElement>('[data-who-feed]');
+
+  if (tabBar && feed) {
+    const tabs = Array.from(tabBar.querySelectorAll<HTMLButtonElement>('[data-who-tab]'));
+    const rows = Array.from(feed.querySelectorAll<HTMLElement>('[data-who-appearance]'));
+
+    tabs.forEach((tab) => {
+      tab.addEventListener('click', () => {
+        const filter = tab.dataset.whoTab || 'all';
+
+        tabs.forEach((btn) => {
+          const isActive = btn === tab;
+          btn.setAttribute('aria-selected', isActive ? 'true' : 'false');
+          btn.classList.toggle('font-bold', isActive);
+          btn.classList.toggle('text-ink', isActive);
+          btn.classList.toggle('font-medium', !isActive);
+          btn.classList.toggle('text-muted', !isActive);
+        });
+
+        rows.forEach((row) => {
+          const isPrimary = row.dataset.role === 'primary';
+          row.classList.toggle('hidden', filter === 'primary' && !isPrimary);
+        });
+      });
+    });
+  }
+</script>

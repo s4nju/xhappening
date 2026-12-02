@@ -118,7 +118,6 @@ export const EventListItemSchema = z
     slug: z.string(),
     edition_date: z.string(),
     story_arc_id: z.string().uuid().nullable(),
-    story_arc: StoryArcSummarySchema.nullable(),
     headline: z.string(),
     category: CategorySchema,
     verification_status: VerificationStatusSchema,
@@ -143,6 +142,7 @@ export const EventListItemSchema = z
   .openapi('EventListItem');
 
 export const EventDetailSchema = EventListItemSchema.extend({
+  story_arc: z.object({ slug: z.string(), title: z.string() }).nullable(),
   updates: z.array(EventUpdateSchema),
   receipts: z.array(ReceiptSchema),
   related_events: z.array(
@@ -178,7 +178,6 @@ export const DailyEditionPayloadSchema = z
     og_image_url: z.string().nullable(),
     digest_sent_at: z.string().nullable(),
     main_character: MainCharacterSpotlightSchema.nullable(),
-    story_count: z.number().int(),
     events: z.array(EventListItemSchema),
     prev_date: z.string().nullable(),
     next_date: z.string().nullable(),
@@ -207,9 +206,10 @@ export const ArchiveDateItemSchema = z
   })
   .openapi('ArchiveDateItem');
 
-export const StoryArcDetailSchema = StoryArcSummarySchema.extend({
-  events: z.array(EventListItemSchema),
-}).openapi('StoryArcDetail');
+export const StoryArcDetailSchema = StoryArcSummarySchema
+  .omit({ event_count: true, day_count: true })
+  .extend({ events: z.array(EventListItemSchema.omit({ receipt_count: true })) })
+  .openapi('StoryArcDetail');
 
 export const EntityDetailSchema = EntitySummarySchema.extend({
   appearances: z.array(
@@ -286,6 +286,9 @@ export const SubmissionSchema = z
     event_id: z.string().uuid().nullable(),
     event_slug: z.string().nullable().optional(),
     event_headline: z.string().nullable().optional(),
+    story_arc_id: z.string().uuid().nullable(),
+    story_arc_slug: z.string().nullable().optional(),
+    story_arc_title: z.string().nullable().optional(),
     source_url: z.string().nullable(),
     message: z.string(),
     reporter_email: z.string().nullable(),

@@ -1,125 +1,249 @@
 ---
+import SearchTrigger from '@/components/SearchTrigger.astro';
 import BaseLayout from '@/layouts/BaseLayout.astro';
 import { getTurnstileSiteKey } from '@/lib/api';
 
 const turnstileSiteKey = getTurnstileSiteKey();
+const panelClass = 'rounded-2xl border border-line bg-surface p-4 dark:bg-bg';
+const headingClass = 'font-sans text-xl leading-tight font-bold tracking-tight text-ink';
 ---
 
 <BaseLayout
   title="Submit a Tweet or Thread"
-  description="Share a viral tweet or Twitter thread to be featured in today's roundup."
+  description="Share a tweet or thread to be considered for today's daily summary."
   canonicalPath="/submit"
   hideCategories={true}
+  searchInSidebar={true}
+  calendarInEdition={true}
 >
-  <div class="max-w-xl mx-auto space-y-6">
-    <div class="space-y-1.5">
-      <a href="/" class="text-xs sm:text-sm text-secondary hover:text-ink transition-colors">
-        ← Back to today’s roundup
-      </a>
-      <h1 class="font-display text-2xl sm:text-3xl font-bold text-ink">
-        Submit a tweet or thread
-      </h1>
-      <p class="text-sm sm:text-[15px] text-secondary">
-        Paste a link to a post or thread everyone on X is talking about.
-      </p>
-    </div>
+  <div data-topic-layout class="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
+    {/* Main Tip Composer Column */}
+    <section class="story-feed lg:col-span-8 min-w-0" aria-label="Submit a tweet or thread">
+      {/* In-column X-style Back Bar */}
+      <div class="flex items-center justify-between gap-2 border-b border-line px-3.5 py-3 sm:gap-4 sm:px-4">
+        <div class="flex items-center gap-2 min-w-0">
+          <a
+            href="/"
+            aria-label="Back to today’s roundup"
+            title="Back to today’s roundup"
+            class="size-8 -ml-1.5 rounded-full hover:bg-surface-hover text-ink inline-flex items-center justify-center shrink-0 pressable lg:size-9"
+          >
+            <svg
+              class="size-4 lg:size-[18px]"
+              fill="none"
+              viewBox="0 0 24 24"
+              stroke="currentColor"
+              stroke-width="2"
+              aria-hidden="true"
+            >
+              <path stroke-linecap="round" stroke-linejoin="round" d="M10.5 19.5 3 12m0 0 7.5-7.5M3 12h18" />
+            </svg>
+          </a>
 
-    <form id="xh-page-submit-form" class="card-surface rounded-2xl p-6 space-y-5">
-      {/* Primary Tweet / Thread Link */}
-      <div class="space-y-1.5">
-        <label for="page-sub-url" class="block text-sm font-medium text-ink">
-          Tweet or thread link
-        </label>
-        <input
-          id="page-sub-url"
-          name="source_url"
-          type="url"
-          required
-          placeholder="https://x.com/username/status/..."
-          class="w-full bg-bg border border-line px-3.5 py-2.5 text-sm text-ink placeholder:text-muted rounded-xl focus:border-accent focus:outline-none"
-        />
-        <div id="page-sub-preview" class="hidden text-xs text-accent-text font-medium flex items-center gap-1.5 pl-1">
-          <span>✓</span>
-          <span id="page-sub-preview-text"></span>
+          <div class="font-display text-base sm:text-lg font-bold leading-tight text-ink truncate">
+            Submit a tweet or thread
+          </div>
         </div>
       </div>
 
-      {/* Thread Checkbox + Extra Links */}
-      <div class="space-y-2.5">
-        <div class="flex items-center justify-between">
-          <label class="inline-flex items-center gap-2 text-sm text-secondary cursor-pointer select-none">
-            <input
-              id="page-sub-is-thread"
-              name="is_thread"
-              type="checkbox"
-              class="rounded accent-[var(--accent)] h-4 w-4"
-            />
-            <span>This is a multi-tweet thread</span>
-          </label>
+      {/* Composer Intro Header */}
+      <header class="border-b border-line px-4 sm:px-6 py-5 flex items-start gap-3.5">
+        <span class="h-10 w-10 rounded-full bg-accent-soft text-accent-text flex items-center justify-center shrink-0 mt-0.5">
+          <svg class="h-5 w-5 fill-current" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" />
+          </svg>
+        </span>
 
-          <button
-            type="button"
-            id="page-sub-add-link"
-            class="text-xs sm:text-sm font-medium text-accent-text hover:underline cursor-pointer"
+        <div class="min-w-0 space-y-1">
+          <h1 class="font-display text-xl sm:text-2xl font-bold leading-snug text-ink">
+            Spotted something blowing up on X?
+          </h1>
+          <p class="text-sm sm:text-[15px] text-secondary leading-relaxed">
+            Paste a link to a post or thread everyone is talking about to nominate it for today’s roundup.
+          </p>
+        </div>
+      </header>
+
+      {/* Native Flat Composer Form */}
+      <form id="xh-page-submit-form" class="px-4 sm:px-6 py-5 space-y-5">
+        {/* Primary Tweet / Thread Link */}
+        <div class="space-y-1.5">
+          <label for="page-sub-url" class="block text-xs font-semibold uppercase tracking-wider text-muted font-mono-meta">
+            Tweet or thread link
+          </label>
+          <input
+            id="page-sub-url"
+            name="source_url"
+            type="url"
+            required
+            placeholder="https://x.com/username/status/..."
+            class="w-full bg-surface border border-line px-3.5 py-2.5 text-sm sm:text-[15px] text-ink placeholder:text-muted rounded-xl focus:border-accent focus:outline-none transition-colors"
+          />
+          <div
+            id="page-sub-preview"
+            class="hidden text-xs text-accent-text font-medium items-center gap-1.5 pl-1 pt-0.5 xh-block-reveal"
           >
-            + Add another link
+            <span class="inline-flex h-4 w-4 items-center justify-center rounded-full bg-accent-soft text-[10px]">✓</span>
+            <span id="page-sub-preview-text"></span>
+          </div>
+        </div>
+
+        {/* Thread Checkbox + Extra Links */}
+        <div class="space-y-2.5 rounded-xl border border-line bg-surface/50 px-3.5 py-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <label class="inline-flex items-center gap-2 text-sm text-secondary cursor-pointer select-none">
+              <input
+                id="page-sub-is-thread"
+                name="is_thread"
+                type="checkbox"
+                class="rounded accent-[var(--accent)] h-4 w-4"
+              />
+              <span>This is a multi-tweet thread</span>
+            </label>
+
+            <button
+              type="button"
+              id="page-sub-add-link"
+              class="text-xs sm:text-[13px] font-semibold text-accent-text hover:underline cursor-pointer pressable"
+            >
+              + Add another link
+            </button>
+          </div>
+
+          <div id="page-sub-extra-urls" class="space-y-2 empty:hidden"></div>
+        </div>
+
+        {/* Optional Context */}
+        <div class="space-y-1.5">
+          <label for="page-sub-message" class="block text-xs font-semibold uppercase tracking-wider text-muted font-mono-meta">
+            Quick note <span class="font-normal normal-case tracking-normal">(optional)</span>
+          </label>
+          <textarea
+            id="page-sub-message"
+            name="message"
+            maxlength="2000"
+            rows="4"
+            placeholder="What happened? Add brief factual context if helpful..."
+            class="w-full bg-surface border border-line px-3.5 py-2.5 text-sm sm:text-[15px] text-ink placeholder:text-muted rounded-xl focus:border-accent focus:outline-none resize-none transition-colors"
+          ></textarea>
+        </div>
+
+        {/* Optional Email */}
+        <div class="space-y-1.5">
+          <label for="page-sub-email" class="block text-xs font-semibold uppercase tracking-wider text-muted font-mono-meta">
+            Your email <span class="font-normal normal-case tracking-normal">(optional)</span>
+          </label>
+          <input
+            id="page-sub-email"
+            name="reporter_email"
+            type="email"
+            placeholder="you@email.com"
+            class="w-full bg-surface border border-line px-3.5 py-2.5 text-sm sm:text-[15px] text-ink placeholder:text-muted rounded-xl focus:border-accent focus:outline-none transition-colors"
+          />
+        </div>
+
+        {turnstileSiteKey && (
+          <div class="cf-turnstile" data-sitekey={turnstileSiteKey} data-theme="dark"></div>
+        )}
+
+        <p id="page-sub-status" class="text-sm font-medium hidden"></p>
+
+        <div class="flex items-center justify-end gap-2.5 pt-4 border-t border-line">
+          <a
+            href="/"
+            class="text-sm font-medium px-4 py-2 rounded-full text-secondary hover:text-ink hover:bg-surface-subtle transition-colors pressable"
+          >
+            Cancel
+          </a>
+          <button
+            type="submit"
+            id="page-sub-btn"
+            class="text-sm font-bold px-5 py-2 rounded-full bg-accent-text text-white dark:bg-accent dark:text-black hover:opacity-90 cursor-pointer transition-opacity pressable disabled:opacity-50"
+          >
+            Submit tweet
           </button>
         </div>
+      </form>
+    </section>
 
-        <div id="page-sub-extra-urls" class="space-y-2"></div>
-      </div>
+    {/* Right Rail: Search, Submission Tips, Issue Shortcut, Saved & Recap */}
+    <aside class="lg:col-span-4 lg:sticky lg:top-22 lg:mt-4 space-y-4">
+      <SearchTrigger placement="sidebar" />
 
-      {/* Optional Context */}
-      <div class="space-y-1.5">
-        <label for="page-sub-message" class="block text-sm font-medium text-ink">
-          Quick note <span class="text-muted font-normal">(optional)</span>
-        </label>
-        <textarea
-          id="page-sub-message"
-          name="message"
-          maxlength="2000"
-          rows="3"
-          placeholder="Why is this blowing up? Add quick context if helpful..."
-          class="w-full bg-bg border border-line px-3.5 py-2.5 text-sm text-ink placeholder:text-muted rounded-xl focus:border-accent focus:outline-none resize-none"
-        ></textarea>
-      </div>
+      <section class={panelClass} aria-label="Tips for submitting">
+        <h2 class={headingClass}>What makes a great tip</h2>
+        <ul class="mt-3 space-y-2.5 text-sm text-secondary leading-snug">
+          <li class="flex items-start gap-2.5">
+            <span class="h-1.5 w-1.5 rounded-full bg-accent mt-2 shrink-0" aria-hidden="true"></span>
+            <span>Link directly to the original X post or the first post in a thread.</span>
+          </li>
+          <li class="flex items-start gap-2.5">
+            <span class="h-1.5 w-1.5 rounded-full bg-accent mt-2 shrink-0" aria-hidden="true"></span>
+            <span>Add extra links if key replies or quote-tweets explain why it went viral.</span>
+          </li>
+          <li class="flex items-start gap-2.5">
+            <span class="h-1.5 w-1.5 rounded-full bg-accent mt-2 shrink-0" aria-hidden="true"></span>
+            <span>Keep context brief and factual—we verify and archive posts before publishing.</span>
+          </li>
+        </ul>
+      </section>
 
-      {/* Optional Email */}
-      <div class="space-y-1.5">
-        <label for="page-sub-email" class="block text-sm font-medium text-ink">
-          Your email <span class="text-muted font-normal">(optional)</span>
-        </label>
-        <input
-          id="page-sub-email"
-          name="reporter_email"
-          type="email"
-          placeholder="you@email.com"
-          class="w-full bg-bg border border-line px-3.5 py-2.5 text-sm text-ink placeholder:text-muted rounded-xl focus:border-accent focus:outline-none"
-        />
-      </div>
-
-      {turnstileSiteKey && (
-        <div class="cf-turnstile" data-sitekey={turnstileSiteKey} data-theme="auto"></div>
-      )}
-
-      <p id="page-sub-status" class="text-sm font-medium hidden"></p>
-
-      <div class="flex items-center justify-end gap-3 pt-2">
-        <a
-          href="/"
-          class="text-sm font-medium px-4 py-2 rounded-full text-secondary hover:text-ink hover:bg-surface-subtle transition-colors"
-        >
-          Cancel
-        </a>
+      <section class={panelClass} aria-label="Report a correction">
+        <h2 class={headingClass}>Need to flag an error?</h2>
+        <p class="mt-2 text-sm text-secondary leading-snug">
+          Spotted a broken link, missing update, or inaccuracy in a published story?
+        </p>
         <button
-          type="submit"
-          id="page-sub-btn"
-          class="text-sm font-semibold px-6 py-2.5 rounded-full bg-accent hover:bg-accent-hover text-white cursor-pointer transition-colors"
+          type="button"
+          data-open-submission
+          data-submission-kind="error_report"
+          class="mt-3 inline-flex items-center rounded-full border border-line px-4 py-2 text-xs sm:text-sm font-bold text-ink hover:bg-surface-hover hover:border-[var(--border-hover)] cursor-pointer transition-colors pressable"
         >
-          Submit tweet
+          Report an issue
         </button>
-      </div>
-    </form>
+      </section>
+
+      <section data-saved-sidebar class:list={['hidden', panelClass]} aria-label="Saved stories">
+        <div class="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
+          <h2 class={headingClass}>Saved for later</h2>
+          <div class="flex items-baseline gap-2 text-xs text-secondary">
+            <span class="tabular-nums"><span data-saved-count>0</span> saved</span>
+            <button type="button" data-saved-clear class="text-accent-text hover:underline cursor-pointer">
+              Clear
+            </button>
+          </div>
+        </div>
+        <ul data-saved-list class="-mx-4 -mb-2 mt-2"></ul>
+      </section>
+
+      <section id="digest-signup" class={panelClass}>
+        <h2 class={headingClass}>Daily recap</h2>
+        <p class="mt-2 text-sm text-secondary leading-snug">
+          Get the top stories from X in an email.
+        </p>
+
+        <form data-newsletter-form class="mt-3 space-y-2">
+          <div class="flex gap-2">
+            <input
+              type="email"
+              name="email"
+              required
+              placeholder="you@email.com"
+              aria-label="Email address for daily recap"
+              class="flex-1 min-w-0 border border-line px-3.5 py-2 text-sm text-ink placeholder:text-muted rounded-full focus:border-accent focus:outline-none transition-colors"
+            />
+            <button
+              type="submit"
+              class="text-sm font-bold bg-accent-text text-white dark:bg-accent dark:text-black hover:opacity-90 px-4 py-2 rounded-full cursor-pointer pressable shrink-0"
+            >
+              Join
+            </button>
+          </div>
+
+          <p data-newsletter-status class="text-xs hidden"></p>
+        </form>
+      </section>
+    </aside>
   </div>
 
   <script>
@@ -150,8 +274,10 @@ const turnstileSiteKey = getTurnstileSiteKey();
       if (m?.[1]) {
         previewText.textContent = `Detected X post from @${m[1]}`;
         preview.classList.remove('hidden');
+        preview.classList.add('flex');
       } else {
         preview.classList.add('hidden');
+        preview.classList.remove('flex');
       }
     });
 
@@ -168,12 +294,12 @@ const turnstileSiteKey = getTurnstileSiteKey();
           type="url"
           name="thread_urls"
           placeholder="Tweet #${idx} link (https://x.com/...)"
-          class="flex-1 bg-bg border border-line px-3.5 py-2 text-sm text-ink placeholder:text-muted rounded-xl focus:border-accent focus:outline-none"
+          class="flex-1 bg-bg border border-line px-3.5 py-2 text-sm text-ink placeholder:text-muted rounded-xl focus:border-accent focus:outline-none transition-colors"
         />
         <button
           type="button"
           aria-label="Remove link"
-          class="h-8 w-8 rounded-full hover:bg-surface-subtle text-secondary hover:text-ink inline-flex items-center justify-center cursor-pointer shrink-0"
+          class="h-8 w-8 rounded-full hover:bg-surface-subtle text-secondary hover:text-ink inline-flex items-center justify-center cursor-pointer shrink-0 pressable"
         >
           ✕
         </button>
@@ -230,6 +356,7 @@ const turnstileSiteKey = getTurnstileSiteKey();
           form.reset();
           if (extraUrls) extraUrls.innerHTML = '';
           preview?.classList.add('hidden');
+          preview?.classList.remove('flex');
           syncBtnLabel();
         }
       } catch {

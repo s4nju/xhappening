@@ -1,51 +1,55 @@
 ---
-import { CATEGORIES } from '@/lib/constants';
+import { CATEGORIES, getEditionHref } from '@/lib/constants';
 
 interface Props {
   activeCategory?: string | null;
+  date?: string;
 }
 
-const { activeCategory = null } = Astro.props;
+const { activeCategory = null, date } = Astro.props;
 ---
 
 <nav
   aria-label="Topics"
   data-category-tabs
-  class="border-b border-line-subtle bg-surface/60 overflow-x-auto clean-scroll"
+  class="border-b border-line-subtle bg-bg/80 overflow-x-auto clean-scroll"
 >
-  <div class="max-w-5xl mx-auto px-4 sm:px-6 py-2.5 flex items-center gap-1.5" role="tablist">
-    <a
-      href="/"
-      role="tab"
-      aria-selected={activeCategory === null ? 'true' : 'false'}
-      data-tab-item
-      class:list={[
-        'text-[13px] px-3.5 py-1.5 rounded-full font-medium transition-colors whitespace-nowrap',
-        activeCategory === null
-          ? 'bg-ink text-bg'
-          : 'text-secondary hover:text-ink hover:bg-surface-subtle',
-      ]}
-    >
-      All
-    </a>
-    {CATEGORIES.map((cat) => {
-      const isActive = activeCategory === cat.slug;
-      return (
-        <a
-          href={`/category/${cat.slug}`}
-          role="tab"
-          aria-selected={isActive ? 'true' : 'false'}
-          data-tab-item
-          class:list={[
-            'text-[13px] px-3.5 py-1.5 rounded-full font-medium transition-colors whitespace-nowrap',
-            isActive
-              ? 'bg-ink text-bg'
-              : 'text-secondary hover:text-ink hover:bg-surface-subtle',
-          ]}
-        >
-          {cat.shortLabel}
-        </a>
-      );
-    })}
+  <div class="max-w-5xl mx-auto px-4 sm:px-6 py-2.5">
+    <div class="relative inline-flex items-center gap-1" role="tablist" data-cat-tablist>
+      <span class="cat-hover-pill" data-cat-hover-pill aria-hidden="true"></span>
+      <a
+        href={getEditionHref(date)}
+        role="tab"
+        aria-selected={activeCategory === null ? 'true' : 'false'}
+        data-tab-item
+        class:list={[
+          'relative z-10 text-[13px] px-3.5 py-1.5 rounded-full font-medium whitespace-nowrap pressable',
+          activeCategory === null
+            ? 'bg-ink text-bg font-semibold'
+            : 'text-secondary hover:text-ink',
+        ]}
+      >
+        All
+      </a>
+      {CATEGORIES.map((cat) => {
+        const isActive = activeCategory === cat.slug;
+        return (
+          <a
+            href={getEditionHref(date, cat.slug)}
+            role="tab"
+            aria-selected={isActive ? 'true' : 'false'}
+            data-tab-item
+            class:list={[
+              'relative z-10 text-[13px] px-3.5 py-1.5 rounded-full font-medium whitespace-nowrap pressable',
+              isActive
+                ? 'bg-ink text-bg font-semibold'
+                : 'text-secondary hover:text-ink',
+            ]}
+          >
+            {cat.shortLabel}
+          </a>
+        );
+      })}
+    </div>
   </div>
 </nav>

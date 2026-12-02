@@ -1,35 +1,37 @@
 ---
 import type { DailyEditionPayload } from '@/lib/api';
-import { formatDisplayDate } from '@/lib/constants';
-import { resolveTargetDateForRange, TIME_JUMP_PRESETS } from '@/lib/dates';
+import { CATEGORY_MAP, formatDisplayDate, getEditionHref, type CategorySlug } from '@/lib/constants';
 import ActiveSagasSidebar from './ActiveSagasSidebar.astro';
+import DateSelector from './DateSelector.astro';
 import EditionDayBlock from './EditionDayBlock.astro';
-import MainCharacterHero from './MainCharacterHero.astro';
 import WireEventRow from './WireEventRow.astro';
 
 interface Props {
   edition: DailyEditionPayload;
+  category?: CategorySlug;
+  homeFeed?: boolean;
   displayDate?: string;
+  todayDate?: string;
   sectionLabel?: string;
   secondaryEdition?: DailyEditionPayload | null;
-  secondarySectionLabel?: string;
   enableInfiniteScroll?: boolean;
-  showTimeJumpPills?: boolean;
-  isHistoricalView?: boolean;
 }
 
 const {
   edition,
+  category,
+  homeFeed = false,
   displayDate,
+  todayDate,
   sectionLabel,
   secondaryEdition = null,
-  secondarySectionLabel,
   enableInfiniteScroll = true,
-  showTimeJumpPills = enableInfiniteScroll,
-  isHistoricalView = false,
 } = Astro.props;
 
 const headingDate = displayDate ?? edition.edition_date;
+const prevDate = headingDate > edition.edition_date ? edition.edition_date : edition.prev_date;
+const nextArchiveDate = edition.next_date && edition.next_date > headingDate ? edition.next_date : null;
+const nextDate = nextArchiveDate ?? (todayDate && todayDate > headingDate ? todayDate : null);
 const anchorDate = edition.edition_date;
 const tailEdition = secondaryEdition ?? edition;
 const initialNextDate = enableInfiniteScroll ? (tailEdition.prev_date ?? null) : null;
@@ -38,86 +40,55 @@ const initialLoadedDates = [
   ...(secondaryEdition ? [secondaryEdition.edition_date] : []),
 ];
 
-const timeJumpPills = TIME_JUMP_PRESETS.map((preset) => {
-  const targetDate = resolveTargetDateForRange(anchorDate, preset.key);
-  return {
-    key: preset.key,
-    label: isHistoricalView ? preset.historicalLabel : preset.label,
-    loadingLabel: isHistoricalView ? preset.historicalLoadingLabel : preset.loadingLabel,
-    targetDate,
-    displayTargetDate: formatDisplayDate(targetDate),
-  };
-});
+const primaryDisplayDate = formatDisplayDate(headingDate);
 ---
 
-<div class="space-y-6" data-edition-shell data-anchor-date={anchorDate}>
-  {/* Clean Day Header + Quick Time Jump Pills */}
-  <div class="space-y-1.5">
-    {sectionLabel && (
-      <div class="text-xs font-semibold text-accent-text">
-        {sectionLabel}
-      </div>
-    )}
-    <div class="flex flex-wrap items-center gap-x-3.5 gap-y-2.5">
-      <h1 class="font-display text-2xl sm:text-3xl font-bold text-ink">
-        {formatDisplayDate(headingDate)}
-      </h1>
-
-      {showTimeJumpPills && (
-        <div
-          class="inline-flex flex-wrap items-center gap-1.5"
-          role="group"
-          aria-label="Jump to earlier stories"
-          data-time-jump-bar
-        >
-          {timeJumpPills.map((pill) => (
-            <button
-              type="button"
-              data-time-jump={pill.key}
-              data-target-date={pill.targetDate}
-              data-target-display={pill.displayTargetDate}
-              data-jump-label={pill.label}
-              data-loading-label={pill.loadingLabel}
-              title={`Jump to ${pill.displayTargetDate}`}
-              aria-pressed="false"
-              class="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface px-3 py-1.5 text-xs font-medium text-secondary hover:text-ink hover:border-accent/40 hover:bg-surface-subtle transition-colors cursor-pointer whitespace-nowrap"
-            >
-              <span
-                data-pill-spinner
-                class="hidden h-3 w-3 rounded-full border-[1.5px] border-current border-t-transparent animate-spin"
-                aria-hidden="true"
-              ></span>
-              <span>{pill.label}</span>
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
-  </div>
-
+<div data-edition-shell data-anchor-date={anchorDate} data-category={category} data-topic-layout>
   {/* Clean 2-Column Editorial Feed + Quiet Sticky Sidebar */}
   <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
     <div
-      class="lg:col-span-8 space-y-5"
+      class="story-feed lg:col-span-8 min-w-0"
+      data-home-story-feed={homeFeed ? '' : undefined}
       data-infinite-feed={enableInfiniteScroll ? 'true' : undefined}
       data-next-date={initialNextDate ?? ''}
       data-loaded-dates={initialLoadedDates.join(',')}
     >
       <div
-        class="space-y-5 scroll-mt-20"
+        class="scroll-mt-20"
         data-edition-block={edition.edition_date}
-        data-primary-edition="true"
+        data-edition-label={primaryDisplayDate}
         data-prev-date={edition.prev_date ?? ''}
       >
-        <MainCharacterHero edition={edition} />
+        <header class="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 border-b border-line px-3.5 py-3 sm:gap-x-4 sm:px-4">
+          <div>
+            {sectionLabel && (
+              <div class="mb-1 text-xs font-semibold text-accent-text">
+                {sectionLabel}
+              </div>
+            )}
+            <h1 class="font-display text-2xl sm:text-3xl font-bold text-ink">
+              <time datetime={headingDate}>{primaryDisplayDate}</time>
+            </h1>
+          </div>
 
-        <section aria-label={`Stories for ${headingDate}`} class="space-y-4">
+          <div class="ml-auto">
+            <DateSelector
+              editionDate={headingDate}
+              category={category}
+              prevDate={prevDate}
+              nextDate={nextDate}
+              nextHref={nextDate ? getEditionHref(nextDate === todayDate ? null : nextDate, category) : undefined}
+            />
+          </div>
+        </header>
+
+        <section aria-label={`Stories for ${headingDate}`}>
           {edition.events.length > 0 ? (
-            edition.events.map((event, idx) => <WireEventRow event={event} index={idx} />)
+            edition.events.map((event) => <WireEventRow event={event} categoryDate={todayDate ? headingDate : undefined} />)
           ) : (
-            <div class="card-surface rounded-2xl p-8 text-center space-y-2.5">
+            <div class="p-8 text-center space-y-2.5">
               <p class="text-sm text-secondary">
-                No stories published for {formatDisplayDate(headingDate)} yet.
+                No {category ? `${CATEGORY_MAP[category]?.label} ` : ''}stories published for {primaryDisplayDate} yet.
               </p>
               <div class="flex items-center justify-center gap-4 text-sm font-medium">
                 <button
@@ -134,12 +105,7 @@ const timeJumpPills = TIME_JUMP_PRESETS.map((preset) => {
         </section>
       </div>
 
-      {secondaryEdition && (
-        <EditionDayBlock
-          edition={secondaryEdition}
-          sectionLabel={secondarySectionLabel}
-        />
-      )}
+      {secondaryEdition && <EditionDayBlock edition={secondaryEdition} category={category} />}
 
       {enableInfiniteScroll && (
         <>
@@ -148,7 +114,7 @@ const timeJumpPills = TIME_JUMP_PRESETS.map((preset) => {
           <div
             data-feed-sentinel
             class:list={[
-              'pt-6 pb-2 flex flex-col items-center justify-center gap-2',
+              'py-4 flex flex-col items-center justify-center gap-2',
               !initialNextDate && 'hidden',
             ]}
           >
@@ -176,13 +142,57 @@ const timeJumpPills = TIME_JUMP_PRESETS.map((preset) => {
       )}
     </div>
 
-    <div class="lg:col-span-4 lg:sticky lg:top-22">
+    <div class="lg:col-span-4 lg:sticky lg:top-22 lg:mt-4">
       <ActiveSagasSidebar activeSagas={edition.active_story_arcs} />
     </div>
+  </div>
+
+  {/* Floating Scroll Context Pill (live date tracker + quick Back to Top) */}
+  <div
+    data-floating-pill
+    data-visible="false"
+    class="xh-floating-pill fixed bottom-5 right-4 sm:right-6 z-30 flex items-center gap-1 rounded-full border border-line bg-surface/95 backdrop-blur-md p-1 lg:pl-3 text-xs font-medium text-ink"
+    style="box-shadow: var(--popover-shadow);"
+  >
+    <span class="hidden lg:block h-1.5 w-1.5 rounded-full bg-accent shrink-0" aria-hidden="true"></span>
+    <span data-floating-date class="hidden lg:block tabular-nums text-secondary pr-1.5">{primaryDisplayDate}</span>
+    <button
+      type="button"
+      data-floating-top
+      aria-label="Scroll back to top"
+      class="inline-flex size-9 items-center justify-center gap-1 rounded-full bg-surface-subtle hover:bg-accent hover:text-white text-base font-semibold text-ink cursor-pointer pressable lg:size-auto lg:px-2.5 lg:py-1 lg:text-xs"
+    >
+      <span class="hidden lg:inline">Top</span>
+      <span aria-hidden="true">↑</span>
+    </button>
   </div>
 </div>
 
 <script>
+  const homeStoryFeed = document.querySelector<HTMLElement>('[data-home-story-feed]');
+
+  homeStoryFeed?.addEventListener('click', (event) => {
+    if (event.defaultPrevented) return;
+    const target = event.target;
+    if (!(target instanceof Element) || target.closest('a, button')) return;
+
+    const card = target.closest('[data-story-card]');
+    if (!card) return;
+
+    const selection = window.getSelection();
+    if (selection?.isCollapsed === false && selection.containsNode(card, true)) return;
+
+    const link = card.querySelector<HTMLAnchorElement>('[data-story-link]');
+    if (!link) return;
+
+    if (event.metaKey || event.ctrlKey) {
+      window.open(link.href, '_blank', 'noopener');
+      return;
+    }
+
+    link.click();
+  });
+
   const localTimeFormatter = new Intl.DateTimeFormat(undefined, {
     month: 'short',
     day: 'numeric',
@@ -233,7 +243,7 @@ const timeJumpPills = TIME_JUMP_PRESETS.map((preset) => {
       block: 'start',
     });
     if (highlight) {
-      const target = el.querySelector<HTMLElement>('h2') ?? el;
+      const target = el.querySelector<HTMLElement>('h1, h2') ?? el;
       target.classList.remove('jump-landed-highlight');
       void target.offsetWidth;
       target.classList.add('jump-landed-highlight');
@@ -255,6 +265,7 @@ const timeJumpPills = TIME_JUMP_PRESETS.map((preset) => {
 
   document.querySelectorAll<HTMLElement>('[data-edition-shell]').forEach((shell) => {
     const anchorDate = (shell.dataset.anchorDate ?? '').trim();
+    const category = shell.dataset.category;
     const feed = shell.querySelector<HTMLElement>('[data-infinite-feed="true"]');
     if (!feed) return;
     const feedEl: HTMLElement = feed;
@@ -263,10 +274,6 @@ const timeJumpPills = TIME_JUMP_PRESETS.map((preset) => {
     const sentinel = feedEl.querySelector<HTMLElement>('[data-feed-sentinel]');
     const loader = feedEl.querySelector<HTMLElement>('[data-feed-loader]');
     const retryBtn = feedEl.querySelector<HTMLButtonElement>('[data-feed-retry]');
-    const jumpButtons = Array.from(
-      shell.querySelectorAll<HTMLButtonElement>('[data-time-jump]'),
-    );
-
     if (!pagesContainer) return;
     const pagesEl: HTMLElement = pagesContainer;
 
@@ -286,38 +293,6 @@ const timeJumpPills = TIME_JUMP_PRESETS.map((preset) => {
     let activeJumpToken = 0;
     let observer: IntersectionObserver | null = null;
     let lastScrollY = window.scrollY;
-
-    const PILL_IDLE_CLASSES = [
-      'border-line',
-      'bg-surface',
-      'text-secondary',
-      'hover:text-ink',
-      'hover:border-accent/40',
-      'hover:bg-surface-subtle',
-    ];
-    const PILL_ACTIVE_CLASSES = ['border-accent/40', 'bg-accent-soft', 'text-accent-text'];
-
-    function setActivePill(activeRange: string | null, loadingRange: string | null = null) {
-      jumpButtons.forEach((btn) => {
-        const range = btn.dataset.timeJump ?? '';
-        const isActive = Boolean(activeRange && range === activeRange);
-        const isBtnLoading = Boolean(loadingRange && range === loadingRange);
-        btn.setAttribute('aria-pressed', isActive ? 'true' : 'false');
-
-        if (isActive) {
-          btn.classList.remove(...PILL_IDLE_CLASSES);
-          btn.classList.add(...PILL_ACTIVE_CLASSES);
-        } else {
-          btn.classList.remove(...PILL_ACTIVE_CLASSES);
-          btn.classList.add(...PILL_IDLE_CLASSES);
-        }
-
-        const spinner = btn.querySelector<HTMLElement>('[data-pill-spinner]');
-        if (spinner) {
-          spinner.classList.toggle('hidden', !isBtnLoading);
-        }
-      });
-    }
 
     function setLoading(loading: boolean) {
       isLoading = loading;
@@ -367,14 +342,14 @@ const timeJumpPills = TIME_JUMP_PRESETS.map((preset) => {
       targetDisplay: string,
     ): HTMLElement {
       const el = document.createElement('div');
-      el.className = 'border-t border-line pt-8 mt-8 space-y-5 scroll-mt-20';
+      el.className = 'scroll-mt-20';
       el.setAttribute('data-jump-placeholder', 'true');
       el.setAttribute('data-edition-date', targetDate);
       el.setAttribute('role', 'status');
       el.setAttribute('aria-live', 'polite');
 
       el.innerHTML = `
-        <div class="flex flex-wrap items-end justify-between gap-3">
+        <div class="flex flex-wrap items-end justify-between gap-3 border-b border-line px-3.5 py-3 sm:px-4">
           <div>
             <div class="text-xs font-semibold text-accent-text mb-1">${escapeHtml(label)}</div>
             <div class="flex items-center gap-2.5">
@@ -393,20 +368,20 @@ const timeJumpPills = TIME_JUMP_PRESETS.map((preset) => {
           </button>
         </div>
 
-        <div class="card-surface rounded-2xl p-5 sm:p-6 space-y-3 animate-pulse" aria-hidden="true">
-          <div class="h-3 w-36 rounded-full bg-surface-subtle"></div>
-          <div class="h-5 w-52 rounded-full bg-surface-subtle"></div>
-          <div class="h-3.5 w-full max-w-md rounded-full bg-surface-subtle"></div>
+        <div class="border-b border-line px-3.5 py-4 sm:px-4 space-y-3" aria-hidden="true">
+          <div class="h-3 w-36 rounded-full xh-shimmer"></div>
+          <div class="h-5 w-52 rounded-full xh-shimmer"></div>
+          <div class="h-3.5 w-full max-w-md rounded-full xh-shimmer"></div>
         </div>
 
-        <div class="card-surface rounded-2xl p-5 sm:p-6 space-y-3.5 animate-pulse" aria-hidden="true">
+        <div class="border-b border-line px-3.5 py-4 sm:px-4 space-y-3.5" aria-hidden="true">
           <div class="flex items-center gap-2">
-            <div class="h-4 w-16 rounded-full bg-surface-subtle"></div>
-            <div class="h-4 w-24 rounded-full bg-surface-subtle"></div>
+            <div class="h-4 w-16 rounded-full xh-shimmer"></div>
+            <div class="h-4 w-24 rounded-full xh-shimmer"></div>
           </div>
-          <div class="h-6 w-3/4 rounded-lg bg-surface-subtle"></div>
-          <div class="h-3.5 w-full rounded-full bg-surface-subtle"></div>
-          <div class="h-3.5 w-5/6 rounded-full bg-surface-subtle"></div>
+          <div class="h-6 w-3/4 rounded-lg xh-shimmer"></div>
+          <div class="h-3.5 w-full rounded-full xh-shimmer"></div>
+          <div class="h-3.5 w-5/6 rounded-full xh-shimmer"></div>
         </div>
       `;
       return el;
@@ -419,7 +394,7 @@ const timeJumpPills = TIME_JUMP_PRESETS.map((preset) => {
       onRetry: () => void,
     ): HTMLElement {
       const el = document.createElement('div');
-      el.className = 'border-t border-line pt-8 mt-8 scroll-mt-20';
+      el.className = 'px-3.5 py-4 sm:px-4 scroll-mt-20';
       el.setAttribute('data-jump-empty', 'error');
       el.setAttribute('data-edition-date', targetDate);
 
@@ -495,7 +470,6 @@ const timeJumpPills = TIME_JUMP_PRESETS.map((preset) => {
         clearTransientJumpElements();
         isJumping = false;
         suppressAutoLoadUntil = Date.now() + 700;
-        if (range) setActivePill(range, null);
         scrollToBlock(existingEl, true);
         return;
       }
@@ -510,8 +484,6 @@ const timeJumpPills = TIME_JUMP_PRESETS.map((preset) => {
       suppressAutoLoadUntil = Date.now() + 1500;
       clearTransientJumpElements();
 
-      if (range) setActivePill(range, range);
-
       const placeholder = createJumpPlaceholder(label, loadingLabel, targetDate, targetDisplay);
       insertChronologically(pagesEl, placeholder, targetDate);
 
@@ -522,6 +494,7 @@ const timeJumpPills = TIME_JUMP_PRESETS.map((preset) => {
       });
 
       const params = new URLSearchParams();
+      if (category) params.set('category', category);
       if (directDate) {
         params.set('date', directDate);
         params.set('label', label);
@@ -565,7 +538,6 @@ const timeJumpPills = TIME_JUMP_PRESETS.map((preset) => {
           if (loadedDates.has(matchedDate)) {
             placeholder.remove();
             const alreadyLoaded = findBlockForDate(matchedDate);
-            if (range) setActivePill(range, null);
             isJumping = false;
             suppressAutoLoadUntil = Date.now() + 800;
             if (alreadyLoaded) {
@@ -579,9 +551,9 @@ const timeJumpPills = TIME_JUMP_PRESETS.map((preset) => {
             hydrateTimestampsWithin(block);
             placeholder.remove();
             insertChronologically(pagesEl, block, matchedDate);
+            window.dispatchEvent(new CustomEvent('xh:blocks-updated'));
             recomputeNextDate();
 
-            if (range) setActivePill(range, null);
             isJumping = false;
             suppressAutoLoadUntil = Date.now() + 900;
 
@@ -597,7 +569,6 @@ const timeJumpPills = TIME_JUMP_PRESETS.map((preset) => {
         const emptyNode = template.content.firstElementChild as HTMLElement | null;
         if (emptyNode) {
           placeholder.replaceWith(emptyNode);
-          if (range) setActivePill(range, null);
           isJumping = false;
           suppressAutoLoadUntil = Date.now() + 1000;
           requestAnimationFrame(() => {
@@ -606,7 +577,6 @@ const timeJumpPills = TIME_JUMP_PRESETS.map((preset) => {
           });
         } else {
           placeholder.remove();
-          if (range) setActivePill(null, null);
           isJumping = false;
         }
       } catch (err) {
@@ -617,7 +587,6 @@ const timeJumpPills = TIME_JUMP_PRESETS.map((preset) => {
           void performJump(options);
         });
         placeholder.replaceWith(errorCard);
-        if (range) setActivePill(null, null);
         isJumping = false;
         suppressAutoLoadUntil = Date.now() + 800;
       }
@@ -634,7 +603,8 @@ const timeJumpPills = TIME_JUMP_PRESETS.map((preset) => {
 
       setLoading(true);
       try {
-        const res = await fetch(`/partials/day/${encodeURIComponent(targetDate)}`, {
+        const query = category ? `?${new URLSearchParams({ category })}` : '';
+        const res = await fetch(`/partials/day/${encodeURIComponent(targetDate)}${query}`, {
           headers: { Accept: 'text/html' },
         });
 
@@ -673,6 +643,7 @@ const timeJumpPills = TIME_JUMP_PRESETS.map((preset) => {
           loadedDates.add(blockDate);
           hydrateTimestampsWithin(block);
           insertChronologically(pagesEl, block, blockDate);
+          window.dispatchEvent(new CustomEvent('xh:blocks-updated'));
         }
 
         loadedDates.add(targetDate);
@@ -709,26 +680,6 @@ const timeJumpPills = TIME_JUMP_PRESETS.map((preset) => {
       observer.observe(sentinel);
     }
 
-    // Wire time-jump pills beside the date heading
-    jumpButtons.forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const range = btn.dataset.timeJump?.trim();
-        const targetDate = btn.dataset.targetDate?.trim();
-        const targetDisplay = btn.dataset.targetDisplay?.trim() || (targetDate ? formatDisplayDateClient(targetDate) : '');
-        const label = btn.dataset.jumpLabel?.trim() || btn.textContent?.trim() || '';
-        const loadingLabel = btn.dataset.loadingLabel?.trim() || label.toLowerCase();
-        if (!range || !targetDate) return;
-
-        void performJump({
-          range,
-          targetDate,
-          targetDisplay,
-          label,
-          loadingLabel,
-        });
-      });
-    });
-
     // Event delegation for actions inside dynamically loaded blocks & empty notices
     feed.addEventListener('click', (event) => {
       const target = event.target as HTMLElement | null;
@@ -736,7 +687,6 @@ const timeJumpPills = TIME_JUMP_PRESETS.map((preset) => {
 
       const scrollTopBtn = target.closest<HTMLElement>('[data-scroll-top]');
       if (scrollTopBtn) {
-        setActivePill(null, null);
         window.scrollTo({ top: 0, behavior: scrollBehavior() });
         return;
       }
@@ -744,18 +694,6 @@ const timeJumpPills = TIME_JUMP_PRESETS.map((preset) => {
       const dismissBtn = target.closest<HTMLElement>('[data-dismiss-jump-empty]');
       if (dismissBtn) {
         dismissBtn.closest('[data-jump-empty]')?.remove();
-        setActivePill(null, null);
-        return;
-      }
-
-      const calProxyBtn = target.closest<HTMLElement>('[data-open-calendar-proxy]');
-      if (calProxyBtn) {
-        const triggers = Array.from(
-          document.querySelectorAll<HTMLButtonElement>('[data-calendar-trigger]'),
-        );
-        const visibleTrigger =
-          triggers.find((el) => el.offsetParent !== null) ?? triggers[0];
-        visibleTrigger?.click();
         return;
       }
 
@@ -779,6 +717,34 @@ const timeJumpPills = TIME_JUMP_PRESETS.map((preset) => {
       void loadNextDay();
     });
 
+    const floatingPill = shell.querySelector<HTMLElement>('[data-floating-pill]');
+    const floatingDateEl = shell.querySelector<HTMLElement>('[data-floating-date]');
+    const floatingTopBtn = shell.querySelector<HTMLButtonElement>('[data-floating-top]');
+
+    floatingTopBtn?.addEventListener('click', () => {
+      window.scrollTo({ top: 0, behavior: scrollBehavior() });
+    });
+
+    function syncFloatingPill() {
+      if (!floatingPill) return;
+      const shouldShow = window.scrollY > 380;
+      floatingPill.setAttribute('data-visible', shouldShow ? 'true' : 'false');
+
+      if (shouldShow && floatingDateEl) {
+        const blocks = Array.from(feedEl.querySelectorAll<HTMLElement>('[data-edition-block]'));
+        let activeLabel = '';
+        for (const block of blocks) {
+          const rect = block.getBoundingClientRect();
+          if (rect.top <= 160) {
+            activeLabel = block.dataset.editionLabel || formatDisplayDateClient(block.dataset.editionBlock || '');
+          }
+        }
+        if (activeLabel) {
+          floatingDateEl.textContent = activeLabel;
+        }
+      }
+    }
+
     // Resume infinite scroll cleanly if user scrolls downward after a jump settles
     window.addEventListener(
       'scroll',
@@ -787,9 +753,7 @@ const timeJumpPills = TIME_JUMP_PRESETS.map((preset) => {
         const scrollingDown = currentY > lastScrollY + 8;
         lastScrollY = currentY;
 
-        if (currentY < 60 && !isJumping) {
-          setActivePill(null, null);
-        }
+        syncFloatingPill();
 
         if (
           scrollingDown &&
@@ -807,6 +771,8 @@ const timeJumpPills = TIME_JUMP_PRESETS.map((preset) => {
       },
       { passive: true },
     );
+
+    syncFloatingPill();
 
     if (nextDate) {
       setupObserver();

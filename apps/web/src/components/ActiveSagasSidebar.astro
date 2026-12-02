@@ -1,5 +1,6 @@
 ---
 import type { StoryArcSummary } from '@/lib/api';
+import SearchTrigger from './SearchTrigger.astro';
 
 interface Props {
   activeSagas: StoryArcSummary[];
@@ -7,28 +8,28 @@ interface Props {
 
 const { activeSagas } = Astro.props;
 const sagas = activeSagas.filter((s): s is NonNullable<StoryArcSummary> => Boolean(s));
+const panelClass = 'rounded-2xl border border-line bg-surface p-4 dark:bg-bg';
+const headingClass = 'font-sans text-xl leading-tight font-bold tracking-tight text-ink';
 ---
 
-<aside class="space-y-4">
-  {/* Ongoing Multi-Day Stories */}
+<aside class="flex flex-col gap-4">
+  <SearchTrigger placement="sidebar" />
+
   {sagas.length > 0 && (
-    <section class="card-surface rounded-2xl p-5">
-      <h2 class="font-display text-sm font-semibold text-ink mb-3">
-        Ongoing stories
-      </h2>
-      <ul class="space-y-3">
+    <section class={panelClass}>
+      <div class="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
+        <h2 class={headingClass}>Ongoing stories</h2>
+        <span class="text-xs text-secondary tabular-nums">{sagas.length} active</span>
+      </div>
+      <ul class="mt-4 grid gap-4">
         {sagas.map((saga) => (
           <li>
             <a
               href={`/story/${saga.slug}`}
-              class="group flex items-start justify-between gap-3 text-sm"
+              class="-mx-2 block rounded-lg px-2 hover:bg-surface-hover dark:hover:bg-white/5 transition-colors"
             >
-              <span class="font-medium text-ink group-hover:text-accent-text transition-colors leading-snug">
-                {saga.title}
-              </span>
-              <span class="text-xs text-secondary shrink-0 tabular-nums mt-0.5">
-                Day {saga.day_count}
-              </span>
+              <span class="block text-sm font-bold leading-snug text-ink">{saga.title}</span>
+              <span class="mt-1 block text-xs text-secondary tabular-nums">Day {saga.day_count}</span>
             </a>
           </li>
         ))}
@@ -36,60 +37,58 @@ const sagas = activeSagas.filter((s): s is NonNullable<StoryArcSummary> => Boole
     </section>
   )}
 
-  {/* Submit a Tweet / Thread Card */}
-  <section class="card-surface rounded-2xl p-5">
-    <h2 class="font-display text-sm font-semibold text-ink mb-1.5">
-      Spotted a viral tweet?
-    </h2>
-    <p class="text-xs sm:text-[13px] text-secondary leading-relaxed mb-3.5">
+  <section data-saved-sidebar class:list={['hidden', panelClass]} aria-label="Saved stories">
+    <div class="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
+      <h2 class={headingClass}>Saved for later</h2>
+      <div class="flex items-baseline gap-2 text-xs text-secondary">
+        <span class="tabular-nums"><span data-saved-count>0</span> saved</span>
+        <button type="button" data-saved-clear class="text-accent-text hover:underline cursor-pointer">
+          Clear
+        </button>
+      </div>
+    </div>
+    <ul data-saved-list class="-mx-4 -mb-2 mt-2"></ul>
+  </section>
+
+  <!-- <section class={panelClass}>
+    <h2 class={headingClass}>Spotted a viral tweet?</h2>
+    <p class="mt-2 text-sm text-secondary leading-snug">
       Share a tweet or thread everyone’s talking about and we’ll add it to today’s roundup.
     </p>
     <button
       type="button"
       data-open-submission
       data-submission-kind="tweet_submission"
-      class="w-full py-2 px-4 rounded-full border border-line bg-surface-subtle hover:bg-accent hover:border-accent hover:text-white text-ink text-xs sm:text-[13px] font-semibold cursor-pointer transition-colors"
+      class="mt-3 px-4 py-2 rounded-full border border-line text-ink hover:border-[var(--border-hover)] text-sm font-semibold cursor-pointer pressable"
     >
       Submit a tweet or thread
     </button>
-  </section>
+  </section> -->
 
-  {/* Compact Daily Email Recap */}
-  <section id="digest-signup" class="card-surface rounded-2xl p-5">
-    <h2 class="font-display text-sm font-semibold text-ink mb-1">
-      Daily recap
-    </h2>
-    <p class="text-xs sm:text-[13px] text-secondary leading-relaxed mb-3.5">
+  <section id="digest-signup" class={panelClass}>
+    <h2 class={headingClass}>Daily recap</h2>
+    <p class="mt-1 text-sm text-secondary leading-snug">
       Get the top stories from X in an email.
     </p>
 
-    <form data-newsletter-form class="space-y-2.5">
-      <div class="flex gap-2">
+    <form data-newsletter-form class="mt-4 flex flex-col gap-2">
+      <div class="flex min-h-11 gap-2">
         <input
           type="email"
           name="email"
           required
           placeholder="you@email.com"
           aria-label="Email address for daily recap"
-          class="flex-1 min-w-0 bg-bg border border-line px-3.5 py-2 text-sm text-ink placeholder:text-muted rounded-full focus:border-accent focus:outline-none"
+          class="flex-1 min-w-0 border border-line px-3.5 py-2 text-sm text-ink placeholder:text-muted rounded-full focus:border-accent focus:outline-none transition-colors"
         />
         <button
           type="submit"
-          class="text-xs sm:text-[13px] font-semibold bg-ink hover:opacity-90 text-bg px-4 py-2 rounded-full cursor-pointer transition-opacity shrink-0"
+          class="text-sm font-bold bg-accent-text text-white dark:bg-accent dark:text-black hover:opacity-90 px-4 py-2 rounded-full cursor-pointer pressable shrink-0"
         >
           Join
         </button>
       </div>
-      <div class="flex items-center gap-4 text-xs text-secondary pl-1">
-        <label class="inline-flex items-center gap-1.5 cursor-pointer">
-          <input type="radio" name="cadence" value="daily" checked class="accent-[var(--accent)]" />
-          <span>Daily</span>
-        </label>
-        <label class="inline-flex items-center gap-1.5 cursor-pointer">
-          <input type="radio" name="cadence" value="weekly" class="accent-[var(--accent)]" />
-          <span>Weekly</span>
-        </label>
-      </div>
+
       <p data-newsletter-status class="text-xs hidden"></p>
     </form>
   </section>

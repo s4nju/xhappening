@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi';
-import { and, asc, desc, eq, ilike, inArray, lt, ne, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, ilike, inArray, ne, or, sql } from 'drizzle-orm';
 import { config } from '../config.js';
 import { db } from '../db/index.js';
 import {
@@ -14,7 +14,7 @@ import {
   submissions,
   subscribers,
 } from '../db/schema.js';
-import { isValidIsoDate, shiftDate, todayET } from '../lib/time.js';
+import { isValidIsoDate, todayET } from '../lib/time.js';
 import {
   ArchiveDateItemSchema,
   CategorySchema,
@@ -30,11 +30,13 @@ import {
 } from '../schemas/api.js';
 import {
   buildDailyEditionPayload,
+  getStoryArcLink,
   hydrateEventListItems,
   hydrateStoryArcSummaries,
   serializeEntity,
   serializeEventUpdate,
   serializeReceipt,
+  serializeStoryArc,
 } from '../services/queries.js';
 import { sendResendEmail } from '../services/resend.js';
 import { verifyTurnstileToken } from '../services/turnstile.js';
@@ -47,6 +49,7 @@ const getTodayEditionRoute = createRoute({
   path: '/editions/today',
   tags: ['Public'],
   summary: 'Get current US-ET edition with early-day fallback',
+  request: { query: z.object({ category: CategorySchema.optional() }) },
   responses: {
     200: {
       description: 'Today edition payload with optional fallback edition when < 3 stories published',
@@ -56,24 +59,15 @@ const getTodayEditionRoute = createRoute({
 });
 
 publicRoutes.openapi(getTodayEditionRoute, async (c) => {
+  const { category } = c.req.valid('query');
   const todayDate = todayET();
-  const todayPayload = await buildDailyEditionPayload(todayDate);
-  const isEarlyEdition = todayPayload.story_count < 3;
+  const todayPayload = await buildDailyEditionPayload(todayDate, category);
+  const isEarlyEdition = todayPayload.events.length < 3;
 
   let fallbackEdition = null;
-  if (isEarlyEdition) {
-    // Prefer yesterday, or most recent prior date with published stories
-    const yesterday = shiftDate(todayDate, -1);
-    const recentPrior = await db
-      .select({ editionDate: events.editionDate })
-      .from(events)
-      .where(and(eq(events.editorialState, 'published'), lt(events.editionDate, todayDate)))
-      .orderBy(desc(events.editionDate))
-      .limit(1);
-
-    const fallbackDate = recentPrior[0]?.editionDate ?? yesterday;
-    const candidateFallback = await buildDailyEditionPayload(fallbackDate);
-    if (candidateFallback.story_count > 0) {
+  if (isEarlyEdition && todayPayload.prev_date) {
+    const candidateFallback = await buildDailyEditionPayload(todayPayload.prev_date, category);
+    if (candidateFallback.events.length > 0) {
       fallbackEdition = candidateFallback;
     }
   }
@@ -99,6 +93,7 @@ const getEditionByDateRoute = createRoute({
     params: z.object({
       date: z.string().openapi({ param: { name: 'date', in: 'path' }, example: '2026-12-01' }),
     }),
+    query: z.object({ category: CategorySchema.optional() }),
   },
   responses: {
     200: {
@@ -114,10 +109,11 @@ const getEditionByDateRoute = createRoute({
 
 publicRoutes.openapi(getEditionByDateRoute, async (c) => {
   const { date } = c.req.valid('param');
+  const { category } = c.req.valid('query');
   if (!isValidIsoDate(date)) {
     return c.json({ error: 'Invalid date format; expected YYYY-MM-DD' }, 400);
   }
-  const payload = await buildDailyEditionPayload(date);
+  const payload = await buildDailyEditionPayload(date, category);
   return c.json(payload, 200);
 });
 
@@ -210,8 +206,9 @@ publicRoutes.openapi(getEventBySlugRoute, async (c) => {
     return c.json({ error: 'Event not found' }, 404);
   }
 
-  const [hydratedList, updateRows, receiptRows, relatedRows] = await Promise.all([
+  const [hydratedList, storyArc, updateRows, receiptRows, relatedRows] = await Promise.all([
     hydrateEventListItems([eventRow]),
+    getStoryArcLink(eventRow.storyArcId),
     db
       .select()
       .from(eventUpdates)
@@ -249,6 +246,7 @@ publicRoutes.openapi(getEventBySlugRoute, async (c) => {
   return c.json(
     {
       ...base,
+      story_arc: storyArc,
       updates: updateRows.map(serializeEventUpdate),
       receipts: receiptRows.map(serializeReceipt),
       related_events: relatedRows.map((r) => ({
@@ -318,22 +316,18 @@ publicRoutes.openapi(getStoryBySlugRoute, async (c) => {
     return c.json({ error: 'Story arc not found' }, 404);
   }
 
-  const [summaries, arcEventRows] = await Promise.all([
-    hydrateStoryArcSummaries([arcRow.id]),
-    db
-      .select()
-      .from(events)
-      .where(and(eq(events.storyArcId, arcRow.id), eq(events.editorialState, 'published')))
-      .orderBy(desc(events.editionDate), desc(events.publishedAt)),
-  ]);
+  const arcEventRows = await db
+    .select()
+    .from(events)
+    .where(and(eq(events.storyArcId, arcRow.id), eq(events.editorialState, 'published')))
+    .orderBy(desc(events.editionDate), desc(events.publishedAt));
 
   const hydratedEvents = await hydrateEventListItems(arcEventRows);
-  const summary = summaries[0]!;
 
   return c.json(
     {
-      ...summary,
-      events: hydratedEvents,
+      ...serializeStoryArc(arcRow),
+      events: hydratedEvents.map(({ receipt_count: _receiptCount, ...event }) => event),
     },
     200,
   );
@@ -629,6 +623,7 @@ const createSubmissionRoute = createRoute({
           schema: z.object({
             kind: z.enum(['tweet_submission', 'tip', 'error_report']),
             event_id: z.string().uuid().optional().nullable(),
+            story_arc_id: z.string().uuid().optional().nullable(),
             source_url: z.string().url().max(500).optional().nullable(),
             thread_urls: z.array(z.string().url().max(500)).max(10).optional(),
             is_thread: z.boolean().optional(),
@@ -683,6 +678,10 @@ publicRoutes.openapi(createSubmissionRoute, async (c) => {
     );
   }
 
+  if (body.story_arc_id && !(await getStoryArcLink(body.story_arc_id))) {
+    return c.json({ error: 'The related story could not be found.' }, 400);
+  }
+
   const extraUrls = (body.thread_urls ?? []).filter((u) => u && u !== body.source_url);
   const parts: string[] = [];
   if (body.kind === 'tweet_submission') {
@@ -700,6 +699,7 @@ publicRoutes.openapi(createSubmissionRoute, async (c) => {
     .values({
       kind: body.kind,
       eventId: body.event_id ?? null,
+      storyArcId: body.story_arc_id ?? null,
       sourceUrl: body.source_url ?? null,
       message: parts.join('\n\n'),
       reporterEmail: body.reporter_email ?? null,
@@ -725,14 +725,13 @@ const createSubscriberRoute = createRoute({
   method: 'post',
   path: '/subscribers',
   tags: ['Public'],
-  summary: 'Subscribe to 8:30 PM ET daily or weekly digest (double opt-in)',
+  summary: 'Subscribe to the 8:30 PM ET daily digest (double opt-in)',
   request: {
     body: {
       content: {
         'application/json': {
-          schema: z.object({
+          schema: z.strictObject({
             email: z.string().trim().toLowerCase().email().max(255),
-            cadence: z.enum(['daily', 'weekly']).optional().default('daily'),
           }),
         },
       },
@@ -754,57 +753,49 @@ const createSubscriberRoute = createRoute({
 });
 
 publicRoutes.openapi(createSubscriberRoute, async (c) => {
-  const { email, cadence } = c.req.valid('json');
+  const { email } = c.req.valid('json');
   const confirmToken = crypto.randomBytes(24).toString('hex');
-  const unsubscribeToken = crypto.randomBytes(24).toString('hex');
+  const [pending] = await db
+    .insert(subscribers)
+    .values({
+      email,
+      confirmToken,
+      unsubscribeToken: crypto.randomBytes(24).toString('hex'),
+    })
+    .onConflictDoUpdate({
+      target: subscribers.email,
+      set: {
+        status: 'pending',
+        confirmToken: sql<string>`case when ${subscribers.status} = 'pending'
+          then coalesce(${subscribers.confirmToken}, ${confirmToken}) else ${confirmToken} end`,
+      },
+      setWhere: ne(subscribers.status, 'active'),
+    })
+    .returning({ confirmToken: subscribers.confirmToken });
 
-  const existing = await db.query.subscribers.findFirst({
-    where: eq(subscribers.email, email),
-  });
-
-  if (existing && existing.status === 'active') {
-    await db
-      .update(subscribers)
-      .set({ cadence })
-      .where(eq(subscribers.id, existing.id));
+  if (!pending) {
     return c.json(
       {
         status: 'active',
-        message: 'You are already subscribed. Your digest cadence preference has been updated.',
+        message: 'You’re already subscribed to the daily recap.',
       },
       201,
     );
   }
 
-  const effectiveConfirmToken = confirmToken;
-  if (existing) {
-    await db
-      .update(subscribers)
-      .set({ cadence, status: 'pending', confirmToken })
-      .where(eq(subscribers.id, existing.id));
-  } else {
-    await db.insert(subscribers).values({
-      email,
-      cadence,
-      status: 'pending',
-      confirmToken,
-      unsubscribeToken,
-    });
-  }
-
   const apiHost = c.req.header('host') ? `${c.req.url.startsWith('https') ? 'https' : 'http'}://${c.req.header('host')}` : `http://localhost:${config.port}`;
-  const confirmUrl = `${apiHost}/v1/subscribers/confirm?token=${effectiveConfirmToken}`;
+  const confirmUrl = `${apiHost}/v1/subscribers/confirm?token=${pending.confirmToken}`;
 
   await sendResendEmail({
     to: email,
     subject: 'Confirm your What Happened on Twitter Today? digest subscription',
     html: `<div style="background:#0a0a0b;color:#f4f4f5;padding:28px;font-family:sans-serif;border:1px solid #26262c;">
       <p style="font-family:monospace;color:#ff3b1d;font-size:12px;">● XHAPPENING.COM WIRE DESK</p>
-      <h2 style="margin:8px 0 12px;">Confirm your ${cadence} digest subscription</h2>
+      <h2 style="margin:8px 0 12px;">Confirm your daily digest subscription</h2>
       <p style="color:#a1a1aa;line-height:1.6;">Click below to start receiving the 8:30 PM ET rundown of what actually happened on Twitter today.</p>
       <p style="margin:24px 0;"><a href="${confirmUrl}" style="background:#ff3b1d;color:#ffffff;padding:12px 20px;text-decoration:none;font-family:monospace;">CONFIRM SUBSCRIPTION -></a></p>
     </div>`,
-    text: `Confirm your What Happened on Twitter Today? (${cadence}) subscription: ${confirmUrl}`,
+    text: `Confirm your daily What Happened on Twitter Today? subscription: ${confirmUrl}`,
   });
 
   return c.json(
@@ -873,7 +864,7 @@ const unsubscribeRoute = createRoute({
   method: 'get',
   path: '/subscribers/unsubscribe',
   tags: ['Public'],
-  summary: 'Unsubscribe from daily/weekly newsletter digest',
+  summary: 'Unsubscribe from the daily newsletter digest',
   request: {
     query: z.object({
       token: z.string().min(8),

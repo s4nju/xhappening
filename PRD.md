@@ -124,7 +124,7 @@ flowchart LR
 2. **Clustering & Neutral Drafting (OpenRouter -> DeepSeek):**
    - Deduplicates clusters against recent `EVENT`s and dismissed cluster hashes.
    - Detects whether a cluster is a **new Event**, a **Same-Day Escalation** (proposes an `EVENT_UPDATE` attached to today's existing Event), or part of an active **Multi-Day `STORY_ARC`**.
-   - Outputs strict Zod-validated JSON using `DRAFT_LLM_MODEL` (default `deepseek/deepseek-chat` via OpenRouter, swappable via env var).
+   - Outputs strict Zod-validated JSON using `DRAFT_LLM_MODEL` (default `deepseek/deepseek-v4.1-flash-1017` via OpenRouter, swappable via env var).
 3. **Receipt Hydration & Archival:**
    - Calls **Official X API v2 (Pay-Per-Use)** strictly for the ~50–100 candidate/approved tweet URLs per day (~\$0.25–\$0.50/day).
    - Persists exact text/metadata in `receipts` and triggers an async Wayback Machine save.

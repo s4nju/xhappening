@@ -1,7 +1,21 @@
 import { z } from 'zod';
 import { config } from '../../config.js';
-import { CATEGORIES, type Category } from '../../lib/slug.js';
-import { extractTweetUrls, type RawSignal, type SignalProvider } from './types.js';
+import { CATEGORIES } from '../../lib/slug.js';
+import {
+  canSpendProviderBudget,
+  isProviderCircuitOpen,
+  PipelineBudgetCapError,
+  PipelineConfigError,
+  recordProviderFailure,
+  recordProviderSuccess,
+  recordProviderUsage,
+} from '../state.js';
+import {
+  extractTweetUrls,
+  type RawSignal,
+  type SignalProvider,
+  type SweepProviderContext,
+} from './types.js';
 
 const GrokSignalItemSchema = z.object({
   title: z.string().min(5),
@@ -15,16 +29,25 @@ const GrokResponseArraySchema = z.object({
   stories: z.array(GrokSignalItemSchema).default([]),
 });
 
-const BEAT_BATCHES: Array<{ name: string; beats: Category[] }> = [
-  {
-    name: 'news-tech-business',
-    beats: ['news_politics', 'tech_ai', 'business_crypto'],
-  },
-  {
-    name: 'culture-creators-sports-memes',
-    beats: ['pop_culture', 'creators_drama', 'sports', 'memes_viral'],
-  },
-];
+interface XaiResponsesPayload {
+  output_text?: string;
+  output?: Array<{
+    type?: string;
+    content?: Array<{ text?: string }>;
+  }>;
+  usage?: {
+    input_tokens?: number;
+    output_tokens?: number;
+    prompt_tokens?: number;
+    completion_tokens?: number;
+    num_sources_used?: number;
+    server_side_tool_usage?: {
+      x_search_posts?: number;
+      x_search_profiles?: number;
+      x_search?: number;
+    };
+  };
+}
 
 function extractJsonBlock(raw: string): string {
   const fenced = raw.match(/```(?:json)?\s*([\s\S]*?)```/i);
@@ -37,113 +60,194 @@ function extractJsonBlock(raw: string): string {
   return raw.trim();
 }
 
+function estimateXaiCallCost(payload: XaiResponsesPayload): {
+  inputTokens: number;
+  outputTokens: number;
+  itemsBilled: number;
+  estimatedCostUsd: number;
+} {
+  const u = payload.usage ?? {};
+  const inputTokens = u.input_tokens ?? u.prompt_tokens ?? 15_000;
+  const outputTokens = u.output_tokens ?? u.completion_tokens ?? 1_200;
+
+  const toolUsage = u.server_side_tool_usage;
+  const posts =
+    toolUsage?.x_search_posts ??
+    toolUsage?.x_search ??
+    u.num_sources_used ??
+    45; // Conservative fallback when xAI omits itemized post count
+  const profiles = toolUsage?.x_search_profiles ?? 3;
+
+  const tokenCost = (inputTokens / 1_000_000) * 1.25 + (outputTokens / 1_000_000) * 2.5;
+  const toolCost = (posts / 1_000) * 5.0 + (profiles / 1_000) * 10.0;
+
+  return {
+    inputTokens,
+    outputTokens,
+    itemsBilled: posts + profiles,
+    estimatedCostUsd: tokenCost + toolCost,
+  };
+}
+
 export class GrokXSearchProvider implements SignalProvider {
   public readonly name = 'grok_x_search' as const;
 
-  async fetchSignals(since: Date): Promise<RawSignal[]> {
+  async fetchSignals(
+    ctx: SweepProviderContext,
+    options?: { emergencyFailover?: boolean; throwOnBudgetCap?: boolean },
+  ): Promise<RawSignal[]> {
     if (!config.xaiApiKey) {
-      console.log(
-        '[pipeline:grok_x_search] XAI_API_KEY unset; returning mock dev X-native signal for local testing.',
-      );
-      return [
-        {
-          provider: 'grok_x_search',
-          externalId: `mock-grok-${since.toISOString().slice(0, 13)}`,
-          categoryHint: 'tech_ai',
-          title: 'Open-Source Browser Engine Benchmarks Spark Developer Debate on X',
-          summary:
-            'Developers on X shared side-by-side memory benchmarks showing a newly released Rust browser engine using 60% less RAM on tab-heavy workloads.',
-          url: 'https://x.com/search?q=rust+browser+benchmarks',
-          candidateTweetUrls: ['https://x.com/perf_wire/status/1863301001234'],
-          engagementMetric: 14500,
-          detectedAt: new Date().toISOString(),
-        },
-      ];
+      if (ctx.mode === 'grok_audit') {
+        throw new PipelineConfigError(
+          'XAI_API_KEY is not configured — Grok Blind-Spot Audit is disabled.',
+        );
+      }
+      return [];
     }
 
-    const signals: RawSignal[] = [];
-    const sinceIso = since.toISOString();
+    if (await isProviderCircuitOpen('grok_x_search')) {
+      console.warn('[pipeline:grok_x_search] Circuit breaker OPEN; skipping call.');
+      return [];
+    }
 
-    for (const batch of BEAT_BATCHES) {
-      try {
-        const prompt = `Search live English-language X/Twitter posts from the last 4 to 6 hours (since ${sinceIso}) across these beats: ${batch.beats.join(', ')}.
-Identify up to 5 major viral stories, controversies, memes, ratio waves, or breaking moments actually trending on X right now.
-Exclude spam, crypto shills, private individuals/doxxing, and minors.
-Return STRICT JSON only matching:
+    const budget = await canSpendProviderBudget('grok_x_search', {
+      usageDate: ctx.editionDate,
+      emergency: options?.emergencyFailover,
+    });
+    if (!budget.allowed) {
+      if (options?.throwOnBudgetCap) {
+        throw new PipelineBudgetCapError('grok_x_search', budget.spentUsd, budget.capUsd);
+      }
+      console.warn(
+        `[pipeline:grok_x_search] Daily cap reached ($${budget.spentUsd.toFixed(4)} / $${budget.capUsd.toFixed(2)}); skipping.`,
+      );
+      return [];
+    }
+
+    const existingList =
+      ctx.todayHeadlines.length > 0
+        ? ctx.todayHeadlines
+            .slice(0, 35)
+            .map((h, i) => `${i + 1}. ${h}`)
+            .join('\n')
+        : '(none yet today)';
+
+    const prompt = options?.emergencyFailover
+      ? `Search live English-language X/Twitter posts from today (${ctx.editionDate}, since ${ctx.since.toISOString()}) across news_politics, pop_culture, tech_ai, creators_drama, sports, business_crypto, and memes_viral.
+Identify up to 5 notable breaking stories, viral discussions, or widely shared posts on X NOT already covered in this list:
+${existingList}
+
+Write strictly neutral, wire-service copy: no hype, no sensational verbs ("slammed", "blasted", "blew up", "ratioed"), no editorial verdicts. Attribute all claims to their source. Exclude spam, crypto shills, private individuals/doxxing, and minors.
+Return STRICT JSON only:
 {
   "stories": [
     {
-      "title": "concise factual title",
-      "summary": "2-sentence neutral explanation with attribution",
-      "category": "${batch.beats[0]}",
+      "title": "plain factual wire headline",
+      "summary": "2-sentence neutral, source-attributed summary",
+      "category": "news_politics | pop_culture | tech_ai | creators_drama | sports | business_crypto | memes_viral",
+      "tweet_urls": ["https://x.com/handle/status/1234567890123456789"],
+      "engagement_hint": 25000
+    }
+  ]
+}`
+      : `You are running a daily blind-spot audit for an English-language X/Twitter chronicle (${ctx.editionDate}).
+ALREADY COVERED TODAY (DO NOT REPEAT THESE):
+${existingList}
+
+Search live English-language X/Twitter posts from the last 10–12 hours on ${ctx.editionDate} for up to 4 major viral X-native stories, quote-tweet ratios, visual memes, or creator/culture/tech controversies that are MISSING from the list above.
+Write strictly neutral, wire-service copy: no hype, no sensational verbs ("slammed", "blasted", "blew up", "ratioed"), no editorial verdicts. Attribute all claims to their source. Exclude spam, crypto shills, private individuals/doxxing, and minors.
+Return STRICT JSON only:
+{
+  "stories": [
+    {
+      "title": "plain factual wire headline",
+      "summary": "2-sentence neutral, source-attributed summary",
+      "category": "news_politics | pop_culture | tech_ai | creators_drama | sports | business_crypto | memes_viral",
       "tweet_urls": ["https://x.com/handle/status/1234567890123456789"],
       "engagement_hint": 25000
     }
   ]
 }`;
 
-        const response = await fetch('https://api.x.ai/v1/responses', {
-          method: 'POST',
-          headers: {
-            Authorization: `Bearer ${config.xaiApiKey}`,
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({
-            model: 'grok-3-mini',
-            input: prompt,
-            tools: [{ type: 'x_search' }],
-            temperature: 0.2,
-          }),
-          signal: AbortSignal.timeout(30_000),
-        });
+    try {
+      const response = await fetch('https://api.x.ai/v1/responses', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${config.xaiApiKey}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          model: 'grok-4.3',
+          input: prompt,
+          tools: [{ type: 'x_search', from_date: ctx.editionDate }],
+          max_turns: 3,
+          max_output_tokens: 1500,
+          temperature: 0.2,
+        }),
+        signal: AbortSignal.timeout(75_000),
+      });
 
-        if (!response.ok) {
-          console.error(
-            `[pipeline:grok_x_search] Batch ${batch.name} failed (${response.status}): ${await response.text()}`,
-          );
-          continue;
-        }
-
-        const payload = (await response.json()) as {
-          output_text?: string;
-          output?: Array<{ content?: Array<{ text?: string }> }>;
-        };
-        const text =
-          payload.output_text ??
-          payload.output
-            ?.flatMap((o) => o.content ?? [])
-            .map((c) => c.text ?? '')
-            .join('\n') ??
-          '';
-
-        const parsedJson = JSON.parse(extractJsonBlock(text)) as unknown;
-        const parsed = GrokResponseArraySchema.safeParse(parsedJson);
-        if (!parsed.success) {
-          console.warn(`[pipeline:grok_x_search] Schema mismatch on batch ${batch.name}`);
-          continue;
-        }
-
-        for (const [idx, item] of parsed.data.stories.entries()) {
-          const urls = extractTweetUrls(
-            [...item.tweet_urls, item.summary].join(' '),
-          );
-          signals.push({
-            provider: 'grok_x_search',
-            externalId: `grok-${batch.name}-${Date.now()}-${idx}`,
-            categoryHint: item.category ?? batch.beats[0],
-            title: item.title,
-            summary: item.summary,
-            url: urls[0] ?? 'https://x.com/explore',
-            candidateTweetUrls: urls,
-            engagementMetric: item.engagement_hint,
-            detectedAt: new Date().toISOString(),
-          });
-        }
-      } catch (err) {
-        console.error(`[pipeline:grok_x_search] Error in batch ${batch.name}:`, err);
+      if (!response.ok) {
+        const errText = (await response.text()).slice(0, 300);
+        const msg = `xAI HTTP ${response.status}: ${errText}`;
+        await recordProviderFailure('grok_x_search', msg);
+        console.error(`[pipeline:grok_x_search] ${msg}`);
+        return [];
       }
-    }
 
-    return signals;
+      const payload = (await response.json()) as XaiResponsesPayload;
+      const metrics = estimateXaiCallCost(payload);
+      await recordProviderUsage({
+        provider: 'grok_x_search',
+        usageDate: ctx.editionDate,
+        requests: 1,
+        itemsBilled: metrics.itemsBilled,
+        inputTokens: metrics.inputTokens,
+        outputTokens: metrics.outputTokens,
+        estimatedCostUsd: metrics.estimatedCostUsd,
+      });
+
+      const text =
+        payload.output_text ??
+        payload.output
+          ?.flatMap((o) => o.content ?? [])
+          .map((c) => c.text ?? '')
+          .join('\n') ??
+        '';
+
+      const parsedJson = JSON.parse(extractJsonBlock(text)) as unknown;
+      const parsed = GrokResponseArraySchema.safeParse(parsedJson);
+      if (!parsed.success) {
+        await recordProviderFailure('grok_x_search', 'Schema mismatch in Grok response');
+        console.warn('[pipeline:grok_x_search] Schema mismatch on blind-spot audit');
+        return [];
+      }
+
+      await recordProviderSuccess('grok_x_search');
+
+      const signals: RawSignal[] = [];
+      for (const [idx, item] of parsed.data.stories.entries()) {
+        const urls = extractTweetUrls([...item.tweet_urls, item.summary].join(' '));
+        signals.push({
+          provider: 'grok_x_search',
+          platformFamily: 'x',
+          externalId: `grok-audit-${Date.now()}-${idx}`,
+          categoryHint: item.category ?? 'memes_viral',
+          title: item.title,
+          summary: item.summary,
+          url: urls[0] ?? 'https://x.com/explore',
+          candidateTweetUrls: urls,
+          engagementMetric: item.engagement_hint,
+          detectedAt: new Date().toISOString(),
+        });
+      }
+
+      return signals;
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      await recordProviderFailure('grok_x_search', msg);
+      console.error('[pipeline:grok_x_search] Request error:', err);
+      return [];
+    }
   }
 }

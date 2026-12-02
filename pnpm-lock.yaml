@@ -193,6 +193,9 @@ importers:
       astro:
         specifier: ^5.5.4
         version: 5.18.2(@types/node@22.20.7)(jiti@2.7.0)(lightningcss@1.33.0)(rollup@4.69.2)(tsx@4.23.15)(typescript@5.9.3)(yaml@2.9.1)
+      boring-avatars-vanilla:
+        specifier: ^1.0.2
+        version: 1.0.2
       clsx:
         specifier: ^2.1.1
         version: 2.1.1
@@ -2588,6 +2591,9 @@ packages:
 
   boolbase@1.0.0:
     resolution: {integrity: sha512-JZOSA7Mo9sNGB8+UjSgzdLtokWAky1zbztM3WRLCbZ70/3cTANmQmOdR7y2g+J0e2WXywy1yS468tY+IruqEww==}
+
+  boring-avatars-vanilla@1.0.2:
+    resolution: {integrity: sha512-qQt3hWyVXckm1RWM0ULvwelt+msYrB4f/SQBHnLKNvDltklpyWs8uFoELRmI4gy2xPmWC1yakSILrSa82xv21g==}
 
   bowser@2.15.1:
     resolution: {integrity: sha512-ma47ABeUiTsmG4McKDtGCgQSiTCatM97Mlbn13K42N1kPSFE14oN3WFMjtyL4KubhGvQTqYheKl4Qx2bJtMXLQ==}
@@ -6772,6 +6778,8 @@ snapshots:
   blake3-wasm@2.1.5: {}
 
   boolbase@1.0.0: {}
+
+  boring-avatars-vanilla@1.0.2: {}
 
   bowser@2.15.1: {}
 

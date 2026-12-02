@@ -1,25 +1,29 @@
 ---
+import ProfileAvatar from '@/components/ProfileAvatar.astro';
 import type { Receipt } from '@/lib/api';
 import {
   formatCompactNumber,
   formatTimeET,
-  getAvatarTone,
-  getInitials,
   tokenizeTweetText,
 } from '@/lib/constants';
 
 interface Props {
   receipt: Receipt;
-  variant?: 'full' | 'compact';
+  variant?: 'full' | 'compact' | 'feed';
   showThreadLine?: boolean;
+  isThreadContinuation?: boolean;
 }
 
-const { receipt, variant = 'full', showThreadLine = false } = Astro.props;
+const {
+  receipt,
+  variant = 'full',
+  showThreadLine = false,
+  isThreadContinuation = false,
+} = Astro.props;
 const metrics = receipt.engagement_snapshot ?? {};
 const isCompact = variant === 'compact';
+const isFeed = variant === 'feed';
 const tokens = tokenizeTweetText(receipt.content_snapshot);
-const avatarTone = getAvatarTone(receipt.author_handle || receipt.author_name);
-const initials = getInitials(receipt.author_name || receipt.author_handle);
 const handleDisplay = receipt.author_handle.startsWith('@')
   ? receipt.author_handle
   : `@${receipt.author_handle}`;
@@ -29,6 +33,7 @@ const quotedHandleDisplay = receipt.quoted_handle
     : `@${receipt.quoted_handle}`
   : '@account';
 const isXPost = receipt.platform === 'x';
+const SourceTag = isCompact ? 'span' : 'a';
 const platformBadge =
   receipt.platform === 'reddit'
     ? 'Reddit'
@@ -37,40 +42,47 @@ const platformBadge =
       : receipt.platform === 'article'
         ? 'Article'
         : null;
+const copyQuotePayload = `“${receipt.content_snapshot.trim()}” — ${receipt.author_name} (${handleDisplay})`;
 ---
 
 <article
   class:list={[
-    isCompact ? 'tweet-card-embedded p-3.5 sm:p-4' : 'tweet-card p-4 sm:p-5',
-    receipt.is_deleted && 'border-[var(--danger-border)]',
+    isCompact
+      ? 'tweet-card-embedded p-3'
+      : isFeed
+        ? [
+            'tweet-feed-row px-4 sm:px-5',
+            isThreadContinuation ? 'pt-3' : 'pt-4',
+            showThreadLine ? 'pb-3' : 'pb-4 border-b border-line last:border-b-0',
+          ]
+        : 'tweet-card p-4 sm:p-5',
   ]}
   data-receipt-id={receipt.id}
 >
-  <div class="flex gap-3">
-    {/* Left column: circular avatar + optional Twitter thread line */}
-    <div class="flex flex-col items-center shrink-0">
-      <div
-        class:list={[
-          'rounded-full overflow-hidden flex items-center justify-center font-semibold select-none shrink-0',
-          isCompact ? 'h-9 w-9 text-xs' : 'h-10 w-10 text-sm',
-          !receipt.author_avatar_url && avatarTone,
-        ]}
-      >
-        {receipt.author_avatar_url ? (
-          <img
-            src={receipt.author_avatar_url}
-            alt={receipt.author_name}
-            class="h-full w-full object-cover"
-            loading="lazy"
-          />
-        ) : (
-          initials
-        )}
-      </div>
+  <div class:list={['flex', isCompact ? 'gap-2.5' : 'gap-3']}>
+    {/* Left column: circular avatar + seamless Twitter/X thread line */}
+    <div class="relative flex flex-col items-center shrink-0">
+      {isFeed && isThreadContinuation && (
+        <div
+          class="absolute -top-3 left-1/2 -translate-x-1/2 h-2.5 w-0.5 bg-line"
+          aria-hidden="true"
+        />
+      )}
+
+      <ProfileAvatar
+        name={receipt.author_name}
+        handle={receipt.author_handle}
+        src={receipt.author_avatar_url}
+        class={isCompact ? 'h-8 w-8' : 'h-10 w-10'}
+        loading="lazy"
+      />
 
       {showThreadLine && (
         <div
-          class="w-0.5 flex-1 min-h-4 bg-line rounded-full mt-2"
+          class:list={[
+            'w-0.5 flex-1 bg-line',
+            isFeed ? 'mt-1.5 -mb-3 min-h-3' : 'mt-2 min-h-4 rounded-full',
+          ]}
           aria-hidden="true"
         />
       )}
@@ -80,18 +92,18 @@ const platformBadge =
     <div class="min-w-0 flex-1">
       {/* Author Header */}
       <div class="flex items-start justify-between gap-2 mb-1.5">
-        <div class="min-w-0 flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
-          <span class="font-semibold text-[15px] text-ink leading-tight truncate">
+        <div class="min-w-0 flex flex-1 flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
+          <span class="max-w-full font-semibold text-[15px] text-ink leading-tight truncate">
             {receipt.author_name}
           </span>
-          <span class="text-sm text-secondary truncate">{handleDisplay}</span>
+          <span class="max-w-full text-sm text-muted truncate">{handleDisplay}</span>
           {receipt.posted_at && (
             <>
               <span class="text-muted text-xs">·</span>
               <time
                 datetime={receipt.posted_at}
                 data-local-time={receipt.posted_at}
-                class="text-xs sm:text-sm text-secondary tabular-nums whitespace-nowrap"
+                class="text-xs sm:text-sm text-muted tabular-nums whitespace-nowrap hover:text-secondary transition-colors"
               >
                 {formatTimeET(receipt.posted_at)}
               </time>
@@ -99,21 +111,57 @@ const platformBadge =
           )}
         </div>
 
-        <div class="flex items-center gap-2 shrink-0">
-          {receipt.is_deleted && (
-            <span class="pill-badge tone-danger text-[11px] py-1 px-2">
-              Deleted · Saved
-            </span>
+        <div class="flex items-center shrink-0 gap-3">
+          {!isCompact && (
+            <button
+              type="button"
+              data-copy-text={copyQuotePayload}
+              data-copy-toast="Quote copied"
+              aria-label="Copy post quote"
+              class="text-muted hover:text-ink inline-flex items-center cursor-pointer pressable"
+            >
+              <span class="relative h-3.5 w-3.5 inline-flex items-center justify-center">
+                <svg
+                  data-copy-icon
+                  class="h-3.5 w-3.5 icon-morph"
+                  fill="none"
+                  viewBox="0 0 24 24"
+                  stroke="currentColor"
+                  stroke-width="1.8"
+                  aria-hidden="true"
+                >
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 17.25v3.375c0 .621-.504 1.125-1.125 1.125h-9.75a1.125 1.125 0 0 1-1.125-1.125V7.875c0-.621.504-1.125 1.125-1.125H6.75a9.06 9.06 0 0 1 1.5.124m7.5 10.376h3.375c.621 0 1.125-.504 1.125-1.125V11.25c0-4.46-3.243-8.161-7.5-8.876a9.06 9.06 0 0 0-1.5-.124H9.375c-.621 0-1.125.504-1.125 1.125v3.5m7.5 10.375H9.375a1.125 1.125 0 0 1-1.125-1.125v-9.25m12 6.625v-1.875a3.375 3.375 0 0 0-3.375-3.375h-1.5a1.125 1.125 0 0 1-1.125-1.125v-1.5a3.375 3.375 0 0 0-3.375-3.375H9.75" />
+                </svg>
+                <svg
+                  data-check-icon
+                  class="h-3.5 w-3.5 absolute text-[var(--x-green)] icon-morph icon-morph-hidden"
+                  fill="none"
+                  viewBox="0 0 24 24"
+                  stroke="currentColor"
+                  stroke-width="2.4"
+                  aria-hidden="true"
+                >
+                  <path stroke-linecap="round" stroke-linejoin="round" d="m4.5 12.75 6 6 9-13.5" />
+                </svg>
+              </span>
+            </button>
           )}
-          {isXPost ? (
-            <span class="text-muted" title="Post on X / Twitter" aria-label="X post">
-              <svg class="h-4 w-4 fill-current" viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" />
-              </svg>
-            </span>
-          ) : platformBadge ? (
-            <span class="pill-badge tone-neutral text-[11px] py-1 px-2">{platformBadge}</span>
-          ) : null}
+          {(isXPost || platformBadge || !isCompact) && (
+            <SourceTag
+              href={isCompact ? undefined : receipt.source_url}
+              target={isCompact ? undefined : '_blank'}
+              rel={isCompact ? undefined : 'noopener noreferrer'}
+              aria-label={isXPost ? (isCompact ? 'X post' : 'View on X') : undefined}
+              title={isXPost ? (isCompact ? 'Post on X / Twitter' : 'View on X') : undefined}
+              class={isXPost ? 'text-muted' : 'pill-badge tone-neutral text-[11px] py-1 px-2'}
+            >
+              {isXPost ? (
+                <svg class="h-4 w-4 fill-current" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" />
+                </svg>
+              ) : platformBadge ?? 'Original post'}
+            </SourceTag>
+          )}
         </div>
       </div>
 
@@ -135,17 +183,20 @@ const platformBadge =
 
       {/* Quoted Tweet Card */}
       {receipt.quoted_snapshot && (
-        <div class="rounded-xl border border-line bg-surface-subtle/60 p-3 mb-3">
+        <div
+          class:list={[
+            'border border-line p-3 mb-3',
+            isFeed ? 'rounded-2xl bg-bg' : 'rounded-xl bg-surface-subtle/45',
+          ]}
+        >
           <div class="flex items-center gap-1.5 mb-1">
-            <span
-              class:list={[
-                'h-4 w-4 rounded-full inline-flex items-center justify-center text-[9px] font-semibold shrink-0',
-                getAvatarTone(quotedHandleDisplay),
-              ]}
-            >
-              {getInitials(quotedHandleDisplay)}
-            </span>
-            <span class="text-xs font-medium text-secondary truncate">
+            <ProfileAvatar
+              name=""
+              handle={quotedHandleDisplay}
+              class="h-4 w-4"
+              loading="lazy"
+            />
+            <span class="text-xs font-medium text-muted truncate">
               {quotedHandleDisplay}
             </span>
           </div>
@@ -160,85 +211,76 @@ const platformBadge =
         </div>
       )}
 
-      {/* Optional Media */}
+      {/* Optional Media with Click-to-Zoom Lightbox */}
       {receipt.media_url && !isCompact && (
-        <div class="mb-3 rounded-xl border border-line overflow-hidden bg-surface-subtle">
+        <button
+          type="button"
+          data-lightbox-src={receipt.media_url}
+          data-lightbox-caption={`${receipt.author_name} (${handleDisplay})`}
+          aria-label={`Inspect media from ${handleDisplay}`}
+          class="group/media relative block w-full mb-3 rounded-xl border border-line overflow-hidden bg-surface-subtle cursor-zoom-in text-left"
+        >
           <img
             src={receipt.media_url}
             alt={`Media from ${handleDisplay}`}
-            class="w-full max-h-[420px] object-contain"
+            class="w-full max-h-[420px] object-contain transition-transform duration-200 group-hover/media:scale-[1.015]"
             loading="lazy"
           />
-        </div>
+          <span
+            class="absolute bottom-2.5 right-2.5 rounded-full bg-black/75 text-white px-2.5 py-1 text-[11px] font-medium opacity-0 group-hover/media:opacity-100 transition-opacity duration-150 pointer-events-none"
+          >
+            Click to expand
+          </span>
+        </button>
       )}
 
-      {/* Twitter-style Engagement Bar & Links */}
-      <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 pt-2 text-secondary text-xs sm:text-[13px] tabular-nums">
-        <div class="flex items-center gap-4 sm:gap-6">
+      {/* Engagement metrics */}
+      <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 pt-2 text-xs sm:text-[13px] tabular-nums">
+        <div class="flex flex-wrap items-center gap-x-4 gap-y-2 sm:gap-x-6">
           {metrics.replies !== undefined && (
-            <span class="inline-flex items-center gap-1.5" title="Replies">
-              <svg class="h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75" aria-hidden="true">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M12 20.25c4.97 0 9-3.694 9-8.25s-4.03-8.25-9-8.25S3 7.444 3 12c0 2.104.859 4.023 2.273 5.48.432.447.74 1.04.586 1.641a4.483 4.483 0 0 1-.923 1.785A5.969 5.969 0 0 0 6 21c1.282 0 2.47-.402 3.445-1.087.81.22 1.668.337 2.555.337Z" />
-              </svg>
+            <span class="x-metric x-metric-reply" title={`${metrics.replies.toLocaleString()} replies`}>
+              <span class="x-metric-icon" aria-hidden="true">
+                <svg class="h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M12 20.25c4.97 0 9-3.694 9-8.25s-4.03-8.25-9-8.25S3 7.444 3 12c0 2.104.859 4.023 2.273 5.48.432.447.74 1.04.586 1.641a4.483 4.483 0 0 1-.923 1.785A5.969 5.969 0 0 0 6 21c1.282 0 2.47-.402 3.445-1.087.81.22 1.668.337 2.555.337Z" />
+                </svg>
+              </span>
               <span>{formatCompactNumber(metrics.replies)}</span>
             </span>
           )}
 
           {metrics.reposts !== undefined && (
-            <span class="inline-flex items-center gap-1.5" title="Reposts">
-              <svg class="h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75" aria-hidden="true">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 12c0-1.232-.046-2.453-.138-3.662a4.006 4.006 0 0 0-3.7-3.7 48.678 48.678 0 0 0-7.324 0 4.006 4.006 0 0 0-3.7 3.7c-.017.22-.032.441-.046.662M19.5 12l3-3m-3 3-3-3m-12 3c0 1.232.046 2.453.138 3.662a4.006 4.006 0 0 0 3.7 3.7 48.656 48.656 0 0 0 7.324 0 4.006 4.006 0 0 0 3.7-3.7c.017-.22.032-.441.046-.662M4.5 12l3 3m-3-3-3 3" />
-              </svg>
+            <span class="x-metric x-metric-repost" title={`${metrics.reposts.toLocaleString()} reposts`}>
+              <span class="x-metric-icon" aria-hidden="true">
+                <svg class="h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 12c0-1.232-.046-2.453-.138-3.662a4.006 4.006 0 0 0-3.7-3.7 48.678 48.678 0 0 0-7.324 0 4.006 4.006 0 0 0-3.7 3.7c-.017.22-.032.441-.046.662M19.5 12l3-3m-3 3-3-3m-12 3c0 1.232.046 2.453.138 3.662a4.006 4.006 0 0 0 3.7 3.7 48.656 48.656 0 0 0 7.324 0 4.006 4.006 0 0 0 3.7-3.7c.017-.22.032-.441.046-.662M4.5 12l3 3m-3-3-3 3" />
+                </svg>
+              </span>
               <span>{formatCompactNumber(metrics.reposts)}</span>
             </span>
           )}
 
           {metrics.likes !== undefined && (
-            <span class="inline-flex items-center gap-1.5" title="Likes">
-              <svg class="h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75" aria-hidden="true">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M21 8.25c0-2.485-2.099-4.5-4.688-4.5-1.935 0-3.597 1.126-4.312 2.733-.715-1.607-2.377-2.733-4.313-2.733C5.1 3.75 3 5.765 3 8.25c0 7.22 9 12 9 12s9-4.78 9-12Z" />
-              </svg>
+            <span class="x-metric x-metric-like" title={`${metrics.likes.toLocaleString()} likes`}>
+              <span class="x-metric-icon" aria-hidden="true">
+                <svg class="h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M21 8.25c0-2.485-2.099-4.5-4.688-4.5-1.935 0-3.597 1.126-4.312 2.733-.715-1.607-2.377-2.733-4.313-2.733C5.1 3.75 3 5.765 3 8.25c0 7.22 9 12 9 12s9-4.78 9-12Z" />
+                </svg>
+              </span>
               <span>{formatCompactNumber(metrics.likes)}</span>
             </span>
           )}
 
           {metrics.views !== undefined && (
-            <span class="inline-flex items-center gap-1.5" title="Views">
-              <svg class="h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75" aria-hidden="true">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M3 13.125C3 12.504 3.504 12 4.125 12h2.25c.621 0 1.125.504 1.125 1.125v6.75C7.5 20.496 6.996 21 6.375 21h-2.25A1.125 1.125 0 0 1 3 19.875v-6.75ZM9.75 8.625c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125v11.25c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 0 1-1.125-1.125V8.625ZM16.5 4.125c0-.621.504-1.125 1.125-1.125h2.25C20.496 3 21 3.504 21 4.125v15.75c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 0 1-1.125-1.125V4.125Z" />
-              </svg>
+            <span class="x-metric x-metric-view" title={`${metrics.views.toLocaleString()} views`}>
+              <span class="x-metric-icon" aria-hidden="true">
+                <svg class="h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M3 13.125C3 12.504 3.504 12 4.125 12h2.25c.621 0 1.125.504 1.125 1.125v6.75C7.5 20.496 6.996 21 6.375 21h-2.25A1.125 1.125 0 0 1 3 19.875v-6.75ZM9.75 8.625c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125v11.25c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 0 1-1.125-1.125V8.625ZM16.5 4.125c0-.621.504-1.125 1.125-1.125h2.25C20.496 3 21 3.504 21 4.125v15.75c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 0 1-1.125-1.125V4.125Z" />
+                </svg>
+              </span>
               <span>{formatCompactNumber(metrics.views)}</span>
             </span>
           )}
         </div>
-
-        {!isCompact && (
-          <div class="flex items-center gap-3 text-xs font-medium">
-            {receipt.archive_url && (
-              <a
-                href={receipt.archive_url}
-                target="_blank"
-                rel="noopener noreferrer"
-                class="text-secondary hover:text-accent-text transition-colors"
-              >
-                Archive ↗
-              </a>
-            )}
-            <a
-              href={receipt.source_url}
-              target="_blank"
-              rel="noopener noreferrer"
-              class:list={[
-                'transition-colors',
-                receipt.is_deleted
-                  ? 'text-muted line-through hover:text-secondary'
-                  : 'text-accent-text hover:underline',
-              ]}
-            >
-              {receipt.is_deleted ? 'Original link' : 'View on X ↗'}
-            </a>
-          </div>
-        )}
       </div>
     </div>
   </div>

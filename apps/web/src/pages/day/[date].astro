@@ -3,6 +3,7 @@ import EditionView from '@/components/EditionView.astro';
 import BaseLayout from '@/layouts/BaseLayout.astro';
 import { fetchEditionByDate } from '@/lib/api';
 import { formatDisplayDate } from '@/lib/constants';
+import { getTodayEditionDate } from '@/lib/dates';
 
 const { date } = Astro.params;
 const isValidDate = typeof date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(date);
@@ -17,27 +18,27 @@ if (!edition) {
 }
 
 const displayDate = formatDisplayDate(date);
+const todayDate = getTodayEditionDate();
 ---
 
 <BaseLayout
   title={displayDate}
   description={
     edition?.headline_summary ||
-    `What happened on Twitter on ${displayDate}: top stories, main character, and original tweets.`
+    `What happened on Twitter on ${displayDate}: daily summary and original posts.`
   }
   canonicalPath={`/day/${date}`}
   ogImageUrl={edition?.og_image_url ?? null}
   editionDate={date}
-  storyCount={edition?.story_count ?? 0}
-  mainCharacterHandle={edition?.main_character?.entity.x_handle ?? null}
-  mainCharacterName={edition?.main_character?.entity.name ?? null}
+  topicDate={date}
+  searchInSidebar={Boolean(edition)}
+  showLiveStatus
   lastSweepAt={edition?.last_sweep_at ?? null}
-  prevDate={edition?.prev_date ?? null}
-  nextDate={edition?.next_date ?? null}
+  calendarInEdition={Boolean(edition)}
   isAutopilotEdition={edition?.is_autopilot_edition ?? false}
 >
   {edition ? (
-    <EditionView edition={edition} isHistoricalView={Boolean(edition.next_date)} />
+    <EditionView edition={edition} todayDate={todayDate} homeFeed />
   ) : (
     <section class="card-surface rounded-2xl p-10 text-center space-y-3 max-w-lg mx-auto my-8">
       <h1 class="font-display text-2xl font-bold text-ink">No roundup for {displayDate}</h1>

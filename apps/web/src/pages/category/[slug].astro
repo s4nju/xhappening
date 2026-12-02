@@ -1,80 +1,17 @@
 ---
-import WireEventRow from '@/components/WireEventRow.astro';
-import BaseLayout from '@/layouts/BaseLayout.astro';
-import { fetchCategoryFeed, type Category } from '@/lib/api';
-import { CATEGORIES, CATEGORY_MAP } from '@/lib/constants';
+import HomeEdition from '@/components/HomeEdition.astro';
+import { getCategorySlug } from '@/lib/constants';
+import { isValidIsoDate } from '@/lib/dates';
 
-const { slug } = Astro.params;
-const validCategory = CATEGORIES.find((c) => c.slug === slug);
-
-if (!validCategory) {
+const category = getCategorySlug(Astro.params.slug);
+if (!category) {
   return new Response('Unknown topic', { status: 404 });
 }
 
-const pageParam = Number.parseInt(Astro.url.searchParams.get('page') ?? '1', 10);
-const page = Number.isFinite(pageParam) && pageParam >= 1 ? pageParam : 1;
-const limit = 20;
-const offset = (page - 1) * limit;
-
-const feed = await fetchCategoryFeed(validCategory.slug as Category, limit, offset);
-const total = feed?.total ?? 0;
-const events = feed?.events ?? [];
-const totalPages = Math.max(1, Math.ceil(total / limit));
-const catInfo = CATEGORY_MAP[validCategory.slug]!;
+const date = Astro.url.searchParams.get('date') ?? undefined;
+if (date !== undefined && !isValidIsoDate(date)) {
+  return new Response('Invalid date format. Expected YYYY-MM-DD.', { status: 400 });
+}
 ---
 
-<BaseLayout
-  title={catInfo.label}
-  description={`Latest ${catInfo.label} stories and viral tweets from Twitter/X.`}
-  canonicalPath={`/category/${validCategory.slug}`}
-  activeCategory={validCategory.slug}
->
-  <div class="max-w-3xl mx-auto space-y-6">
-    <header class="flex flex-wrap items-baseline justify-between gap-2">
-      <h1 class="font-display text-2xl sm:text-3xl font-bold text-ink">
-        {catInfo.label}
-      </h1>
-      <span class="text-sm text-secondary tabular-nums">
-        {total} {total === 1 ? 'story' : 'stories'}
-      </span>
-    </header>
-
-    <div class="space-y-4">
-      {events.length > 0 ? (
-        events.map((ev, idx) => <WireEventRow event={ev} index={offset + idx} showDate={true} />)
-      ) : (
-        <div class="card-surface rounded-2xl p-8 text-center text-sm text-secondary">
-          No stories in {catInfo.label} yet.
-        </div>
-      )}
-    </div>
-
-    {totalPages > 1 && (
-      <nav aria-label="Pagination" class="flex items-center justify-between text-sm">
-        {page > 1 ? (
-          <a
-            href={`/category/${validCategory.slug}?page=${page - 1}`}
-            class="px-4 py-2 rounded-full border border-line bg-surface hover:bg-surface-subtle text-ink font-medium transition-colors"
-          >
-            ← Newer
-          </a>
-        ) : (
-          <span class="px-4 py-2 rounded-full border border-line-subtle text-muted">← Newer</span>
-        )}
-        <span class="text-xs text-secondary tabular-nums">
-          Page {page} of {totalPages}
-        </span>
-        {page < totalPages ? (
-          <a
-            href={`/category/${validCategory.slug}?page=${page + 1}`}
-            class="px-4 py-2 rounded-full border border-line bg-surface hover:bg-surface-subtle text-ink font-medium transition-colors"
-          >
-            Older →
-          </a>
-        ) : (
-          <span class="px-4 py-2 rounded-full border border-line-subtle text-muted">Older →</span>
-        )}
-      </nav>
-    )}
-  </div>
-</BaseLayout>
+<HomeEdition category={category} date={date} />

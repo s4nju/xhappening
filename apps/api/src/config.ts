@@ -5,10 +5,22 @@ const isProd = nodeEnv === 'production';
 
 const DEFAULT_DEV_SESSION_SECRET = 'xhappening-dev-only-session-secret-change-in-prod-32bytes';
 
+function parsePositiveFloat(value: string | undefined, fallback: number): number {
+  if (!value) return fallback;
+  const parsed = Number.parseFloat(value);
+  return Number.isFinite(parsed) && parsed >= 0 ? parsed : fallback;
+}
+
+function parsePositiveInt(value: string | undefined, fallback: number): number {
+  if (!value) return fallback;
+  const parsed = Number.parseInt(value, 10);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
+}
+
 export const config = {
   nodeEnv,
   isProd,
-  port: Number.parseInt(process.env.PORT ?? '8787', 10),
+  port: parsePositiveInt(process.env.PORT, 8787),
   databaseUrl:
     process.env.DATABASE_URL ?? 'postgresql://postgres:postgres@localhost:5432/xhappening',
   exposeOpenApi:
@@ -23,13 +35,30 @@ export const config = {
   webOrigin: process.env.WEB_ORIGIN ?? 'http://localhost:4321',
   cookieDomain: process.env.COOKIE_DOMAIN ?? '',
 
-  // Pipeline (Option B3)
+  // Pipeline (Option B4-R2 Hybrid Resilient Ingestion)
+  twitterApiIoKey: process.env.TWITTERAPI_IO_KEY ?? '',
+  socialDataApiKey: process.env.SOCIALDATA_API_KEY ?? '',
   xaiApiKey: process.env.XAI_API_KEY ?? '',
   openrouterApiKey: process.env.OPENROUTER_API_KEY ?? '',
-  draftLlmModel: process.env.DRAFT_LLM_MODEL ?? 'deepseek/deepseek-chat',
+  draftLlmModel: process.env.DRAFT_LLM_MODEL ?? 'deepseek/deepseek-v4.1-flash-1017',
   xApiBearerToken: process.env.X_API_BEARER_TOKEN ?? '',
-  maxXReadsPerSweep: Number.parseInt(process.env.MAX_X_READS_PER_SWEEP ?? '20', 10),
+  redditClientId: process.env.REDDIT_CLIENT_ID ?? '',
+  redditClientSecret: process.env.REDDIT_CLIENT_SECRET ?? '',
+  maxXReadsPerSweep: parsePositiveInt(process.env.MAX_X_READS_PER_SWEEP, 20),
   enablePipelineCron: process.env.ENABLE_PIPELINE_CRON === 'true',
+  grokAuditDefaultTimeEt: process.env.GROK_AUDIT_DEFAULT_TIME_ET ?? '18:30',
+  grokManualCooldownMinutes: parsePositiveInt(process.env.GROK_MANUAL_COOLDOWN_MINUTES, 60),
+  grokFailoverIntervalMinutes: parsePositiveInt(process.env.GROK_FAILOVER_INTERVAL_MINUTES, 240),
+
+  // Hard Daily USD Caps per Provider
+  dailyCapsUsd: {
+    twitterapi_io: parsePositiveFloat(process.env.MAX_DAILY_USD_TWITTERAPI_IO, 0.35),
+    socialdata: parsePositiveFloat(process.env.MAX_DAILY_USD_SOCIALDATA, 0.35),
+    grok_x_search: parsePositiveFloat(process.env.MAX_DAILY_USD_XAI, 0.75),
+    grok_x_search_emergency: parsePositiveFloat(process.env.MAX_DAILY_USD_XAI_EMERGENCY, 1.25),
+    x_api_v2: parsePositiveFloat(process.env.MAX_DAILY_USD_X_API, 0.25),
+    openrouter: parsePositiveFloat(process.env.MAX_DAILY_USD_OPENROUTER, 0.25),
+  },
 
   // Cloudflare R2
   r2AccountId: process.env.R2_ACCOUNT_ID ?? '',
@@ -49,6 +78,56 @@ export const config = {
   resendApiKey: process.env.RESEND_API_KEY ?? '',
   resendFromEmail: process.env.RESEND_FROM_EMAIL ?? 'Wire Desk <digest@xhappening.com>',
 } as const;
+
+export function getPipelineKeyDiagnostics() {
+  const hasTwitterApiIo = Boolean(config.twitterApiIoKey);
+  const hasSocialData = Boolean(config.socialDataApiKey);
+  const hasXai = Boolean(config.xaiApiKey);
+  const hasOpenRouter = Boolean(config.openrouterApiKey);
+  const hasOfficialX = Boolean(config.xApiBearerToken);
+  const hasRedditOAuth = Boolean(config.redditClientId && config.redditClientSecret);
+  const hasAnyXDiscovery = hasTwitterApiIo || hasSocialData || hasXai;
+
+  const criticalMissing: string[] = [];
+  if (!hasOpenRouter) {
+    criticalMissing.push('OPENROUTER_API_KEY (required to cluster signals and draft stories)');
+  }
+  if (!hasAnyXDiscovery) {
+    criticalMissing.push(
+      'TWITTERAPI_IO_KEY, SOCIALDATA_API_KEY, or XAI_API_KEY (at least one X discovery key is required)',
+    );
+  }
+
+  return {
+    hasTwitterApiIo,
+    hasSocialData,
+    hasXai,
+    hasOpenRouter,
+    hasOfficialX,
+    hasRedditOAuth,
+    hasAnyXDiscovery,
+    criticalMissing,
+  };
+}
+
+export function logPipelineKeyDiagnostics(): void {
+  const d = getPipelineKeyDiagnostics();
+  const statusList = [
+    `TwitterAPI.io=${d.hasTwitterApiIo ? 'enabled' : 'disabled'}`,
+    `SocialData=${d.hasSocialData ? 'enabled' : 'disabled'}`,
+    `xAI_Grok=${d.hasXai ? 'enabled' : 'disabled'}`,
+    `OpenRouter=${d.hasOpenRouter ? 'enabled' : 'MISSING (critical in prod)'}`,
+    `Reddit_OAuth2=${d.hasRedditOAuth ? 'enabled' : 'disabled'}`,
+    `Official_X_v2=${d.hasOfficialX ? 'enabled (manual fallback)' : 'disabled'}`,
+  ];
+  console.log(`[pipeline:config] ${statusList.join(' | ')}`);
+  if (d.criticalMissing.length > 0) {
+    const level = config.isProd ? 'ERROR' : 'WARN';
+    console.warn(
+      `[pipeline:config:${level}] Missing critical pipeline keys: ${d.criticalMissing.join('; ')}`,
+    );
+  }
+}
 
 export function getAllowedAdminOrigins(): string[] {
   const origins = new Set<string>();

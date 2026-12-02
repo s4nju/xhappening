@@ -44,13 +44,13 @@ import { buildDailyDigest } from '../services/digest.js';
 import {
   generateEditionOgCard,
   generateEventOgCard,
-  generateMainCharacterOgCard,
 } from '../services/og.js';
 import {
   buildDailyEditionPayload,
   ensureDailyEditionExists,
   getAutopilotSetting,
   getLastSweepAt,
+  getStoryArcLink,
   hydrateEventListItems,
   hydrateStoryArcSummaries,
   recalculateEntityMainCharacterCount,
@@ -62,7 +62,20 @@ import {
 import { resolveCdnUrl, uploadBufferToR2 } from '../services/r2.js';
 import { sendResendEmail } from '../services/resend.js';
 import { runIngestionSweep } from '../pipeline/orchestrator.js';
+import { reloadGrokAuditSchedule } from '../pipeline/scheduler.js';
+import {
+  getPipelineDashboardTelemetry,
+  PipelineBudgetCapError,
+  PipelineConfigError,
+  PipelineCooldownError,
+  updateGrokAuditScheduleSetting,
+} from '../pipeline/state.js';
 import { archiveEventReceipts } from '../pipeline/wayback.js';
+import {
+  hydrateTweetsWaterfall,
+  mirrorReceiptMediaToR2,
+  parseTweetUrl,
+} from '../pipeline/x-hydrator.js';
 
 export const adminRoutes = new OpenAPIHono<AppEnv>();
 
@@ -98,9 +111,7 @@ async function refreshEditionOgCard(editionDate: string) {
   const edition = await buildDailyEditionPayload(editionDate);
   const og = await generateEditionOgCard({
     editionDate,
-    storyCount: edition.story_count,
-    mainCharacterName: edition.main_character?.entity.name ?? null,
-    mainCharacterHandle: edition.main_character?.entity.x_handle ?? null,
+    storyCount: edition.events.length,
     topHeadlines: edition.events.slice(0, 3).map((e) => e.headline),
   });
   if (og) {
@@ -185,7 +196,21 @@ const triggerSweepRoute = createRoute({
   method: 'post',
   path: '/pipeline/sweep',
   tags: ['Admin Triage'],
-  summary: 'Trigger an on-demand Option B3 ingestion pipeline sweep',
+  summary: 'Trigger an on-demand Option B4-R2 ingestion pipeline sweep (fast, grok_audit, or full)',
+  request: {
+    body: {
+      required: false,
+      content: {
+        'application/json': {
+          schema: z
+            .object({
+              mode: z.enum(['fast', 'grok_audit', 'full']).optional().default('fast'),
+            })
+            .optional(),
+        },
+      },
+    },
+  },
   responses: {
     200: {
       description: 'Sweep execution summary',
@@ -193,6 +218,7 @@ const triggerSweepRoute = createRoute({
         'application/json': {
           schema: z.object({
             status: z.string(),
+            mode: z.enum(['fast', 'grok_audit', 'full']),
             swept_at: z.string(),
             signals_collected: z.number().int(),
             candidates_created: z.number().int(),
@@ -203,12 +229,163 @@ const triggerSweepRoute = createRoute({
         },
       },
     },
+    400: {
+      description: 'Missing required API key or configuration error',
+      content: { 'application/json': { schema: ErrorResponseSchema } },
+    },
+    429: {
+      description: 'Cooldown active or daily budget cap reached',
+      content: {
+        'application/json': {
+          schema: z.object({
+            error: z.string(),
+            retry_after_seconds: z.number().int().optional(),
+            cooldown_until: z.string().optional(),
+          }),
+        },
+      },
+    },
   },
 });
 
 adminRoutes.openapi(triggerSweepRoute, async (c) => {
-  const result = await runIngestionSweep();
-  return c.json(result, 200);
+  let mode: 'fast' | 'grok_audit' | 'full' = 'fast';
+  try {
+    const rawBody = await c.req.json().catch(() => undefined);
+    if (
+      rawBody &&
+      typeof rawBody === 'object' &&
+      'mode' in rawBody &&
+      (rawBody.mode === 'fast' || rawBody.mode === 'grok_audit' || rawBody.mode === 'full')
+    ) {
+      mode = rawBody.mode;
+    }
+  } catch {
+    mode = 'fast';
+  }
+
+  try {
+    const result = await runIngestionSweep({
+      mode,
+      manualGrokTrigger: mode === 'grok_audit',
+    });
+    return c.json(result, 200);
+  } catch (err) {
+    if (err instanceof PipelineConfigError) {
+      return c.json({ error: err.message }, 400);
+    }
+    if (err instanceof PipelineCooldownError) {
+      return c.json(
+        {
+          error: err.message,
+          retry_after_seconds: err.retryAfterSeconds,
+          cooldown_until: err.cooldownUntil,
+        },
+        429,
+      );
+    }
+    if (err instanceof PipelineBudgetCapError) {
+      return c.json({ error: err.message }, 429);
+    }
+    throw err;
+  }
+});
+
+const hydrateReceiptUrlRoute = createRoute({
+  method: 'post',
+  path: '/receipts/hydrate',
+  tags: ['Admin Triage'],
+  summary: 'Hydrate a tweet URL via Tier 1->4 waterfall (includes optional Official X API v2 fallback)',
+  request: {
+    body: {
+      content: {
+        'application/json': {
+          schema: z.object({
+            url: z.string().url(),
+            allow_official_x: z.boolean().optional().default(true),
+            mirror_media: z.boolean().optional().default(false),
+          }),
+        },
+      },
+    },
+  },
+  responses: {
+    200: {
+      description: 'Hydrated tweet receipt draft',
+      content: {
+        'application/json': {
+          schema: z.object({
+            receipt: z.record(z.any()),
+            official_x_reads_used: z.number().int(),
+            mocked: z.boolean(),
+          }),
+        },
+      },
+    },
+    400: {
+      description: 'Invalid X/Twitter status URL',
+      content: { 'application/json': { schema: ErrorResponseSchema } },
+    },
+    404: {
+      description: 'Could not hydrate tweet from any configured provider',
+      content: { 'application/json': { schema: ErrorResponseSchema } },
+    },
+    429: {
+      description: 'Official X API v2 daily cap reached',
+      content: {
+        'application/json': {
+          schema: z.object({
+            error: z.string(),
+            skipped_reason: z.string(),
+          }),
+        },
+      },
+    },
+  },
+});
+
+adminRoutes.openapi(hydrateReceiptUrlRoute, async (c) => {
+  const { url, allow_official_x, mirror_media } = c.req.valid('json');
+  const parsed = parseTweetUrl(url);
+  if (!parsed) {
+    return c.json({ error: 'URL must be a valid x.com or twitter.com status link.' }, 400);
+  }
+
+  const res = await hydrateTweetsWaterfall([url], {
+    allowOfficialX: allow_official_x,
+    maxExternalReads: 1,
+  });
+
+  const rec = res.byId.get(parsed.id);
+  if (!rec) {
+    if (res.officialXCapReached) {
+      return c.json(
+        {
+          error: 'Official X API v2 daily cap reached and lower-tier hydrators did not return the tweet.',
+          skipped_reason: 'daily_cap_reached',
+        },
+        429,
+      );
+    }
+    return c.json({ error: 'Unable to hydrate tweet from any available provider.' }, 404);
+  }
+
+  let mediaR2Key = rec.media_r2_key ?? null;
+  if (mirror_media && !mediaR2Key && rec.media_url) {
+    mediaR2Key = await mirrorReceiptMediaToR2(rec.external_post_id, rec.media_url);
+  }
+
+  return c.json(
+    {
+      receipt: {
+        ...rec,
+        media_r2_key: mediaR2Key,
+      } as unknown as Record<string, unknown>,
+      official_x_reads_used: res.officialXReadsUsed,
+      mocked: res.mocked,
+    },
+    200,
+  );
 });
 
 const approveCandidateRoute = createRoute({
@@ -263,6 +440,32 @@ const approveCandidateRoute = createRoute({
   },
 });
 
+async function prepareApprovedReceipts(
+  existingHydrated: HydratedReceiptDraft[],
+  candidateTweetUrls: string[],
+  editionDate: string,
+): Promise<HydratedReceiptDraft[]> {
+  let list = existingHydrated;
+  // Optional Tier 4 Official X API v2 fallback ONLY on human approval when receipts are missing
+  if (list.length === 0 && candidateTweetUrls.length > 0) {
+    const res = await hydrateTweetsWaterfall(candidateTweetUrls, {
+      allowOfficialX: true,
+      maxExternalReads: Math.min(5, candidateTweetUrls.length),
+      usageDate: editionDate,
+    });
+    list = Array.from(res.byId.values());
+  }
+
+  return Promise.all(
+    list.map(async (rec) => {
+      const mirroredKey =
+        rec.media_r2_key ??
+        (rec.media_url ? await mirrorReceiptMediaToR2(rec.external_post_id, rec.media_url) : null);
+      return { ...rec, media_r2_key: mirroredKey };
+    }),
+  );
+}
+
 adminRoutes.openapi(approveCandidateRoute, async (c) => {
   const { id } = c.req.valid('param');
   const body = c.req.valid('json');
@@ -299,7 +502,11 @@ adminRoutes.openapi(approveCandidateRoute, async (c) => {
       .returning();
 
     const updateRow = insertedUpdate[0]!;
-    const hydrated = (candidate.hydratedReceipts ?? []) as HydratedReceiptDraft[];
+    const hydrated = await prepareApprovedReceipts(
+      (candidate.hydratedReceipts ?? []) as HydratedReceiptDraft[],
+      draft.candidate_tweet_urls ?? [],
+      existingEvent.editionDate,
+    );
     for (const [idx, rec] of hydrated.entries()) {
       await db.insert(receipts).values({
         eventId: existingEvent.id,
@@ -311,6 +518,7 @@ adminRoutes.openapi(approveCandidateRoute, async (c) => {
         contentSnapshot: rec.content_snapshot,
         quotedHandle: normalizeHandle(rec.quoted_handle),
         quotedSnapshot: rec.quoted_snapshot ?? null,
+        mediaR2Key: rec.media_r2_key ?? null,
         sourceUrl: rec.source_url,
         engagementSnapshot: rec.engagement_snapshot ?? {},
         isDeleted: Boolean(rec.is_deleted),
@@ -373,8 +581,12 @@ adminRoutes.openapi(approveCandidateRoute, async (c) => {
 
   const createdEvent = insertedEvents[0]!;
 
-  // Insert hydrated receipts
-  const hydrated = (candidate.hydratedReceipts ?? []) as HydratedReceiptDraft[];
+  // Insert hydrated receipts (with SSRF-safe R2 media mirroring & missing-receipt Tier 4 fallback)
+  const hydrated = await prepareApprovedReceipts(
+    (candidate.hydratedReceipts ?? []) as HydratedReceiptDraft[],
+    draft.candidate_tweet_urls ?? [],
+    editionDate,
+  );
   for (const [idx, rec] of hydrated.entries()) {
     await db.insert(receipts).values({
       eventId: createdEvent.id,
@@ -385,6 +597,7 @@ adminRoutes.openapi(approveCandidateRoute, async (c) => {
       contentSnapshot: rec.content_snapshot,
       quotedHandle: normalizeHandle(rec.quoted_handle),
       quotedSnapshot: rec.quoted_snapshot ?? null,
+      mediaR2Key: rec.media_r2_key ?? null,
       sourceUrl: rec.source_url,
       engagementSnapshot: rec.engagement_snapshot ?? {},
       isDeleted: Boolean(rec.is_deleted),
@@ -430,8 +643,6 @@ adminRoutes.openapi(approveCandidateRoute, async (c) => {
       editionDate: createdEvent.editionDate,
       headline: createdEvent.headline,
       category: createdEvent.category,
-      heatTier: createdEvent.heatTier,
-      verificationStatus: createdEvent.verificationStatus,
       receiptCount: hydrated.length,
     });
     if (og) {
@@ -570,8 +781,9 @@ adminRoutes.openapi(getAdminEventByIdRoute, async (c) => {
     return c.json({ error: 'Event not found' }, 404);
   }
 
-  const [hydrated, updatesList, receiptsList] = await Promise.all([
+  const [hydrated, storyArc, updatesList, receiptsList] = await Promise.all([
     hydrateEventListItems([eventRow]),
+    getStoryArcLink(eventRow.storyArcId),
     db
       .select()
       .from(eventUpdates)
@@ -587,6 +799,7 @@ adminRoutes.openapi(getAdminEventByIdRoute, async (c) => {
   return c.json(
     {
       ...hydrated[0]!,
+      story_arc: storyArc,
       updates: updatesList.map(serializeEventUpdate),
       receipts: receiptsList.map(serializeReceipt),
       related_events: [],
@@ -689,8 +902,6 @@ adminRoutes.openapi(createEventRoute, async (c) => {
       editionDate: row.editionDate,
       headline: row.headline,
       category: row.category,
-      heatTier: row.heatTier,
-      verificationStatus: row.verificationStatus,
       receiptCount: 0,
     });
     if (og) {
@@ -904,8 +1115,6 @@ adminRoutes.openapi(publishEventRoute, async (c) => {
     editionDate: existing.editionDate,
     headline: existing.headline,
     category: existing.category,
-    heatTier: existing.heatTier,
-    verificationStatus: existing.verificationStatus,
     receiptCount,
   });
 
@@ -1576,19 +1785,12 @@ adminRoutes.openapi(setMainCharacterRoute, async (c) => {
   }
 
   if (body.main_character_entity_id) {
-    const newCount = await recalculateEntityMainCharacterCount(body.main_character_entity_id);
+    await recalculateEntityMainCharacterCount(body.main_character_entity_id);
     const ent = await db.query.entities.findFirst({
       where: eq(entities.id, body.main_character_entity_id),
     });
     if (ent) {
       purgePaths.push(`/who/${ent.slug}`);
-      await generateMainCharacterOgCard({
-        editionDate: date,
-        entityName: ent.name,
-        entityHandle: ent.xHandle,
-        blurb: body.main_character_blurb ?? 'Owned the timeline today.',
-        crownCount: newCount,
-      });
     }
   }
 
@@ -1714,7 +1916,7 @@ adminRoutes.openapi(uploadReceiptImageRoute, async (c) => {
 async function loadDigestForDate(date: string) {
   const edition = await buildDailyEditionPayload(date);
   let ogUrl = edition.og_image_url;
-  if (!ogUrl && edition.story_count > 0) {
+  if (!ogUrl && edition.events.length > 0) {
     const generated = await refreshEditionOgCard(date);
     ogUrl = generated?.url ?? null;
   }
@@ -1722,15 +1924,11 @@ async function loadDigestForDate(date: string) {
   return buildDailyDigest({
     editionDate: date,
     headlineSummary: edition.headline_summary,
-    mainCharacterName: edition.main_character?.entity.name ?? null,
-    mainCharacterHandle: edition.main_character?.entity.x_handle ?? null,
-    mainCharacterBlurb: edition.main_character?.blurb ?? null,
     ogImageUrl: ogUrl,
     events: edition.events.map((e) => ({
       slug: e.slug,
       headline: e.headline,
       category: e.category,
-      heatTier: e.heat_tier,
       tldrBullets: e.tldr_bullets,
       receiptCount: e.receipt_count,
     })),
@@ -1779,7 +1977,7 @@ adminRoutes.openapi(previewDigestRoute, async (c) => {
     db
       .select({ count: sql<number>`count(*)::int` })
       .from(subscribers)
-      .where(and(eq(subscribers.status, 'active'), eq(subscribers.cadence, 'daily'))),
+      .where(eq(subscribers.status, 'active')),
     db.query.dailyEditions.findFirst({ where: eq(dailyEditions.editionDate, date) }),
   ]);
 
@@ -1847,7 +2045,7 @@ adminRoutes.openapi(sendDigestRoute, async (c) => {
     const activeSubs = await db
       .select({ email: subscribers.email })
       .from(subscribers)
-      .where(and(eq(subscribers.status, 'active'), eq(subscribers.cadence, 'daily')));
+      .where(eq(subscribers.status, 'active'));
     targetEmails = activeSubs.map((s) => s.email);
   }
 
@@ -1916,9 +2114,12 @@ adminRoutes.openapi(listSubmissionsRoute, async (c) => {
       submission: submissions,
       eventSlug: events.slug,
       eventHeadline: events.headline,
+      storyArcSlug: storyArcs.slug,
+      storyArcTitle: storyArcs.title,
     })
     .from(submissions)
     .leftJoin(events, eq(submissions.eventId, events.id))
+    .leftJoin(storyArcs, eq(submissions.storyArcId, storyArcs.id))
     .where(status === 'all' ? undefined : eq(submissions.status, status))
     .orderBy(desc(submissions.createdAt))
     .limit(100);
@@ -1931,6 +2132,9 @@ adminRoutes.openapi(listSubmissionsRoute, async (c) => {
         event_id: r.submission.eventId,
         event_slug: r.eventSlug,
         event_headline: r.eventHeadline,
+        story_arc_id: r.submission.storyArcId,
+        story_arc_slug: r.storyArcSlug,
+        story_arc_title: r.storyArcTitle,
         source_url: r.submission.sourceUrl,
         message: r.submission.message,
         reporter_email: r.submission.reporterEmail,
@@ -1986,6 +2190,7 @@ adminRoutes.openapi(updateSubmissionRoute, async (c) => {
       id: s.id,
       kind: s.kind as 'tip' | 'error_report' | 'tweet_submission',
       event_id: s.eventId,
+      story_arc_id: s.storyArcId,
       source_url: s.sourceUrl,
       message: s.message,
       reporter_email: s.reporterEmail,
@@ -1999,19 +2204,57 @@ adminRoutes.openapi(updateSubmissionRoute, async (c) => {
 // ============================================================================
 // 9. Runtime Settings (Autopilot Toggle & Last Sweep Status)
 // ============================================================================
+const PipelineProviderTelemetrySchema = z.object({
+  provider: z.string(),
+  label: z.string(),
+  configured: z.boolean(),
+  status: z.enum(['healthy', 'disabled', 'circuit_open', 'cap_reached']),
+  requests_today: z.number().int(),
+  items_billed_today: z.number().int(),
+  estimated_cost_usd_today: z.number(),
+  daily_cap_usd: z.number(),
+  consecutive_failures: z.number().int(),
+  circuit_open_until: z.string().nullable(),
+  last_success_at: z.string().nullable(),
+  last_error: z.string().nullable(),
+});
+
+const GrokAuditTelemetrySchema = z.object({
+  configured: z.boolean(),
+  auto_enabled: z.boolean(),
+  run_time_et: z.string(),
+  last_manual_run_at: z.string().nullable(),
+  cooldown_until: z.string().nullable(),
+  cooldown_remaining_seconds: z.number().int(),
+  can_run_now: z.boolean(),
+  estimated_cost_min_usd: z.number(),
+  estimated_cost_avg_usd: z.number(),
+  estimated_cost_max_usd: z.number(),
+  spent_today_usd: z.number(),
+  daily_cap_usd: z.number(),
+  cooldown_minutes: z.number().int(),
+});
+
 const getSettingsRoute = createRoute({
   method: 'get',
   path: '/settings',
   tags: ['Admin Settings'],
-  summary: 'Get runtime settings including Autopilot Mode and last pipeline sweep',
+  summary: 'Get runtime settings, Grok audit schedule/cooldown, and daily pipeline spend telemetry',
   responses: {
     200: {
-      description: 'Current runtime settings',
+      description: 'Current runtime settings and pipeline telemetry',
       content: {
         'application/json': {
           schema: z.object({
             autopilot_enabled: z.boolean(),
             last_sweep_at: z.string().nullable(),
+            pipeline: z.object({
+              usage_date: z.string(),
+              total_spent_usd_today: z.number(),
+              critical_missing_keys: z.array(z.string()),
+              grok_audit: GrokAuditTelemetrySchema,
+              providers: z.array(PipelineProviderTelemetrySchema),
+            }),
           }),
         },
       },
@@ -2020,14 +2263,66 @@ const getSettingsRoute = createRoute({
 });
 
 adminRoutes.openapi(getSettingsRoute, async (c) => {
-  const [autopilotEnabled, lastSweepAt] = await Promise.all([
+  const [autopilotEnabled, lastSweepAt, pipeline] = await Promise.all([
     getAutopilotSetting(),
     getLastSweepAt(),
+    getPipelineDashboardTelemetry(),
   ]);
   return c.json(
     {
       autopilot_enabled: autopilotEnabled,
       last_sweep_at: lastSweepAt,
+      pipeline,
+    },
+    200,
+  );
+});
+
+const updateGrokAuditSettingsRoute = createRoute({
+  method: 'patch',
+  path: '/settings/grok-audit',
+  tags: ['Admin Settings'],
+  summary: 'Enable/disable scheduled daily Grok Blind-Spot Audit and configure its ET run time',
+  request: {
+    body: {
+      content: {
+        'application/json': {
+          schema: z.object({
+            auto_enabled: z.boolean().optional(),
+            run_time_et: z
+              .string()
+              .regex(/^([01]\d|2[0-3]):([0-5]\d)$/, 'Time must be HH:MM (24-hour ET)')
+              .optional(),
+          }),
+        },
+      },
+    },
+  },
+  responses: {
+    200: {
+      description: 'Updated Grok Audit schedule settings',
+      content: {
+        'application/json': {
+          schema: z.object({
+            auto_enabled: z.boolean(),
+            run_time_et: z.string(),
+            updated_at: z.string(),
+          }),
+        },
+      },
+    },
+  },
+});
+
+adminRoutes.openapi(updateGrokAuditSettingsRoute, async (c) => {
+  const body = c.req.valid('json');
+  const next = await updateGrokAuditScheduleSetting(body);
+  await reloadGrokAuditSchedule();
+  return c.json(
+    {
+      auto_enabled: next.auto_enabled,
+      run_time_et: next.run_time_et,
+      updated_at: new Date().toISOString(),
     },
     200,
   );

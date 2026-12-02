@@ -1,52 +1,104 @@
 import cron, { type ScheduledTask } from 'node-cron';
 import { config } from '../config.js';
 import { runIngestionSweep } from './orchestrator.js';
+import { getGrokAuditScheduleSetting } from './state.js';
 
-let activeTask: ScheduledTask | null = null;
-let sweepInFlight = false;
+let fastWireTask: ScheduledTask | null = null;
+let grokAuditTask: ScheduledTask | null = null;
 
 /**
- * Starts the 4-hour Option B3 ingestion scheduler (6 sweeps/day in America/New_York)
- * when ENABLE_PIPELINE_CRON=true.
+ * Starts the adaptive Option B4-R2 scheduler when ENABLE_PIPELINE_CRON=true:
+ *  - Tier A (Fast Wire): 10x/day (every 2h during waking US/EU hours 7 AM–11 PM ET + 3 AM ET)
+ *  - Tier B (Grok Blind-Spot Audit): 1x/day at configurable ET time (default 18:30 ET),
+ *    enabled/disabled dynamically via Admin dashboard toggle.
  */
-export function startPipelineScheduler(): ScheduledTask | null {
+export function startPipelineScheduler(): void {
   if (!config.enablePipelineCron) {
     console.log(
-      '[pipeline:scheduler] ENABLE_PIPELINE_CRON is false; 4-hour cron idle (manual POST /admin/pipeline/sweep always available).',
+      '[pipeline:scheduler] ENABLE_PIPELINE_CRON is false; crons idle (manual Admin triggers always available).',
     );
-    return null;
+    return;
   }
 
-  if (activeTask) return activeTask;
+  if (!fastWireTask) {
+    fastWireTask = cron.schedule(
+      '0 3,7,9,11,13,15,17,19,21,23 * * *',
+      async () => {
+        try {
+          await runIngestionSweep({ mode: 'fast' });
+        } catch (err) {
+          console.error('[pipeline:scheduler:fast] Scheduled fast wire sweep failed:', err);
+        }
+      },
+      { timezone: 'America/New_York' },
+    );
+    console.log(
+      '[pipeline:scheduler] Started Tier A Fast Wire cron (10x/day: 3AM + every 2h 7AM-11PM ET).',
+    );
+  }
 
-  activeTask = cron.schedule(
-    '0 */4 * * *',
-    async () => {
-      if (sweepInFlight) {
-        console.warn('[pipeline:scheduler] Previous sweep still running; skipping tick.');
-        return;
-      }
-      sweepInFlight = true;
-      try {
-        await runIngestionSweep();
-      } catch (err) {
-        console.error('[pipeline:scheduler] Scheduled sweep failed:', err);
-      } finally {
-        sweepInFlight = false;
-      }
-    },
-    {
-      timezone: 'America/New_York',
-    },
-  );
+  void reloadGrokAuditSchedule();
+}
 
-  console.log('[pipeline:scheduler] Started 4-hour cron schedule (0 */4 * * * America/New_York).');
-  return activeTask;
+/**
+ * Reloads the Tier B Grok Blind-Spot Audit cron from persisted app_settings.
+ * Called on startup and immediately whenever Admin toggles auto-run or changes the ET time.
+ */
+export async function reloadGrokAuditSchedule(): Promise<void> {
+  if (grokAuditTask) {
+    grokAuditTask.stop();
+    grokAuditTask = null;
+  }
+
+  if (!config.enablePipelineCron) return;
+
+  try {
+    const setting = await getGrokAuditScheduleSetting();
+    if (!setting.auto_enabled) {
+      console.log('[pipeline:scheduler] Tier B Grok Blind-Spot Audit auto-run is disabled.');
+      return;
+    }
+
+    if (!config.xaiApiKey) {
+      console.warn(
+        '[pipeline:scheduler] Tier B Grok Audit auto-run is enabled in settings, but XAI_API_KEY is unset; skipping schedule.',
+      );
+      return;
+    }
+
+    const [hh, mm] = setting.run_time_et.split(':');
+    const expr = `${Number.parseInt(mm ?? '30', 10)} ${Number.parseInt(hh ?? '18', 10)} * * *`;
+
+    grokAuditTask = cron.schedule(
+      expr,
+      async () => {
+        try {
+          console.log(
+            `[pipeline:scheduler:grok] Running scheduled daily Grok Blind-Spot Audit (${setting.run_time_et} ET)...`,
+          );
+          await runIngestionSweep({ mode: 'grok_audit', manualGrokTrigger: false });
+        } catch (err) {
+          console.error('[pipeline:scheduler:grok] Scheduled Grok Audit failed:', err);
+        }
+      },
+      { timezone: 'America/New_York' },
+    );
+
+    console.log(
+      `[pipeline:scheduler] Scheduled Tier B Grok Blind-Spot Audit daily at ${setting.run_time_et} ET (cron: "${expr}").`,
+    );
+  } catch (err) {
+    console.error('[pipeline:scheduler] Failed to load Grok Audit schedule:', err);
+  }
 }
 
 export function stopPipelineScheduler(): void {
-  if (activeTask) {
-    activeTask.stop();
-    activeTask = null;
+  if (fastWireTask) {
+    fastWireTask.stop();
+    fastWireTask = null;
+  }
+  if (grokAuditTask) {
+    grokAuditTask.stop();
+    grokAuditTask = null;
   }
 }

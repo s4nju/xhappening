@@ -14,7 +14,9 @@ export interface paths {
         /** Get current US-ET edition with early-day fallback */
         get: {
             parameters: {
-                query?: never;
+                query?: {
+                    category?: components["schemas"]["Category"];
+                };
                 header?: never;
                 path?: never;
                 cookie?: never;
@@ -50,7 +52,9 @@ export interface paths {
         /** Get specific YYYY-MM-DD US-ET edition */
         get: {
             parameters: {
-                query?: never;
+                query?: {
+                    category?: components["schemas"]["Category"];
+                };
                 header?: never;
                 path: {
                     date: string;
@@ -413,6 +417,8 @@ export interface paths {
                         kind: "tweet_submission" | "tip" | "error_report";
                         /** Format: uuid */
                         event_id?: string | null;
+                        /** Format: uuid */
+                        story_arc_id?: string | null;
                         /** Format: uri */
                         source_url?: string | null;
                         thread_urls?: string[];
@@ -466,7 +472,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Subscribe to 8:30 PM ET daily or weekly digest (double opt-in) */
+        /** Subscribe to the 8:30 PM ET daily digest (double opt-in) */
         post: {
             parameters: {
                 query?: never;
@@ -479,11 +485,6 @@ export interface paths {
                     "application/json": {
                         /** Format: email */
                         email: string;
-                        /**
-                         * @default daily
-                         * @enum {string}
-                         */
-                        cadence?: "daily" | "weekly";
                     };
                 };
             };
@@ -565,7 +566,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Unsubscribe from daily/weekly newsletter digest */
+        /** Unsubscribe from the daily newsletter digest */
         get: {
             parameters: {
                 query: {
@@ -809,7 +810,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Trigger an on-demand Option B3 ingestion pipeline sweep */
+        /** Trigger an on-demand Option B4-R2 ingestion pipeline sweep (fast, grok_audit, or full) */
         post: {
             parameters: {
                 query?: never;
@@ -817,7 +818,17 @@ export interface paths {
                 path?: never;
                 cookie?: never;
             };
-            requestBody?: never;
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        /**
+                         * @default fast
+                         * @enum {string}
+                         */
+                        mode?: "fast" | "grok_audit" | "full";
+                    };
+                };
+            };
             responses: {
                 /** @description Sweep execution summary */
                 200: {
@@ -827,12 +838,119 @@ export interface paths {
                     content: {
                         "application/json": {
                             status: string;
+                            /** @enum {string} */
+                            mode: "fast" | "grok_audit" | "full";
                             swept_at: string;
                             signals_collected: number;
                             candidates_created: number;
                             x_reads_used: number;
                             auto_published: number;
                             note: string;
+                        };
+                    };
+                };
+                /** @description Missing required API key or configuration error */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Cooldown active or daily budget cap reached */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: string;
+                            retry_after_seconds?: number;
+                            cooldown_until?: string;
+                        };
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/receipts/hydrate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Hydrate a tweet URL via Tier 1->4 waterfall (includes optional Official X API v2 fallback) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        /** Format: uri */
+                        url: string;
+                        /** @default true */
+                        allow_official_x?: boolean;
+                        /** @default false */
+                        mirror_media?: boolean;
+                    };
+                };
+            };
+            responses: {
+                /** @description Hydrated tweet receipt draft */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            receipt: {
+                                [key: string]: unknown;
+                            };
+                            official_x_reads_used: number;
+                            mocked: boolean;
+                        };
+                    };
+                };
+                /** @description Invalid X/Twitter status URL */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Could not hydrate tweet from any configured provider */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Official X API v2 daily cap reached */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: string;
+                            skipped_reason: string;
                         };
                     };
                 };
@@ -2209,7 +2327,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get runtime settings including Autopilot Mode and last pipeline sweep */
+        /** Get runtime settings, Grok audit schedule/cooldown, and daily pipeline spend telemetry */
         get: {
             parameters: {
                 query?: never;
@@ -2219,7 +2337,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description Current runtime settings */
+                /** @description Current runtime settings and pipeline telemetry */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -2228,6 +2346,41 @@ export interface paths {
                         "application/json": {
                             autopilot_enabled: boolean;
                             last_sweep_at: string | null;
+                            pipeline: {
+                                usage_date: string;
+                                total_spent_usd_today: number;
+                                critical_missing_keys: string[];
+                                grok_audit: {
+                                    configured: boolean;
+                                    auto_enabled: boolean;
+                                    run_time_et: string;
+                                    last_manual_run_at: string | null;
+                                    cooldown_until: string | null;
+                                    cooldown_remaining_seconds: number;
+                                    can_run_now: boolean;
+                                    estimated_cost_min_usd: number;
+                                    estimated_cost_avg_usd: number;
+                                    estimated_cost_max_usd: number;
+                                    spent_today_usd: number;
+                                    daily_cap_usd: number;
+                                    cooldown_minutes: number;
+                                };
+                                providers: {
+                                    provider: string;
+                                    label: string;
+                                    configured: boolean;
+                                    /** @enum {string} */
+                                    status: "healthy" | "disabled" | "circuit_open" | "cap_reached";
+                                    requests_today: number;
+                                    items_billed_today: number;
+                                    estimated_cost_usd_today: number;
+                                    daily_cap_usd: number;
+                                    consecutive_failures: number;
+                                    circuit_open_until: string | null;
+                                    last_success_at: string | null;
+                                    last_error: string | null;
+                                }[];
+                            };
                         };
                     };
                 };
@@ -2239,6 +2392,53 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/admin/settings/grok-audit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Enable/disable scheduled daily Grok Blind-Spot Audit and configure its ET run time */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        auto_enabled?: boolean;
+                        run_time_et?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Updated Grok Audit schedule settings */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            auto_enabled: boolean;
+                            run_time_et: string;
+                            updated_at: string;
+                        };
+                    };
+                };
+            };
+        };
         trace?: never;
     };
     "/admin/settings/autopilot": {
@@ -2320,18 +2520,6 @@ export interface components {
             event_receipt_count: number | null;
             blurb: string | null;
         } | null;
-        StoryArcSummary: {
-            /** Format: uuid */
-            id: string;
-            slug: string;
-            title: string;
-            current_summary: string;
-            status: string;
-            first_seen_date: string;
-            last_updated_at: string;
-            event_count: number;
-            day_count: number;
-        } | null;
         /** @enum {string} */
         Category: "news_politics" | "pop_culture" | "tech_ai" | "creators_drama" | "sports" | "business_crypto" | "memes_viral";
         /** @enum {string} */
@@ -2375,7 +2563,6 @@ export interface components {
             edition_date: string;
             /** Format: uuid */
             story_arc_id: string | null;
-            story_arc: components["schemas"]["StoryArcSummary"];
             headline: string;
             category: components["schemas"]["Category"];
             verification_status: components["schemas"]["VerificationStatus"];
@@ -2397,6 +2584,18 @@ export interface components {
             latest_update_at: string | null;
             entities: components["schemas"]["EntitySummary"][];
         };
+        StoryArcSummary: {
+            /** Format: uuid */
+            id: string;
+            slug: string;
+            title: string;
+            current_summary: string;
+            status: string;
+            first_seen_date: string;
+            last_updated_at: string;
+            event_count: number;
+            day_count: number;
+        };
         DailyEditionPayload: {
             edition_date: string;
             headline_summary: string | null;
@@ -2404,7 +2603,6 @@ export interface components {
             og_image_url: string | null;
             digest_sent_at: string | null;
             main_character: components["schemas"]["MainCharacterSpotlight"];
-            story_count: number;
             events: components["schemas"]["EventListItem"][];
             prev_date: string | null;
             next_date: string | null;
@@ -2439,6 +2637,10 @@ export interface components {
             created_at: string;
         };
         EventDetail: components["schemas"]["EventListItem"] & {
+            story_arc: {
+                slug: string;
+                title: string;
+            } | null;
             updates: components["schemas"]["EventUpdate"][];
             receipts: components["schemas"]["Receipt"][];
             related_events: {
@@ -2451,8 +2653,42 @@ export interface components {
                 heat_tier: components["schemas"]["HeatTier"];
             }[];
         };
-        StoryArcDetail: components["schemas"]["StoryArcSummary"] & {
-            events: components["schemas"]["EventListItem"][];
+        StoryArcDetail: {
+            /** Format: uuid */
+            id: string;
+            slug: string;
+            title: string;
+            current_summary: string;
+            status: string;
+            first_seen_date: string;
+            last_updated_at: string;
+            events: {
+                /** Format: uuid */
+                id: string;
+                slug: string;
+                edition_date: string;
+                /** Format: uuid */
+                story_arc_id: string | null;
+                headline: string;
+                category: components["schemas"]["Category"];
+                verification_status: components["schemas"]["VerificationStatus"];
+                heat_tier: components["schemas"]["HeatTier"];
+                pin_order: number | null;
+                tldr_bullets: string[];
+                origin_summary: string;
+                discourse_summary: string;
+                editorial_state: components["schemas"]["EditorialState"];
+                is_autopilot: boolean;
+                og_image_url: string | null;
+                correction_note: string | null;
+                corrected_at: string | null;
+                published_at: string | null;
+                updated_at: string;
+                lead_receipt?: components["schemas"]["Receipt"];
+                update_count: number;
+                latest_update_at: string | null;
+                entities: components["schemas"]["EntitySummary"][];
+            }[];
         };
         EntityDetail: components["schemas"]["EntitySummary"] & {
             appearances: (components["schemas"]["EventListItem"] & {
@@ -2530,6 +2766,10 @@ export interface components {
             event_id: string | null;
             event_slug?: string | null;
             event_headline?: string | null;
+            /** Format: uuid */
+            story_arc_id: string | null;
+            story_arc_slug?: string | null;
+            story_arc_title?: string | null;
             source_url: string | null;
             message: string;
             reporter_email: string | null;

@@ -1,0 +1,63 @@
+---
+import { formatDisplayDate, formatShortDate, getEditionHref, type CategorySlug } from '@/lib/constants';
+
+interface Props {
+  editionDate?: string | null;
+  category?: CategorySlug;
+  prevDate?: string | null;
+  nextDate?: string | null;
+  nextHref?: string;
+  showArrows?: boolean;
+}
+
+const { editionDate = null, category, prevDate = null, nextDate = null, showArrows = true } = Astro.props;
+const nextHref = nextDate ? (Astro.props.nextHref ?? getEditionHref(nextDate, category)) : undefined;
+const arrowClass = 'inline-flex size-8 items-center justify-center rounded-full border lg:size-9';
+const chevronClass = 'size-4 lg:size-[18px]';
+const activeArrowClass = 'border-line text-ink hover:bg-surface-hover hover:text-accent-text pressable';
+const disabledArrowClass = 'border-line-subtle text-muted/40';
+---
+
+<div role="group" aria-label="Edition date" class="inline-flex shrink-0 items-center gap-0.5 whitespace-nowrap tabular-nums">
+  {showArrows && (
+    <a
+      href={prevDate ? getEditionHref(prevDate, category) : undefined}
+      role={prevDate ? undefined : 'link'}
+      aria-disabled={prevDate ? undefined : 'true'}
+      aria-label={prevDate ? `Previous day: ${formatDisplayDate(prevDate)}` : 'Previous day'}
+      class:list={[arrowClass, prevDate ? activeArrowClass : disabledArrowClass]}
+    >
+      <svg class={chevronClass} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+        <path stroke-linecap="round" stroke-linejoin="round" d="m15 6-6 6 6 6" />
+      </svg>
+    </a>
+  )}
+
+  <button
+    type="button"
+    data-calendar-trigger
+    data-calendar-category={category}
+    data-current-date={editionDate ?? ''}
+    aria-haspopup="dialog"
+    aria-controls="xh-calendar-popover"
+    aria-expanded="false"
+    aria-label={editionDate ? `Choose a date (${formatDisplayDate(editionDate)})` : 'Choose a calendar date'}
+    class="inline-flex h-8 min-w-13 items-center justify-center rounded-md px-2 text-xs font-semibold text-ink underline-offset-4 hover:text-accent-text hover:underline aria-expanded:text-accent-text cursor-pointer pressable lg:h-9 lg:min-w-14 lg:text-sm"
+  >
+    {editionDate ? <time datetime={editionDate}>{formatShortDate(editionDate)}</time> : <></>}
+  </button>
+
+  {showArrows && (
+    <a
+      href={nextHref}
+      role={nextDate ? undefined : 'link'}
+      aria-disabled={nextDate ? undefined : 'true'}
+      aria-label={nextDate ? `Next day: ${formatDisplayDate(nextDate)}` : 'Next day'}
+      class:list={[arrowClass, nextDate ? activeArrowClass : disabledArrowClass]}
+    >
+      <svg class={chevronClass} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+        <path stroke-linecap="round" stroke-linejoin="round" d="m9 6 6 6-6 6" />
+      </svg>
+    </a>
+  )}
+</div>

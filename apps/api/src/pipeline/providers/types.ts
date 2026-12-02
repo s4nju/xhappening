@@ -1,33 +1,81 @@
+import type { HydratedReceiptDraft, SignalProviderName } from '../../db/schema.js';
 import type { Category } from '../../lib/slug.js';
 
+export type PlatformFamily = 'x' | 'reddit' | 'google_trends' | 'rss';
+export type SweepMode = 'fast' | 'grok_audit' | 'full';
+
+export function providerToPlatformFamily(provider: SignalProviderName): PlatformFamily {
+  switch (provider) {
+    case 'twitterapi_io':
+    case 'socialdata':
+    case 'grok_x_search':
+      return 'x';
+    case 'reddit':
+      return 'reddit';
+    case 'google_trends':
+      return 'google_trends';
+    case 'rss':
+      return 'rss';
+  }
+}
+
+export interface SweepProviderContext {
+  since: Date;
+  editionDate: string;
+  mode: SweepMode;
+  todayHeadlines: string[];
+  seenTrendsToday: Set<string>;
+}
+
 export interface RawSignal {
-  provider: 'grok_x_search' | 'reddit' | 'google_trends' | 'rss';
+  provider: SignalProviderName;
+  platformFamily: PlatformFamily;
   externalId: string;
   categoryHint?: Category;
   title: string;
   summary: string;
   url: string;
   candidateTweetUrls: string[];
+  preHydratedReceipts?: HydratedReceiptDraft[];
   engagementMetric?: number;
   detectedAt: string;
 }
 
 export interface SignalProvider {
-  name: RawSignal['provider'];
-  fetchSignals(since: Date): Promise<RawSignal[]>;
+  name: SignalProviderName;
+  fetchSignals(ctx: SweepProviderContext): Promise<RawSignal[]>;
 }
 
-const TWEET_URL_REGEX =
-  /https?:\/\/(?:www\.)?(?:x\.com|twitter\.com)\/([A-Za-z0-9_]{1,30})\/status\/(\d{8,22})/gi;
+/**
+ * Matches standard https://x.com/<handle>/status/<id>, https://twitter.com/<handle>/status/<id>,
+ * https://x.com/i/status/<id>, and https://x.com/i/web/status/<id>.
+ */
+export const STATUS_ID_REGEX =
+  /https?:\/\/(?:www\.)?(?:x\.com|twitter\.com)\/(?:([A-Za-z0-9_]{1,30})|i\/web)\/status\/(\d{8,22})/i;
+
+const TWEET_URL_GLOBAL_REGEX =
+  /https?:\/\/(?:www\.)?(?:x\.com|twitter\.com)\/(?:([A-Za-z0-9_]{1,30})|i\/web)\/status\/(\d{8,22})/gi;
+
+export function parseTweetUrl(url: string): { handle: string | null; id: string } | null {
+  const match = url.match(STATUS_ID_REGEX);
+  const id = match?.[2];
+  if (!id) return null;
+  const rawHandle = match[1];
+  const handle =
+    rawHandle && rawHandle.toLowerCase() !== 'i' ? `@${rawHandle}` : null;
+  return { handle, id };
+}
 
 export function extractTweetUrls(text: string): string[] {
-  const found = new Set<string>();
-  for (const match of text.matchAll(TWEET_URL_REGEX)) {
-    const handle = match[1];
+  const seenIds = new Set<string>();
+  const found: string[] = [];
+  for (const match of text.matchAll(TWEET_URL_GLOBAL_REGEX)) {
+    const rawHandle = match[1];
     const id = match[2];
-    if (handle && id) {
-      found.add(`https://x.com/${handle}/status/${id}`);
-    }
+    if (!id || seenIds.has(id)) continue;
+    seenIds.add(id);
+    const segment = rawHandle && rawHandle.toLowerCase() !== 'i' ? rawHandle : 'i';
+    found.push(`https://x.com/${segment}/status/${id}`);
   }
-  return Array.from(found);
+  return found;
 }

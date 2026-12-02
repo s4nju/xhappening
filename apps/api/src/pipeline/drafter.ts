@@ -3,7 +3,18 @@ import { z } from 'zod';
 import { config } from '../config.js';
 import type { LlmCandidateDraft, SignalSourceItem } from '../db/schema.js';
 import { CATEGORIES, HEAT_TIERS, toSlug, VERIFICATION_STATUSES } from '../lib/slug.js';
-import type { RawSignal } from './providers/types.js';
+import {
+  parseTweetUrl,
+  providerToPlatformFamily,
+  type RawSignal,
+} from './providers/types.js';
+import {
+  canSpendProviderBudget,
+  PipelineConfigError,
+  recordProviderFailure,
+  recordProviderSuccess,
+  recordProviderUsage,
+} from './state.js';
 
 export const PipelineClusterSchema = z.object({
   cluster_key: z.string().min(3).max(120),
@@ -17,8 +28,8 @@ export const PipelineClusterSchema = z.object({
     headline: z.string().min(8).max(180),
     slug_suggestion: z.string().min(3).max(80),
     category: z.enum(CATEGORIES),
-    verification_status: z.enum(VERIFICATION_STATUSES),
-    heat_tier: z.enum(HEAT_TIERS),
+    verification_status: z.enum(VERIFICATION_STATUSES).optional().default('viral_discourse'),
+    heat_tier: z.enum(HEAT_TIERS).optional().default('trending'),
     tldr_bullets: z.array(z.string().min(5)).min(1).max(4),
     origin_summary: z.string().min(15),
     discourse_summary: z.string().min(15),
@@ -50,6 +61,7 @@ export interface DraftedCluster {
   hasPersonalAllegation: boolean;
   confidenceScore: number;
   signalSources: SignalSourceItem[];
+  /** Number of independent platform families corroborating this cluster (x, reddit, google_trends, rss). */
   sourceCount: number;
   draft: LlmCandidateDraft;
 }
@@ -58,19 +70,25 @@ export interface DrafterContext {
   editionDate: string;
   signals: RawSignal[];
   todayEvents: Array<{ id: string; slug: string; headline: string; category: string }>;
+  todayExistingCandidates?: Array<{ headline: string; status: string }>;
   activeStoryArcs: Array<{ id: string; slug: string; title: string; currentSummary: string }>;
 }
 
-const SYSTEM_PROMPT = `You are the senior wire desk editor for "What Happened on Twitter Today?" (xhappening.com).
-Your job is to cluster raw internet/X signals into clean, structured editorial candidates.
+const SYSTEM_PROMPT = `You are a neutral wire editor for "What Happened on Twitter Today?" (xhappening.com).
+Your job is to cluster raw X/internet signals into strictly factual, objective, AP/Reuters-style editorial briefs.
 
 STRICT EDITORIAL GUARDRAILS:
-1. ATTRIBUTION-FIRST NEUTRALITY: Never state unproven accusations as fact. Always attribute ("Viral posts accused...", "In a post on X, @handle claimed...", "Users debated...").
-2. HARD EXCLUSIONS: Completely ignore and drop stories involving private individuals/doxxing, minors, non-consensual content, generic crypto token shills, or routine SEO spam.
-3. SAME-DAY ESCALATION MATCHING: Compare every cluster against TODAY'S EXISTING EVENTS. If a cluster is a new twist, response, or escalation to one of today's existing events, set suggested_action="append_update", matched_event_id="<exact UUID>", and write a crisp update_summary.
-4. MULTI-DAY SAGA MATCHING: If a cluster continues one of the ACTIVE STORY ARCS, set matched_story_arc_id="<exact UUID>".
-5. PERSONAL ALLEGATION SAFETY FLAG: Set has_personal_allegation=true if the story involves personal misconduct allegations, defamation risk, interpersonal creator drama, or unverified accusations against an individual. (This blocks Autopilot Mode.)
-6. ZERO FABRICATION: Never invent tweet quotes, metrics, or URLs. Only include tweet URLs present in the provided signals; if none exist, set missing_receipts=true.
+1. STRICT NEUTRALITY & ATTRIBUTION: Write in plain, matter-of-fact wire prose. Never take a side, offer personal commentary, draw moral conclusions, or state disputed claims as established fact. Always attribute claims, reactions, and corrections directly to their source ("In a post on X, @handle wrote...", "Community Notes noted that...", "A company spokesperson stated...").
+2. NO VERDICT LABELS OR FACT-CHECK JUDGMENT: Never label a story or claim as "debunked", "unverified", "confirmed", "false", or "misleading" as an editorial verdict. Instead, report observable facts and attributed statements plainly (e.g. state what the original post said, what subsequent evidence or statements showed, and whether involved parties have commented).
+3. NO HYPE, SENSATIONALISM, OR LOADED LANGUAGE: Never hype a story or use tabloid/commentary phrasing. Strictly avoid loaded verbs, editorial adjectives, and internet-drama slang such as: "slammed", "blasted", "fired back", "caught", "quietly", "sparked outrage", "relentless backlash", "melted down", "blew up", "ratioed", "all-timer", "iconic", "brutally", "wholesome", "engagement-farming", "stan accounts", or "shitposters". Use neutral verbs ("said", "replied", "posted", "argued", "criticized", "praised", "questioned", "deleted").
+4. NO MIND-READING OR MOTIVE ATTRIBUTION: Never speculate about why someone posted, deleted, or responded unless they explicitly stated their reason. Strip editorializing and snark from upstream Reddit/social post titles—rely only on verifiable facts and linked posts.
+5. NO MANUFACTURED CONFLICT: In "discourse_summary", summarize notable public responses from involved parties and X users factually without assuming consensus, declaring a winner, or forcing a two-sided split where none exists. If reception is straightforward or limited, state that plainly.
+6. HARD EXCLUSIONS: Completely ignore and drop stories involving private individuals/doxxing, minors, non-consensual content, generic crypto token shills, or routine SEO spam.
+7. SAME-DAY UPDATE MATCHING: Compare every cluster against TODAY'S EXISTING EVENTS. If a cluster is a new development or response to one of today's existing events, set suggested_action="append_update", matched_event_id="<exact UUID>", and write a plain factual update_summary.
+8. NO DUPLICATE PENDING OR DISMISSED CANDIDATES: Compare every cluster against today_existing_candidates. Do NOT emit a new_event cluster if it covers a topic already in today_existing_candidates (pending, dismissed, approved, or auto_published) unless it is a major new escalation on a published event in today_existing_events.
+9. MULTI-DAY STORY MATCHING: If a cluster continues one of the ACTIVE STORY ARCS, set matched_story_arc_id="<exact UUID>".
+10. PERSONAL ALLEGATION SAFETY FLAG: Set has_personal_allegation=true if the story involves personal misconduct allegations, defamation risk, interpersonal creator disputes, or disputed accusations against an individual. (This blocks Autopilot Mode.)
+11. ZERO FABRICATION: Never invent tweet quotes, metrics, or URLs. Only include tweet URLs present in the provided signals; if none exist, set missing_receipts=true.
 
 Return STRICT JSON matching:
 {
@@ -84,14 +102,12 @@ Return STRICT JSON matching:
       "confidence_score": 0.88,
       "signal_indices": [0, 3],
       "draft": {
-        "headline": "Neutral wire headline under 95 chars",
+        "headline": "Plain, factual wire headline under 95 chars (no hype or loaded verbs)",
         "slug_suggestion": "short-kebab-slug",
         "category": "news_politics | pop_culture | tech_ai | creators_drama | sports | business_crypto | memes_viral",
-        "verification_status": "confirmed_news | viral_discourse | unverified_rumor | debunked",
-        "heat_tier": "simmering | trending | blowing_up | all_timer",
-        "tldr_bullets": ["Bullet 1", "Bullet 2"],
-        "origin_summary": "Neutral 2-3 sentence origin explanation.",
-        "discourse_summary": "Neutral 2-3 sentence summary of how Twitter/X split.",
+        "tldr_bullets": ["Plain factual point 1 with attribution", "Plain factual point 2"],
+        "origin_summary": "Plain 2-3 sentence factual account of what was posted or happened, with direct attribution and no speculation.",
+        "discourse_summary": "Plain 2-3 sentence summary of notable responses from involved parties and X users, attributed neutrally without taking sides or forcing a conflict.",
         "update_summary": null,
         "entities": [{ "name": "Entity", "x_handle": "@handle", "entity_type": "person|brand|group|meme", "role": "primary|mentioned" }],
         "candidate_tweet_urls": ["https://x.com/..."],
@@ -118,8 +134,105 @@ function extractJsonObject(raw: string): string {
   return raw.trim();
 }
 
+const STOP_WORDS = new Set([
+  'the',
+  'and',
+  'for',
+  'that',
+  'with',
+  'from',
+  'this',
+  'have',
+  'about',
+  'after',
+  'over',
+  'into',
+  'just',
+  'what',
+  'when',
+  'where',
+  'they',
+  'their',
+  'says',
+  'said',
+  'google',
+  'trends',
+  'trending',
+  'twitter',
+]);
+
+function tokenizeForOverlap(text: string): Set<string> {
+  const words = text
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .split(/\s+/)
+    .filter((w) => w.length >= 3 && !STOP_WORDS.has(w));
+  return new Set(words);
+}
+
+/**
+ * Pre-LLM Signal Deduplication & Ranking:
+ *  - Deduplicates signals by canonical tweetId or normalized URL.
+ *  - Boosts signals corroborated across independent platform families + high engagement.
+ *  - Caps at top 45 signals to keep input tokens predictable (~12k-18k tokens).
+ */
+export function dedupAndRankSignals(signals: RawSignal[], maxSignals = 45): RawSignal[] {
+  const deduped: RawSignal[] = [];
+  const seenKeys = new Set<string>();
+
+  for (const sig of signals) {
+    const firstTweetId =
+      sig.preHydratedReceipts?.[0]?.external_post_id ??
+      (sig.candidateTweetUrls[0] ? parseTweetUrl(sig.candidateTweetUrls[0])?.id : null);
+    const key = firstTweetId
+      ? `tweet:${firstTweetId}`
+      : `url:${sig.url.toLowerCase().replace(/\/+$/, '')}`;
+    if (seenKeys.has(key)) continue;
+    seenKeys.add(key);
+    deduped.push(sig);
+  }
+
+  // Compute cross-platform-family corroboration bonus via shared significant tokens
+  const tokenFamilies = new Map<string, Set<string>>();
+  const signalTokens = deduped.map((s) => tokenizeForOverlap(`${s.title} ${s.summary.slice(0, 140)}`));
+
+  for (const [idx, tokens] of signalTokens.entries()) {
+    const family = deduped[idx]!.platformFamily;
+    for (const tok of tokens) {
+      let set = tokenFamilies.get(tok);
+      if (!set) {
+        set = new Set();
+        tokenFamilies.set(tok, set);
+      }
+      set.add(family);
+    }
+  }
+
+  const scored = deduped.map((sig, idx) => {
+    const tokens = signalTokens[idx]!;
+    let crossFamilyTokens = 0;
+    for (const tok of tokens) {
+      if ((tokenFamilies.get(tok)?.size ?? 0) >= 2) {
+        crossFamilyTokens += 1;
+      }
+    }
+    const corroborationBonus = Math.min(crossFamilyTokens, 5) * 18;
+    const engagementScore = Math.log10(Math.max(10, sig.engagementMetric ?? 100)) * 12;
+    const providerBonus =
+      sig.platformFamily === 'x' ? 15 : sig.platformFamily === 'google_trends' ? 10 : 6;
+    const receiptBonus = (sig.preHydratedReceipts?.length ?? 0) > 0 ? 8 : 0;
+
+    return {
+      sig,
+      score: corroborationBonus + engagementScore + providerBonus + receiptBonus,
+    };
+  });
+
+  scored.sort((a, b) => b.score - a.score);
+  return scored.slice(0, maxSignals).map((item) => item.sig);
+}
+
 function buildMockClusters(ctx: DrafterContext): DraftedCluster[] {
-  // Deterministic local dev fallback grouping up to 2 top signals when OPENROUTER_API_KEY is unset
   const topSignals = ctx.signals.slice(0, 2);
   return topSignals.map((sig) => {
     const slug = toSlug(sig.title, 56);
@@ -165,22 +278,39 @@ export async function clusterAndDraftSignals(ctx: DrafterContext): Promise<Draft
   if (ctx.signals.length === 0) return [];
 
   if (!config.openrouterApiKey) {
+    if (config.isProd) {
+      throw new PipelineConfigError(
+        'OPENROUTER_API_KEY is missing — required to cluster signals and draft stories in production.',
+      );
+    }
     console.log(
-      `[pipeline:drafter] OPENROUTER_API_KEY unset; running local dev mock clusterer (model configured: ${config.draftLlmModel}).`,
+      `[pipeline:drafter] OPENROUTER_API_KEY unset in dev; running mock clusterer (model: ${config.draftLlmModel}).`,
     );
     return buildMockClusters(ctx);
   }
 
+  const budget = await canSpendProviderBudget('openrouter', { usageDate: ctx.editionDate });
+  if (!budget.allowed) {
+    console.warn(
+      `[pipeline:drafter] OpenRouter daily cap reached ($${budget.spentUsd.toFixed(4)} / $${budget.capUsd.toFixed(2)}); skipping draft.`,
+    );
+    return [];
+  }
+
+  const rankedSignals = dedupAndRankSignals(ctx.signals, 45);
+
   const userPayload = {
     edition_date: ctx.editionDate,
     today_existing_events: ctx.todayEvents,
+    today_existing_candidates: (ctx.todayExistingCandidates ?? []).slice(0, 40),
     active_story_arcs: ctx.activeStoryArcs,
-    raw_signals: ctx.signals.slice(0, 40).map((s, idx) => ({
+    raw_signals: rankedSignals.map((s, idx) => ({
       index: idx,
       provider: s.provider,
+      platform_family: s.platformFamily,
       category_hint: s.categoryHint ?? null,
-      title: s.title,
-      summary: s.summary.slice(0, 350),
+      title: s.title.slice(0, 160),
+      summary: s.summary.slice(0, 280),
       url: s.url,
       candidate_tweet_urls: s.candidateTweetUrls.slice(0, 4),
       engagement_metric: s.engagementMetric ?? null,
@@ -205,37 +335,67 @@ export async function clusterAndDraftSignals(ctx: DrafterContext): Promise<Draft
           { role: 'user', content: JSON.stringify(userPayload) },
         ],
       }),
-      signal: AbortSignal.timeout(45_000),
+      signal: AbortSignal.timeout(60_000),
     });
 
     if (!response.ok) {
-      console.error(
-        `[pipeline:drafter] OpenRouter failed (${response.status}): ${await response.text()}`,
-      );
+      const errText = (await response.text()).slice(0, 300);
+      await recordProviderFailure('openrouter', `HTTP ${response.status}: ${errText}`);
+      console.error(`[pipeline:drafter] OpenRouter failed (${response.status}): ${errText}`);
       return [];
     }
 
     const body = (await response.json()) as {
       choices?: Array<{ message?: { content?: string } }>;
+      usage?: {
+        prompt_tokens?: number;
+        completion_tokens?: number;
+        total_cost?: number;
+      };
     };
+
+    const promptTokens = body.usage?.prompt_tokens ?? 12_000;
+    const completionTokens = body.usage?.completion_tokens ?? 2_000;
+    const estimatedCostUsd =
+      typeof body.usage?.total_cost === 'number'
+        ? body.usage.total_cost
+        : (promptTokens / 1_000_000) * 0.1 + (completionTokens / 1_000_000) * 0.6;
+
+    await recordProviderUsage({
+      provider: 'openrouter',
+      usageDate: ctx.editionDate,
+      requests: 1,
+      inputTokens: promptTokens,
+      outputTokens: completionTokens,
+      estimatedCostUsd,
+    });
+
     const rawContent = body.choices?.[0]?.message?.content ?? '';
     const parsedJson = JSON.parse(extractJsonObject(rawContent)) as unknown;
     const validated = OpenRouterBatchSchema.safeParse(parsedJson);
 
     if (!validated.success) {
+      await recordProviderFailure('openrouter', 'Zod validation failed on draft response');
       console.error('[pipeline:drafter] Zod validation failed:', validated.error.flatten());
       return [];
     }
+
+    await recordProviderSuccess('openrouter');
 
     const validEventIds = new Set(ctx.todayEvents.map((e) => e.id));
     const validArcIds = new Set(ctx.activeStoryArcs.map((a) => a.id));
 
     return validated.data.clusters.map((cluster) => {
       const matchedSignals = cluster.signal_indices
-        .map((idx) => ctx.signals[idx])
+        .map((idx) => rankedSignals[idx])
         .filter((s): s is RawSignal => Boolean(s));
 
-      const distinctProviders = new Set(matchedSignals.map((s) => s.provider));
+      // Count independent PLATFORM FAMILIES (x, reddit, google_trends, rss),
+      // so two X providers (e.g. twitterapi_io + grok_x_search) NEVER count as 2 sources.
+      const distinctPlatformFamilies = new Set(
+        matchedSignals.map((s) => providerToPlatformFamily(s.provider)),
+      );
+
       const sources: SignalSourceItem[] = matchedSignals.map((s) => ({
         provider: s.provider,
         url: s.url,
@@ -270,15 +430,18 @@ export async function clusterAndDraftSignals(ctx: DrafterContext): Promise<Draft
         hasPersonalAllegation: cluster.has_personal_allegation,
         confidenceScore: cluster.confidence_score,
         signalSources: sources,
-        sourceCount: Math.max(distinctProviders.size, sources.length > 0 ? 1 : 0),
+        sourceCount: Math.max(distinctPlatformFamilies.size, sources.length > 0 ? 1 : 0),
         draft: {
           ...cluster.draft,
+          verification_status: 'viral_discourse',
+          heat_tier: 'trending',
           candidate_tweet_urls: tweetUrls,
           missing_receipts: tweetUrls.length === 0 || Boolean(cluster.draft.missing_receipts),
         },
       };
     });
   } catch (err) {
+    await recordProviderFailure('openrouter', err instanceof Error ? err.message : String(err));
     console.error('[pipeline:drafter] Unexpected error:', err);
     return [];
   }

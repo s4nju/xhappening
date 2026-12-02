@@ -40,10 +40,12 @@ export function createApiClient(baseUrl = getApiBaseUrl()) {
   });
 }
 
-export async function fetchTodayEdition(): Promise<TodayEditionResponse | null> {
+export async function fetchTodayEdition(category?: Category): Promise<TodayEditionResponse | null> {
   try {
     const client = createApiClient();
-    const { data, error } = await client.GET('/v1/editions/today');
+    const { data, error } = await client.GET('/v1/editions/today', {
+      params: { query: { category } },
+    });
     if (error || !data) return null;
     return data;
   } catch (err) {
@@ -52,11 +54,14 @@ export async function fetchTodayEdition(): Promise<TodayEditionResponse | null> 
   }
 }
 
-export async function fetchEditionByDate(date: string): Promise<DailyEditionPayload | null> {
+export async function fetchEditionByDate(
+  date: string,
+  category?: Category,
+): Promise<DailyEditionPayload | null> {
   try {
     const client = createApiClient();
     const { data, error } = await client.GET('/v1/editions/{date}', {
-      params: { path: { date } },
+      params: { path: { date }, query: { category } },
     });
     if (error || !data) return null;
     return data;

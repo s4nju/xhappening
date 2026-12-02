@@ -1,0 +1,27 @@
+---
+import boring from 'boring-avatars-vanilla';
+
+interface Props {
+  name: string;
+  handle?: string | null;
+  src?: string | null;
+  class?: string;
+  loading?: 'eager' | 'lazy';
+}
+
+// Dark gray, mid-gray, soft white, and the site's blue accent.
+const colors = ['#3e4144', '#71767b', '#f5f7f8', '#1d9bf0'];
+
+const { name, handle, src, class: className, loading } = Astro.props;
+const seed = handle?.trim().replace(/^@+/, '').toLowerCase() || name.trim().toLowerCase();
+const image = src || `data:image/svg+xml,${encodeURIComponent(
+  boring({ name: seed, variant: 'marble', colors }),
+)}`;
+---
+
+<img
+  src={image}
+  alt={name}
+  class:list={['block shrink-0 rounded-full bg-surface object-cover', className]}
+  loading={loading}
+/>

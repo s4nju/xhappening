@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type ChangeEvent, type FormEvent } from 'react';
-import { Crown, ExternalLink, Plus, Rocket, Trash2, Upload } from 'lucide-react';
+import { ExternalLink, Plus, Rocket, Trash2, Upload } from 'lucide-react';
 import {
   api,
   PUBLIC_SITE_URL,
@@ -9,14 +9,10 @@ import {
   type EntitySummary,
   type EventDetail,
   type EventListItem,
-  type HeatTier,
   type StoryArcSummary,
-  type VerificationStatus,
 } from '@/lib/api';
 import {
   CATEGORIES,
-  HEAT_TIERS,
-  VERIFICATION_STATUSES,
   cn,
   formatShortTime,
   todayET,
@@ -41,17 +37,12 @@ export function EventsEditionTab({
   const [selectedDetail, setSelectedDetail] = useState<EventDetail | null>(null);
   const [busy, setBusy] = useState(false);
 
-  // Main Character form state
-  const [mcEntityId, setMcEntityId] = useState('');
-  const [mcEventId, setMcEventId] = useState('');
-  const [mcBlurb, setMcBlurb] = useState('');
+  // Daily Edition summary state
   const [editionSummary, setEditionSummary] = useState('');
 
   // Event editor form state
   const [headline, setHeadline] = useState('');
   const [category, setCategory] = useState<Category>('tech_ai');
-  const [heatTier, setHeatTier] = useState<HeatTier>('trending');
-  const [verificationStatus, setVerificationStatus] = useState<VerificationStatus>('viral_discourse');
   const [storyArcId, setStoryArcId] = useState('');
   const [pinOrder, setPinOrder] = useState('');
   const [tldrText, setTldrText] = useState('');
@@ -68,6 +59,7 @@ export function EventsEditionTab({
   const [recName, setRecName] = useState('');
   const [recContent, setRecContent] = useState('');
   const [recSourceUrl, setRecSourceUrl] = useState('');
+  const [hydratingUrl, setHydratingUrl] = useState(false);
   const [recArchiveUrl, setRecArchiveUrl] = useState('');
   const [recQuotedHandle, setRecQuotedHandle] = useState('');
   const [recQuotedSnapshot, setRecQuotedSnapshot] = useState('');
@@ -83,9 +75,6 @@ export function EventsEditionTab({
     ]);
     if (edRes.data) {
       setEdition(edRes.data);
-      setMcEntityId(edRes.data.main_character?.entity.id ?? '');
-      setMcEventId(edRes.data.main_character?.event_id ?? '');
-      setMcBlurb(edRes.data.main_character?.blurb ?? '');
       setEditionSummary(edRes.data.headline_summary ?? '');
     }
     const list = evRes.data?.events ?? [];
@@ -102,8 +91,6 @@ export function EventsEditionTab({
     setSelectedDetail(data);
     setHeadline(data.headline);
     setCategory(data.category);
-    setHeatTier((data.heat_tier ?? 'trending') as HeatTier);
-    setVerificationStatus((data.verification_status ?? 'viral_discourse') as VerificationStatus);
     setStoryArcId(data.story_arc_id ?? '');
     setPinOrder(data.pin_order ? String(data.pin_order) : '');
     setTldrText(data.tldr_bullets.join('\n'));
@@ -118,8 +105,6 @@ export function EventsEditionTab({
     setSelectedDetail(null);
     setHeadline('');
     setCategory('tech_ai');
-    setHeatTier('trending');
-    setVerificationStatus('viral_discourse');
     setStoryArcId('');
     setPinOrder('');
     setTldrText('');
@@ -137,7 +122,7 @@ export function EventsEditionTab({
     }
   }, [selectedEventId, loadEventDetail]);
 
-  async function handleCrownMainCharacter(e: FormEvent) {
+  async function handleSaveEditionSummary(e: FormEvent) {
     e.preventDefault();
     setBusy(true);
     try {
@@ -145,15 +130,15 @@ export function EventsEditionTab({
         params: { path: { date: editionDate } },
         body: {
           headline_summary: editionSummary || null,
-          main_character_entity_id: mcEntityId || null,
-          main_character_event_id: mcEventId || null,
-          main_character_blurb: mcBlurb || null,
+          main_character_entity_id: null,
+          main_character_event_id: null,
+          main_character_blurb: null,
         },
       });
       if (error) {
-        onNotify('Failed to update Main Character.', 'err');
+        onNotify('Failed to update daily edition summary.', 'err');
       } else {
-        onNotify(`Main Character updated for ${editionDate}. OG cards regenerated & cache purged.`);
+        onNotify(`Daily edition summary updated for ${editionDate}. OG card regenerated & cache purged.`);
         await loadEditionAndEvents();
         onRefreshParent();
       }
@@ -183,8 +168,6 @@ export function EventsEditionTab({
             story_arc_id: storyArcId || null,
             headline,
             category,
-            verification_status: verificationStatus,
-            heat_tier: heatTier,
             pin_order: parsedPin,
             tldr_bullets: bullets,
             origin_summary: originSummary,
@@ -209,8 +192,6 @@ export function EventsEditionTab({
             story_arc_id: storyArcId || null,
             headline,
             category,
-            verification_status: verificationStatus,
-            heat_tier: heatTier,
             pin_order: parsedPin,
             tldr_bullets: bullets,
             origin_summary: originSummary,
@@ -291,6 +272,36 @@ export function EventsEditionTab({
     }
   }
 
+  async function handleAutoFillReceiptFromUrl() {
+    if (!recSourceUrl.trim()) return;
+    setHydratingUrl(true);
+    try {
+      const { data, error } = await api.POST('/admin/receipts/hydrate', {
+        body: { url: recSourceUrl.trim(), allow_official_x: true, mirror_media: true },
+      });
+      if (error || !data?.receipt) {
+        const errMsg =
+          error && typeof error === 'object' && 'error' in error && typeof error.error === 'string'
+            ? error.error
+            : 'Unable to hydrate tweet from URL.';
+        onNotify(errMsg, 'err');
+        return;
+      }
+      const r = data.receipt as Record<string, unknown>;
+      if (typeof r.author_handle === 'string') setRecHandle(r.author_handle);
+      if (typeof r.author_name === 'string') setRecName(r.author_name);
+      if (typeof r.content_snapshot === 'string') setRecContent(r.content_snapshot);
+      if (typeof r.quoted_handle === 'string') setRecQuotedHandle(r.quoted_handle);
+      if (typeof r.quoted_snapshot === 'string') setRecQuotedSnapshot(r.quoted_snapshot);
+      if (typeof r.media_r2_key === 'string') setRecMediaKey(r.media_r2_key);
+      onNotify(
+        `Tweet hydrated${data.official_x_reads_used > 0 ? ' (via Official X API fallback)' : ''}.`,
+      );
+    } finally {
+      setHydratingUrl(false);
+    }
+  }
+
   async function handleAddReceipt(e: FormEvent) {
     e.preventDefault();
     if (selectedEventId === 'new') return;
@@ -356,90 +367,56 @@ export function EventsEditionTab({
 
   return (
     <div className="space-y-5">
-      {/* Edition Date Bar + Main Character Crowning Panel */}
+      {/* Edition Date Bar & Neutral Summary Panel */}
       <Panel className="p-4 sm:p-5 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#26262C] pb-3">
-          <div className="flex items-center gap-3">
-            <Crown className="h-4 w-4 text-[#FF3B1D]" />
-            <span className="wire-mono text-xs font-semibold uppercase tracking-wider text-[#F4F4F5]">
-              DAILY EDITION &amp; MAIN CHARACTER DESK
-            </span>
-          </div>
-          <div className="flex items-center gap-2">
-            <Label className="mb-0">EDITION DATE (ET)</Label>
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line pb-3">
+          <h2 className="text-lg font-bold">Daily edition</h2>
+          <div className="flex flex-wrap items-center gap-2">
+            <Label htmlFor="edition-date" className="mb-0">Edition date (ET)</Label>
             <Input
+              id="edition-date"
               type="date"
               value={editionDate}
               onChange={(e) => setEditionDate(e.target.value)}
-              className="w-40 wire-mono text-xs"
+              className="w-40 text-xs"
             />
             <a
               href={`${PUBLIC_SITE_URL}/day/${editionDate}`}
               target="_blank"
               rel="noopener noreferrer"
-              className="wire-mono text-[11px] text-[#D9FF00] hover:underline inline-flex items-center gap-1 ml-2"
+              className="text-xs text-accent hover:underline inline-flex items-center gap-1 ml-2"
             >
-              <span>VIEW LIVE</span>
+              <span>View edition</span>
               <ExternalLink className="h-3 w-3" />
             </a>
           </div>
         </div>
 
-        <form onSubmit={handleCrownMainCharacter} className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
-          <div className="md:col-span-3">
-            <Label>Main Character Entity</Label>
-            <Select value={mcEntityId} onChange={(e) => setMcEntityId(e.target.value)}>
-              <option value="">-- Uncrowned --</option>
-              {entities.map((ent) => (
-                <option key={ent.id} value={ent.id}>
-                  {ent.name} {ent.x_handle ? `(${ent.x_handle})` : ''}
-                </option>
-              ))}
-            </Select>
-          </div>
-          <div className="md:col-span-3">
-            <Label>Linked Primary Event</Label>
-            <Select value={mcEventId} onChange={(e) => setMcEventId(e.target.value)}>
-              <option value="">-- Auto top event --</option>
-              {eventsList.map((ev) => (
-                <option key={ev.id} value={ev.id}>
-                  {ev.headline.slice(0, 60)}
-                </option>
-              ))}
-            </Select>
-          </div>
-          <div className="md:col-span-4">
-            <Label>1-Line Main Character Verdict</Label>
-            <Input
-              value={mcBlurb}
-              onChange={(e) => setMcBlurb(e.target.value)}
-              placeholder="Why did they own the timeline today?"
-            />
-          </div>
-          <div className="md:col-span-2">
-            <Button type="submit" disabled={busy} variant="lime" className="w-full">
-              CROWN MC
-            </Button>
-          </div>
-          <div className="md:col-span-12">
+        <form onSubmit={handleSaveEditionSummary} className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
+          <div className="md:col-span-10">
             <Label>Edition Top Summary (Optional)</Label>
             <Input
               value={editionSummary}
               onChange={(e) => setEditionSummary(e.target.value)}
-              placeholder="1-sentence overview of today's Twitter discourse..."
+              placeholder="1-sentence neutral overview of today's stories..."
             />
+          </div>
+          <div className="md:col-span-2">
+            <Button type="submit" disabled={busy} variant="accent" className="w-full">
+              Save summary
+            </Button>
           </div>
         </form>
         {edition?.og_image_url && (
-          <div className="wire-mono text-[10px] text-[#9CA3AF]">
-            EDITION OG PNG:{' '}
+          <div className="text-xs text-secondary">
+            Share image{' '}
             <a
               href={edition.og_image_url}
               target="_blank"
               rel="noopener noreferrer"
-              className="text-[#D9FF00] hover:underline"
+              className="text-accent hover:underline"
             >
-              {edition.og_image_url}
+              View PNG ↗
             </a>
           </div>
         )}
@@ -447,44 +424,41 @@ export function EventsEditionTab({
 
       {/* Split-Pane Event List + Editor */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
-        <Panel className="lg:col-span-4 divide-y divide-[#26262C] overflow-hidden">
-          <div className="p-3 bg-[#0A0A0B] flex items-center justify-between">
-            <span className="wire-mono text-[11px] text-[#9CA3AF]">
-              EVENTS ({eventsList.length})
+        <Panel className="lg:col-span-4 divide-y divide-line overflow-hidden">
+          <div className="p-3 bg-bg flex items-center justify-between">
+            <span className="text-xs text-secondary">
+              Events ({eventsList.length})
             </span>
             <Button size="sm" variant="outline" onClick={resetNewEventForm}>
               <Plus className="h-3.5 w-3.5" />
-              <span>NEW EVENT</span>
+              <span>New event</span>
             </Button>
           </div>
-          <div className="divide-y divide-[#26262C] max-h-[75vh] overflow-y-auto">
+          <div className="divide-y divide-line max-h-[75vh] overflow-y-auto">
             {eventsList.map((ev) => (
               <button
                 key={ev.id}
                 type="button"
                 onClick={() => setSelectedEventId(ev.id)}
                 className={cn(
-                  'w-full text-left p-3.5 block cursor-pointer transition-colors',
+                  'w-full border-l-2 text-left p-3.5 block cursor-pointer transition-colors',
                   selectedEventId === ev.id
-                    ? 'bg-[#1A1A1F] border-l-2 border-l-[#FF3B1D]'
-                    : 'bg-[#111114] hover:bg-[#16161B]',
+                    ? 'bg-accent/10 border-l-accent'
+                    : 'border-l-transparent hover:bg-surface',
                 )}
               >
                 <div className="flex items-center justify-between gap-2 mb-1">
                   <div className="flex items-center gap-1.5">
-                    <Badge variant={ev.editorial_state === 'published' ? 'emerald' : 'warn'}>
+                    <Badge variant={ev.editorial_state === 'published' ? 'success' : 'warn'}>
                       {ev.editorial_state}
                     </Badge>
-                    <Badge variant={ev.heat_tier === 'all_timer' ? 'lime' : 'default'}>
-                      {(ev.heat_tier ?? 'trending').replace('_', ' ')}
-                    </Badge>
-                    {ev.pin_order && <Badge variant="primary">PIN #{ev.pin_order}</Badge>}
+                    {ev.pin_order && <Badge variant="accent">Pin #{ev.pin_order}</Badge>}
                   </div>
-                  <span className="wire-mono text-[10px] text-[#9CA3AF]">
-                    {ev.receipt_count} REC
+                  <span className="text-xs text-secondary">
+                    {ev.receipt_count} receipts
                   </span>
                 </div>
-                <div className="font-display text-sm font-semibold text-[#F4F4F5] line-clamp-2">
+                <div className="font-display text-sm font-semibold text-ink line-clamp-2">
                   {ev.headline}
                 </div>
               </button>
@@ -492,36 +466,33 @@ export function EventsEditionTab({
           </div>
         </Panel>
 
-        <Panel className="lg:col-span-8 p-5 space-y-6">
+        <Panel className="lg:col-span-8 p-4 sm:p-5 space-y-6">
           <form onSubmit={handleSaveEvent} className="space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#26262C] pb-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-3">
               <div>
-                <div className="wire-mono text-[10px] text-[#FF3B1D] uppercase">
-                  {selectedEventId === 'new' ? 'NEW WIRE ENTRY' : `EDITING /event/${selectedDetail?.slug ?? ''}`}
-                </div>
                 <h2 className="font-display text-lg font-bold">
-                  {selectedEventId === 'new' ? 'Create Event Brief' : 'Event Brief Editor'}
+                  {selectedEventId === 'new' ? 'New event' : 'Edit event'}
                 </h2>
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 {selectedDetail && selectedDetail.editorial_state === 'published' && (
                   <a
                     href={`${PUBLIC_SITE_URL}/event/${selectedDetail.slug}`}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="wire-mono text-[11px] text-[#D9FF00] hover:underline mr-2"
+                    className="text-xs text-accent hover:underline mr-2"
                   >
-                    OPEN LIVE ↗
+                    View event ↗
                   </a>
                 )}
                 <Button type="submit" variant="outline" disabled={busy}>
-                  SAVE CHANGES
+                  Save changes
                 </Button>
                 {selectedEventId !== 'new' && (
                   <Button type="button" disabled={busy} onClick={() => void handlePublishEvent()}>
                     <Rocket className="h-3.5 w-3.5" />
-                    <span>PUBLISH + OG + PURGE</span>
+                    <span>Publish</span>
                   </Button>
                 )}
               </div>
@@ -537,36 +508,13 @@ export function EventsEditionTab({
               />
             </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <Label>Category</Label>
                 <Select value={category} onChange={(e) => setCategory(e.target.value as Category)}>
                   {CATEGORIES.map((c) => (
                     <option key={c.value} value={c.value}>
                       {c.label}
-                    </option>
-                  ))}
-                </Select>
-              </div>
-              <div>
-                <Label>Heat Tier</Label>
-                <Select value={heatTier} onChange={(e) => setHeatTier(e.target.value as HeatTier)}>
-                  {HEAT_TIERS.map((h) => (
-                    <option key={h.value} value={h.value}>
-                      {h.label}
-                    </option>
-                  ))}
-                </Select>
-              </div>
-              <div>
-                <Label>Verification</Label>
-                <Select
-                  value={verificationStatus}
-                  onChange={(e) => setVerificationStatus(e.target.value as VerificationStatus)}
-                >
-                  {VERIFICATION_STATUSES.map((v) => (
-                    <option key={v.value} value={v.value}>
-                      {v.label}
                     </option>
                   ))}
                 </Select>
@@ -608,7 +556,7 @@ export function EventsEditionTab({
 
             <div>
               <Label>Attached Entities (click to toggle — first selected is primary)</Label>
-              <div className="flex flex-wrap gap-1.5 border border-[#26262C] bg-[#0A0A0B] p-2 rounded-[2px]">
+              <div className="flex flex-wrap gap-1.5 border border-line bg-bg p-2 rounded-xl">
                 {entities.map((ent) => {
                   const active = attachedEntityIds.includes(ent.id);
                   return (
@@ -623,10 +571,10 @@ export function EventsEditionTab({
                         )
                       }
                       className={cn(
-                        'wire-mono text-[11px] px-2 py-1 rounded-[2px] border cursor-pointer transition-colors',
+                        'text-xs px-2 py-1 rounded-xl border cursor-pointer transition-colors',
                         active
-                          ? 'border-[#D9FF00] bg-[#D9FF00]/15 text-[#D9FF00]'
-                          : 'border-[#26262C] bg-[#111114] text-[#9CA3AF] hover:text-[#F4F4F5]',
+                          ? 'border-accent bg-accent/15 text-accent'
+                          : 'border-line bg-surface text-secondary hover:text-ink',
                       )}
                     >
                       {ent.x_handle || ent.name}
@@ -657,7 +605,7 @@ export function EventsEditionTab({
                 />
               </div>
               <div>
-                <Label>The Discourse Split</Label>
+                <Label>Reactions &amp; Responses</Label>
                 <Textarea
                   required
                   rows={4}
@@ -671,21 +619,21 @@ export function EventsEditionTab({
           {/* Same-Day Updates & Deletion-Proof Receipts (when editing an existing event) */}
           {selectedDetail && (
             <>
-              <div className="border-t border-[#26262C] pt-5 space-y-3">
-                <div className="wire-mono text-[11px] uppercase tracking-wider text-[#FF3B1D] font-semibold">
-                  SAME-DAY UPDATES ({selectedDetail.updates.length})
+              <div className="border-t border-line pt-5 space-y-3">
+                <div className="text-xs text-accent font-semibold">
+                  Same-day updates ({selectedDetail.updates.length})
                 </div>
 
                 {selectedDetail.updates.map((upd) => (
                   <div
                     key={upd.id}
-                    className="flex items-start justify-between gap-3 border border-[#26262C] bg-[#0A0A0B] p-3 rounded-[2px]"
+                    className="flex items-start justify-between gap-3 border border-line bg-bg p-3 rounded-xl"
                   >
                     <div>
-                      <div className="wire-mono text-[10px] text-[#D9FF00]">
+                      <div className="text-xs text-accent">
                         {formatShortTime(upd.occurred_at)}
                       </div>
-                      <p className="text-xs text-[#E4E4E7] mt-0.5">{upd.summary}</p>
+                      <p className="text-xs text-ink mt-0.5">{upd.summary}</p>
                     </div>
                     <Button
                       size="sm"
@@ -706,17 +654,17 @@ export function EventsEditionTab({
                   <Input
                     value={newUpdateSummary}
                     onChange={(e) => setNewUpdateSummary(e.target.value)}
-                    placeholder="Append timestamped same-day escalation..."
+                    placeholder="Append timestamped same-day update..."
                   />
                   <Button type="submit" size="md" variant="outline" disabled={busy}>
-                    ADD UPDATE
+                    Add update
                   </Button>
                 </form>
               </div>
 
-              <div className="border-t border-[#26262C] pt-5 space-y-4">
-                <div className="wire-mono text-[11px] uppercase tracking-wider text-[#D9FF00] font-semibold">
-                  CUSTOM DELETION-PROOF RECEIPTS ({selectedDetail.receipts.length})
+              <div className="border-t border-line pt-5 space-y-4">
+                <div className="text-xs text-accent font-semibold">
+                  Receipts ({selectedDetail.receipts.length})
                 </div>
 
                 <div className="space-y-2.5">
@@ -724,18 +672,18 @@ export function EventsEditionTab({
                     <div
                       key={rec.id}
                       className={cn(
-                        'border bg-[#0A0A0B] p-3.5 rounded-[2px] space-y-2',
-                        rec.is_deleted ? 'border-[#EF4444]/60' : 'border-[#26262C]',
+                        'border bg-bg p-3.5 rounded-xl space-y-2',
+                        rec.is_deleted ? 'border-danger/60' : 'border-line',
                       )}
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div className="flex items-center gap-2 wire-mono text-xs">
-                          <span className="text-[#D9FF00]">{rec.author_handle}</span>
-                          <span className="text-[#9CA3AF]">({rec.author_name})</span>
+                        <div className="flex items-center gap-2 text-xs">
+                          <span className="text-accent">{rec.author_handle}</span>
+                          <span className="text-secondary">({rec.author_name})</span>
                           {rec.is_deleted ? (
-                            <Badge variant="danger">DELETED — ARCHIVED</Badge>
+                            <Badge variant="danger">Archived</Badge>
                           ) : (
-                            <Badge variant="emerald">LIVE</Badge>
+                            <Badge variant="success">Live</Badge>
                           )}
                         </div>
                         <div className="flex items-center gap-1.5">
@@ -744,7 +692,7 @@ export function EventsEditionTab({
                             variant="outline"
                             onClick={() => void handleToggleReceiptDeleted(rec.id, rec.is_deleted)}
                           >
-                            {rec.is_deleted ? 'MARK LIVE' : 'MARK DELETED'}
+                            {rec.is_deleted ? 'Mark live' : 'Mark deleted'}
                           </Button>
                           <Button
                             size="sm"
@@ -755,14 +703,14 @@ export function EventsEditionTab({
                           </Button>
                         </div>
                       </div>
-                      <p className="text-xs text-[#E4E4E7] whitespace-pre-line">
+                      <p className="text-xs text-ink whitespace-pre-line">
                         {rec.content_snapshot}
                       </p>
                       {rec.media_url && (
                         <img
                           src={rec.media_url}
                           alt="Receipt screenshot"
-                          className="max-h-40 border border-[#26262C] rounded-[2px]"
+                          className="max-h-40 border border-line rounded-xl"
                         />
                       )}
                     </div>
@@ -772,10 +720,10 @@ export function EventsEditionTab({
                 {/* Add Receipt + R2 Screenshot Uploader */}
                 <form
                   onSubmit={handleAddReceipt}
-                  className="border border-[#26262C] bg-[#0A0A0B] p-4 rounded-[2px] space-y-3"
+                  className="border border-line bg-bg p-4 rounded-xl space-y-3"
                 >
-                  <div className="wire-mono text-[10px] uppercase tracking-wider text-[#9CA3AF]">
-                    + ATTACH NEW RECEIPT CARD (NEVER USES X JS EMBEDS)
+                  <div className="text-xs text-secondary">
+                    New receipt
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
@@ -812,13 +760,24 @@ export function EventsEditionTab({
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
                       <Label>Source URL</Label>
-                      <Input
-                        required
-                        type="url"
-                        value={recSourceUrl}
-                        onChange={(e) => setRecSourceUrl(e.target.value)}
-                        placeholder="https://x.com/handle/status/..."
-                      />
+                      <div className="flex items-center gap-2">
+                        <Input
+                          required
+                          type="url"
+                          value={recSourceUrl}
+                          onChange={(e) => setRecSourceUrl(e.target.value)}
+                          placeholder="https://x.com/handle/status/..."
+                        />
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          disabled={hydratingUrl || !recSourceUrl.trim()}
+                          onClick={() => void handleAutoFillReceiptFromUrl()}
+                        >
+                          {hydratingUrl ? 'Fetching…' : 'Hydrate'}
+                        </Button>
+                      </div>
                     </div>
                     <div>
                       <Label>Wayback Machine Archive URL (Optional)</Label>
@@ -851,11 +810,11 @@ export function EventsEditionTab({
                   </div>
 
                   {/* Receipt Image Upload -> R2 */}
-                  <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-[#26262C]">
+                  <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-line">
                     <div className="flex items-center gap-3">
-                      <label className="inline-flex items-center gap-1.5 wire-mono text-[11px] uppercase px-2.5 py-1.5 border border-[#26262C] bg-[#111114] hover:border-[#D9FF00] cursor-pointer rounded-[2px]">
-                        <Upload className="h-3.5 w-3.5 text-[#D9FF00]" />
-                        <span>{uploading ? 'UPLOADING...' : 'UPLOAD SCREENSHOT (R2)'}</span>
+                      <label className="inline-flex items-center gap-1.5 text-xs uppercase px-2.5 py-1.5 border border-line bg-surface hover:border-accent cursor-pointer rounded-xl">
+                        <Upload className="h-3.5 w-3.5 text-accent" />
+                        <span>{uploading ? 'Uploading…' : 'Upload screenshot'}</span>
                         <input
                           type="file"
                           accept="image/png,image/jpeg,image/webp,image/gif"
@@ -864,19 +823,19 @@ export function EventsEditionTab({
                         />
                       </label>
 
-                      <label className="inline-flex items-center gap-1.5 wire-mono text-[11px] text-[#EF4444] cursor-pointer">
+                      <label className="inline-flex items-center gap-1.5 text-xs text-danger cursor-pointer">
                         <input
                           type="checkbox"
                           checked={recIsDeleted}
                           onChange={(e) => setRecIsDeleted(e.target.checked)}
-                          className="accent-[#EF4444]"
+                          className="accent-danger"
                         />
-                        <span>DELETED POST</span>
+                        <span>Deleted post</span>
                       </label>
                     </div>
 
-                    <Button type="submit" size="sm" variant="lime" disabled={busy || uploading}>
-                      ATTACH RECEIPT
+                    <Button type="submit" size="sm" variant="accent" disabled={busy || uploading}>
+                      Attach receipt
                     </Button>
                   </div>
 
@@ -885,9 +844,9 @@ export function EventsEditionTab({
                       <img
                         src={recMediaPreviewUrl}
                         alt="Uploaded receipt"
-                        className="h-16 border border-[#26262C] rounded-[2px]"
+                        className="h-16 border border-line rounded-xl"
                       />
-                      <span className="wire-mono text-[10px] text-[#10B981]">{recMediaKey}</span>
+                      <span className="text-xs text-success">{recMediaKey}</span>
                     </div>
                   )}
                 </form>

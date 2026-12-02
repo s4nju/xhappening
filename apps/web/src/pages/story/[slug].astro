@@ -1,65 +1,460 @@
 ---
+import ProfileAvatar from '@/components/ProfileAvatar.astro';
+import StorySidebar, { type StoryKeyPlayer } from '@/components/StorySidebar.astro';
 import WireEventRow from '@/components/WireEventRow.astro';
 import BaseLayout from '@/layouts/BaseLayout.astro';
-import { fetchStoryBySlug } from '@/lib/api';
-import { formatDisplayDate } from '@/lib/constants';
+import {
+  fetchStories,
+  fetchStoryBySlug,
+  getSiteUrl,
+  type StoryArcDetail,
+} from '@/lib/api';
+import {
+  formatDisplayDate,
+  formatShortDate,
+  formatTimeET,
+} from '@/lib/constants';
 
 const { slug } = Astro.params;
-const story = slug ? await fetchStoryBySlug(slug) : null;
+const [story, allStories] = slug
+  ? await Promise.all([fetchStoryBySlug(slug), fetchStories()])
+  : [null, []];
 
 if (!story) {
   Astro.response.status = 404;
 }
+
+interface StoryDayGroup {
+  date: string;
+  dayNumber: number;
+  isLatest: boolean;
+  events: StoryArcDetail['events'];
+}
+
+// Group events by edition_date (newest first) with deterministic Day 1..N numbering
+const eventsByDate = new Map<string, StoryArcDetail['events']>();
+if (story) {
+  for (const ev of story.events) {
+    const bucket = eventsByDate.get(ev.edition_date) ?? [];
+    bucket.push(ev);
+    eventsByDate.set(ev.edition_date, bucket);
+  }
+}
+
+const sortedDatesAsc = Array.from(eventsByDate.keys()).sort((a, b) => a.localeCompare(b));
+const sortedDatesDesc = [...sortedDatesAsc].reverse();
+
+const dayGroups: StoryDayGroup[] = sortedDatesDesc.map((date) => {
+  const dayNumber = sortedDatesAsc.indexOf(date) + 1;
+  return {
+    date,
+    dayNumber,
+    isLatest: date === sortedDatesAsc[sortedDatesAsc.length - 1],
+    events: eventsByDate.get(date) ?? [],
+  };
+});
+
+// Aggregate deduplicated key players across all events in the story arc
+const playerMap = new Map<string, StoryKeyPlayer>();
+if (story) {
+  for (const ev of story.events) {
+    const seenInEvent = new Set<string>();
+    for (const ent of ev.entities) {
+      if (seenInEvent.has(ent.id)) continue;
+      seenInEvent.add(ent.id);
+      const existing = playerMap.get(ent.id);
+      if (existing) {
+        existing.appearances += 1;
+        if (ent.role === 'primary') existing.primaryCount += 1;
+      } else {
+        playerMap.set(ent.id, {
+          entity: ent,
+          appearances: 1,
+          primaryCount: ent.role === 'primary' ? 1 : 0,
+        });
+      }
+    }
+  }
+}
+
+const keyPlayers = Array.from(playerMap.values()).sort((a, b) => {
+  if (b.primaryCount !== a.primaryCount) return b.primaryCount - a.primaryCount;
+  if (b.appearances !== a.appearances) return b.appearances - a.appearances;
+  return a.entity.name.localeCompare(b.entity.name);
+});
+
+const latestEventDate = sortedDatesDesc[0] ?? story?.first_seen_date ?? null;
+const earliestEventDate = sortedDatesAsc[0] ?? story?.first_seen_date ?? null;
+
+const dateSpanLabel = story
+  ? earliestEventDate && latestEventDate && earliestEventDate !== latestEventDate
+    ? `${formatShortDate(earliestEventDate)} – ${formatDisplayDate(latestEventDate)}`
+    : `Started ${formatDisplayDate(story.first_seen_date)}`
+  : '';
+
+const otherStories = story
+  ? allStories
+      .filter((s) => s.slug !== story.slug && s.status !== 'resolved' && s.event_count > 0)
+      .slice(0, 4)
+  : [];
+
+const canReorder = dayGroups.length >= 2 || (story?.events.length ?? 0) >= 2;
+
+const siteUrl = getSiteUrl();
+const jsonLd = story
+  ? {
+      '@context': 'https://schema.org',
+      '@type': 'CollectionPage',
+      name: `${story.title} — Story Timeline`,
+      description: story.current_summary,
+      url: `${siteUrl}/story/${story.slug}`,
+      dateModified: story.last_updated_at,
+      mainEntity: {
+        '@type': 'ItemList',
+        itemListElement: story.events.map((ev, index) => ({
+          '@type': 'ListItem',
+          position: index + 1,
+          name: ev.headline,
+          url: `${siteUrl}/event/${ev.slug}`,
+        })),
+      },
+    }
+  : null;
 ---
 
 <BaseLayout
-  title={story ? `${story.title} — Timeline` : 'Story Not Found'}
+  title={story ? `${story.title} — Story Timeline` : 'Story Timeline Not Found'}
   description={story ? story.current_summary : 'Ongoing story timeline not found.'}
   canonicalPath={story ? `/story/${story.slug}` : Astro.url.pathname}
+  hideCategories={true}
+  editionDate={latestEventDate}
+  searchInSidebar={Boolean(story)}
+  calendarInEdition={Boolean(story)}
+  jsonLd={jsonLd}
 >
   {!story ? (
     <section class="card-surface rounded-2xl p-10 text-center space-y-3 max-w-lg mx-auto my-8">
       <h1 class="font-display text-2xl font-bold text-ink">Story timeline not found</h1>
+      <p class="text-sm text-secondary">
+        This ongoing story timeline may have been moved or doesn’t exist.
+      </p>
       <a href="/" class="inline-block text-sm font-medium text-accent-text hover:underline">
         ← Back to today’s roundup
       </a>
     </section>
   ) : (
-    <div class="max-w-3xl mx-auto space-y-6">
-      <header class="card-surface rounded-2xl p-6 space-y-3">
-        <div class="flex flex-wrap items-center gap-2 text-xs text-secondary">
-          <span class="pill-badge tone-neutral capitalize">{story.status}</span>
-          <span>Day {story.day_count}</span>
-          <span>·</span>
-          <span>Started {formatDisplayDate(story.first_seen_date)}</span>
+    <div data-topic-layout class="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
+      {/* Main Multi-Day Story Timeline Column */}
+      <section class="story-feed lg:col-span-8 min-w-0" aria-label={story.title}>
+        {/* In-column X-style Back Bar (Story Timeline Identity) */}
+        <div class="flex items-center justify-between gap-2 border-b border-line px-3.5 py-3 sm:gap-4 sm:px-4">
+          <div class="flex items-center gap-2 min-w-0">
+            <a
+              href="/"
+              aria-label="Back to today’s roundup"
+              title="Back to today’s roundup"
+              class="size-8 -ml-1.5 rounded-full hover:bg-surface-hover text-ink inline-flex items-center justify-center shrink-0 pressable lg:size-9"
+            >
+              <svg
+                class="size-4 lg:size-[18px]"
+                fill="none"
+                viewBox="0 0 24 24"
+                stroke="currentColor"
+                stroke-width="2"
+                aria-hidden="true"
+              >
+                <path stroke-linecap="round" stroke-linejoin="round" d="M10.5 19.5 3 12m0 0 7.5-7.5M3 12h18" />
+              </svg>
+            </a>
+
+            <div class="font-display text-base sm:text-lg font-bold leading-tight text-ink truncate">
+              Story timeline
+            </div>
+          </div>
         </div>
 
-        <h1 class="font-display text-2xl sm:text-3xl font-bold text-ink leading-tight">
-          {story.title}
-        </h1>
+        {/* Distinct Multi-Day Arc Dossier Header */}
+        <header class="story-arc-dossier border-b border-line px-4 sm:px-6 pt-5 pb-4">
+          {/* Eyebrow: Timeline Span + Last Updated */}
+          <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 text-xs">
+            <div class="inline-flex items-center gap-2 text-accent-text font-medium min-w-0">
+              <svg
+                class="h-4 w-4 shrink-0"
+                fill="none"
+                viewBox="0 0 24 24"
+                stroke="currentColor"
+                stroke-width="1.8"
+                aria-hidden="true"
+              >
+                <path
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  d="M6.75 3v2.25M17.25 3v2.25M3 18.75V7.5a2.25 2.25 0 0 1 2.25-2.25h13.5A2.25 2.25 0 0 1 21 7.5v11.25m-18 0A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75m-18 0v-7.5A2.25 2.25 0 0 1 5.25 9h13.5A2.25 2.25 0 0 1 21 11.25v7.5"
+                />
+              </svg>
+              <span class="font-mono-meta tabular-nums truncate">{dateSpanLabel}</span>
+            </div>
 
-        <p class="text-[15px] text-secondary leading-relaxed">
-          {story.current_summary}
-        </p>
-      </header>
+            {story.last_updated_at && (
+              <span class="text-muted tabular-nums shrink-0">
+                Updated{' '}
+                <time
+                  datetime={story.last_updated_at}
+                  data-local-time={story.last_updated_at}
+                >
+                  {formatTimeET(story.last_updated_at)}
+                </time>
+              </span>
+            )}
+          </div>
 
-      <section aria-label="Timeline" class="space-y-4">
-        <h2 class="font-display text-sm font-semibold text-secondary">
-          Timeline (newest first)
-        </h2>
+          {/* Story Arc Title */}
+          <h1 class="event-headline mt-3 font-display text-[26px] sm:text-[32px] font-bold leading-[1.18] tracking-[-0.025em] text-ink">
+            {story.title}
+          </h1>
 
-        {story.events.length > 0 ? (
-          <div class="space-y-4">
-            {story.events.map((ev, idx) => (
-              <WireEventRow event={ev} index={idx} showDate={true} />
+          {/* "The story so far" Dossier Summary */}
+          {story.current_summary && (
+            <div class="mt-4 border-l-2 border-accent/75 pl-3.5 space-y-1">
+              <div class="text-[11px] font-semibold uppercase tracking-wider text-muted font-mono-meta">
+                The story so far
+              </div>
+              <p class="text-[15px] sm:text-[16px] text-ink/90 leading-[1.6]">
+                {story.current_summary}
+              </p>
+            </div>
+          )}
+
+          <div class="mt-5 pt-3 border-t border-line flex items-center gap-4 text-xs sm:text-[13px]">
+            {keyPlayers.length > 0 && (
+              <a
+                href="#key-players"
+                class="group inline-flex items-center gap-2 text-muted hover:text-ink transition-colors"
+                title="Jump to key players"
+              >
+                <span class="flex items-center -space-x-2">
+                  {keyPlayers.slice(0, 4).map(({ entity }) => (
+                    <ProfileAvatar
+                      name={entity.name}
+                      handle={entity.x_handle}
+                      src={entity.avatar_url}
+                      class="h-6 w-6 ring-2 ring-bg"
+                    />
+                  ))}
+                </span>
+                <span class="group-hover:underline">
+                  {keyPlayers.length} {keyPlayers.length === 1 ? 'player' : 'players'}
+                </span>
+              </a>
+            )}
+
+            <button
+              type="button"
+              data-copy-link={`/story/${story.slug}`}
+              data-copy-toast="Timeline link copied"
+              aria-label="Copy timeline link"
+              title="Copy timeline link"
+              class="ml-auto inline-flex size-9 items-center justify-center rounded-full border border-line bg-bg/80 hover:bg-surface-hover hover:border-[var(--border-hover)] text-ink cursor-pointer pressable shrink-0"
+            >
+              <span class="relative h-4 w-4 inline-flex items-center justify-center">
+                <svg
+                  data-copy-icon
+                  class="h-4 w-4 icon-morph"
+                  fill="none"
+                  viewBox="0 0 24 24"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  aria-hidden="true"
+                >
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75V16.5m-13.5-9L12 3m0 0 4.5 4.5M12 3v13.5" />
+                </svg>
+                <svg
+                  data-check-icon
+                  class="h-4 w-4 absolute text-[var(--x-green)] icon-morph icon-morph-hidden"
+                  fill="none"
+                  viewBox="0 0 24 24"
+                  stroke="currentColor"
+                  stroke-width="2.4"
+                  aria-hidden="true"
+                >
+                  <path stroke-linecap="round" stroke-linejoin="round" d="m4.5 12.75 6 6 9-13.5" />
+                </svg>
+              </span>
+            </button>
+          </div>
+        </header>
+
+        {/* Timeline Controls Bar */}
+        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-line px-4 sm:px-6 py-3">
+          <h2 class="font-display text-base sm:text-lg font-bold text-ink">
+            Coverage timeline
+          </h2>
+
+          {canReorder && (
+            <div
+              data-seg-track
+              data-timeline-order-toggle
+              data-index="0"
+              role="radiogroup"
+              aria-label="Timeline order"
+              class="seg-track grid grid-cols-2 p-1 rounded-full bg-surface-subtle border border-line-subtle w-44 sm:w-48 shrink-0"
+            >
+              <span class="seg-thumb" aria-hidden="true"></span>
+              <label class="relative z-10 cursor-pointer">
+                <input
+                  type="radio"
+                  name="timeline_order"
+                  value="desc"
+                  checked
+                  class="peer sr-only"
+                />
+                <span class="block text-center text-xs font-medium py-1 rounded-full text-secondary peer-checked:text-ink transition-colors select-none">
+                  Newest
+                </span>
+              </label>
+              <label class="relative z-10 cursor-pointer">
+                <input
+                  type="radio"
+                  name="timeline_order"
+                  value="asc"
+                  class="peer sr-only"
+                />
+                <span class="block text-center text-xs font-medium py-1 rounded-full text-secondary peer-checked:text-ink transition-colors select-none">
+                  From Day 1
+                </span>
+              </label>
+            </div>
+          )}
+        </div>
+
+        {/* Day-Grouped Chronological Timeline Body */}
+        {dayGroups.length > 0 ? (
+          <div data-timeline-list class="divide-y divide-line">
+            {dayGroups.map((group) => (
+              <section
+                id={`day-${group.date}`}
+                data-timeline-day={group.date}
+                class="story-timeline-day"
+                aria-label={`Day ${group.dayNumber} — ${formatDisplayDate(group.date)}`}
+              >
+                {/* Day Milestone Header */}
+                <div class="story-timeline-day-header flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 sm:px-6 py-2.5">
+                  <div class="flex items-center gap-3 min-w-0">
+                    <span class="flex w-3 items-center justify-center shrink-0" aria-hidden="true">
+                      <span
+                        class:list={[
+                          'h-2.5 w-2.5 rounded-full',
+                          group.isLatest
+                            ? 'bg-accent ring-4 ring-accent-soft'
+                            : 'bg-bg border-2 border-[var(--border-hover)]',
+                        ]}
+                      ></span>
+                    </span>
+
+                    <div class="flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0">
+                      <span class="text-xs font-semibold font-mono-meta text-accent-text uppercase tracking-wide">
+                        Day {group.dayNumber}
+                      </span>
+                      <span class="text-muted" aria-hidden="true">·</span>
+                      <a
+                        href={`/day/${group.date}`}
+                        class="font-display text-sm sm:text-[15px] font-bold text-ink hover:text-accent-text transition-colors tabular-nums"
+                      >
+                        <time datetime={group.date}>{formatDisplayDate(group.date)}</time>
+                      </a>
+                      {group.isLatest && dayGroups.length > 1 && (
+                        <span class="rounded-full bg-accent-soft px-2 py-0.5 text-[10px] font-semibold text-accent-text uppercase tracking-wider font-mono-meta">
+                          Latest
+                        </span>
+                      )}
+                    </div>
+                  </div>
+
+                  <span class="text-xs text-muted font-mono-meta tabular-nums shrink-0">
+                    {group.events.length} {group.events.length === 1 ? 'story' : 'stories'}
+                  </span>
+                </div>
+
+                {/* Vertical Timeline Spine + Day Story Rows */}
+                <div class="story-timeline-rail pl-6 sm:pl-9">
+                  <div data-timeline-day-events class="story-timeline-events">
+                    {group.events.map((event) => (
+                      <WireEventRow event={event} showDate={false} />
+                    ))}
+                  </div>
+                </div>
+              </section>
             ))}
           </div>
         ) : (
-          <div class="card-surface rounded-2xl p-6 text-sm text-secondary text-center">
-            No updates published for this story yet.
+          <div class="px-6 py-12 text-center space-y-2.5">
+            <p class="text-sm text-secondary">No updates published for this story yet.</p>
+            <button
+              type="button"
+              data-open-submission
+              data-submission-kind="tweet_submission"
+              data-story-arc-id={story.id}
+              data-story-title={story.title}
+              class="text-sm font-medium text-accent-text hover:underline cursor-pointer"
+            >
+              Submit a related post →
+            </button>
           </div>
         )}
+
+        {/* Timeline Footer Cap */}
+        {dayGroups.length > 0 && (
+          <footer class="border-t border-line px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
+            <span class="tabular-nums">
+              Tracking since {formatDisplayDate(story.first_seen_date)}
+            </span>
+            <button
+              type="button"
+              data-open-submission
+              data-submission-kind="tweet_submission"
+              data-story-arc-id={story.id}
+              data-story-title={story.title}
+              class="font-semibold text-accent-text hover:underline cursor-pointer"
+            >
+              + Submit a related post
+            </button>
+          </footer>
+        )}
       </section>
+
+      <div class="lg:col-span-4 lg:sticky lg:top-22 lg:mt-4">
+        <StorySidebar
+          keyPlayers={keyPlayers}
+          otherStories={otherStories}
+        />
+      </div>
     </div>
   )}
 </BaseLayout>
+
+<script>
+  const orderToggle = document.querySelector<HTMLElement>('[data-timeline-order-toggle]');
+  const timelineList = document.querySelector<HTMLElement>('[data-timeline-list]');
+
+  if (orderToggle && timelineList) {
+    let currentOrder: 'desc' | 'asc' = 'desc';
+
+    orderToggle.addEventListener('change', () => {
+      const checked = orderToggle.querySelector<HTMLInputElement>('input[type="radio"]:checked');
+      const nextOrder = checked?.value === 'asc' ? 'asc' : 'desc';
+      if (nextOrder === currentOrder) return;
+      currentOrder = nextOrder;
+
+      // Reverse day groups in main timeline
+      const daySections = Array.from(timelineList.querySelectorAll<HTMLElement>(':scope > [data-timeline-day]'));
+      daySections.reverse().forEach((section) => {
+        const eventsContainer = section.querySelector<HTMLElement>('[data-timeline-day-events]');
+        if (eventsContainer) {
+          const rows = Array.from(eventsContainer.children);
+          rows.reverse().forEach((row) => eventsContainer.appendChild(row));
+        }
+        timelineList.appendChild(section);
+      });
+    });
+  }
+</script>

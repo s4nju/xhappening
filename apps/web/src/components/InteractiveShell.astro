@@ -14,11 +14,23 @@ const turnstileSiteKey = getTurnstileSiteKey();
 ></div>
 
 {/* ==========================================================================
+    0. TOAST NOTIFICATION REGION (Sonner-inspired micro-feedback)
+   ========================================================================== */}
+<div
+  id="xh-toast-region"
+  aria-live="polite"
+  aria-atomic="false"
+  class="fixed bottom-5 left-4 right-4 sm:right-auto sm:left-6 z-[70] flex flex-col gap-2 pointer-events-none items-center sm:items-start"
+></div>
+
+{/* ==========================================================================
     1. SEARCH DIALOG (Cmd/Ctrl+K)
    ========================================================================== */}
 <div
   id="xh-search-backdrop"
-  class="fixed inset-0 z-50 hidden bg-black/45 backdrop-blur-xs p-4 sm:pt-20 flex items-start justify-center"
+  data-state="closed"
+  data-instant="false"
+  class="xh-backdrop fixed inset-0 z-50 hidden backdrop-blur-xs p-4 sm:pt-20 flex items-start justify-center"
   aria-hidden="true"
 >
   <div
@@ -26,7 +38,7 @@ const turnstileSiteKey = getTurnstileSiteKey();
     role="dialog"
     aria-modal="true"
     aria-label="Search stories"
-    class="w-full max-w-xl rounded-2xl border border-line bg-surface overflow-hidden"
+    class="xh-modal-panel w-full max-w-xl rounded-2xl border border-line bg-surface overflow-hidden"
     style="box-shadow: var(--popover-shadow);"
   >
     <div class="flex items-center gap-3 px-4 py-3.5 border-b border-line">
@@ -44,7 +56,7 @@ const turnstileSiteKey = getTurnstileSiteKey();
       <button
         type="button"
         data-search-close
-        class="text-xs text-secondary hover:text-ink px-2 py-1 rounded-full hover:bg-surface-subtle cursor-pointer transition-colors"
+        class="text-xs font-mono-meta text-secondary hover:text-ink px-2 py-1 rounded-full hover:bg-surface-subtle cursor-pointer pressable"
       >
         Esc
       </button>
@@ -59,20 +71,21 @@ const turnstileSiteKey = getTurnstileSiteKey();
 </div>
 
 {/* ==========================================================================
-    2. CALENDAR DATE PICKER POPOVER
+    2. CALENDAR DATE PICKER POPOVER (Origin-aware)
    ========================================================================== */}
 <div
   id="xh-calendar-popover"
   role="dialog"
   aria-label="Pick a date"
-  class="fixed z-40 hidden w-[312px] rounded-2xl border border-line bg-surface p-4"
+  data-state="closed"
+  class="xh-popover fixed z-40 hidden w-[312px] max-w-[calc(100vw-24px)] max-h-[calc(100dvh-24px)] overflow-y-auto rounded-2xl border border-line bg-surface p-4"
   style="box-shadow: var(--popover-shadow);"
 >
   <div class="flex items-center justify-between gap-2 pb-3 mb-3 border-b border-line-subtle">
     <button
       type="button"
       id="xh-cal-prev"
-      class="h-8 w-8 rounded-full hover:bg-surface-subtle text-secondary hover:text-ink inline-flex items-center justify-center cursor-pointer transition-colors"
+      class="h-8 w-8 rounded-full hover:bg-surface-subtle text-secondary hover:text-ink inline-flex items-center justify-center cursor-pointer pressable"
       aria-label="Previous month"
     >
       ‹
@@ -83,7 +96,7 @@ const turnstileSiteKey = getTurnstileSiteKey();
     <button
       type="button"
       id="xh-cal-next"
-      class="h-8 w-8 rounded-full hover:bg-surface-subtle text-secondary hover:text-ink inline-flex items-center justify-center cursor-pointer transition-colors"
+      class="h-8 w-8 rounded-full hover:bg-surface-subtle text-secondary hover:text-ink inline-flex items-center justify-center cursor-pointer pressable"
       aria-label="Next month"
     >
       ›
@@ -100,6 +113,7 @@ const turnstileSiteKey = getTurnstileSiteKey();
       <span class="h-1.5 w-1.5 rounded-full bg-accent"></span>
       Has stories
     </span>
+    <span class="text-[11px] text-muted font-mono-meta">ET editions</span>
   </div>
 </div>
 
@@ -108,7 +122,8 @@ const turnstileSiteKey = getTurnstileSiteKey();
    ========================================================================== */}
 <div
   id="xh-submission-backdrop"
-  class="fixed inset-0 z-50 hidden bg-black/45 backdrop-blur-xs p-4 flex items-center justify-center"
+  data-state="closed"
+  class="xh-backdrop fixed inset-0 z-50 hidden backdrop-blur-xs p-4 flex items-center justify-center"
   aria-hidden="true"
 >
   <div
@@ -116,7 +131,7 @@ const turnstileSiteKey = getTurnstileSiteKey();
     role="dialog"
     aria-modal="true"
     aria-labelledby="xh-submission-title"
-    class="w-full max-w-lg rounded-2xl border border-line bg-surface overflow-hidden max-h-[90dvh] flex flex-col"
+    class="xh-modal-panel w-full max-w-lg rounded-2xl border border-line bg-surface overflow-hidden max-h-[90dvh] flex flex-col"
     style="box-shadow: var(--popover-shadow);"
   >
     <div class="flex items-center justify-between px-5 py-4 border-b border-line-subtle">
@@ -134,7 +149,7 @@ const turnstileSiteKey = getTurnstileSiteKey();
         type="button"
         data-submission-close
         aria-label="Close dialog"
-        class="h-8 w-8 rounded-full hover:bg-surface-subtle text-secondary hover:text-ink inline-flex items-center justify-center cursor-pointer transition-colors"
+        class="h-8 w-8 rounded-full hover:bg-surface-subtle text-secondary hover:text-ink inline-flex items-center justify-center cursor-pointer pressable"
       >
         ✕
       </button>
@@ -142,25 +157,32 @@ const turnstileSiteKey = getTurnstileSiteKey();
 
     <form id="xh-submission-form" class="p-5 space-y-4 overflow-y-auto">
       <input type="hidden" name="event_id" id="xh-sub-event-id" value="" />
+      <input type="hidden" name="story_arc_id" id="xh-sub-story-arc-id" value="" />
 
       <div
-        id="xh-sub-event-context"
+        id="xh-sub-context"
         class="hidden rounded-xl bg-surface-subtle px-3.5 py-2.5 text-xs text-secondary"
       >
-        About: <span id="xh-sub-event-label" class="font-medium text-ink"></span>
+        About <span id="xh-sub-context-label" class="font-medium text-ink"></span>
       </div>
 
-      {/* Mode Switcher */}
-      <div class="grid grid-cols-2 gap-1.5 p-1 rounded-full bg-surface-subtle">
-        <label class="cursor-pointer">
+      {/* Sliding Segmented Mode Switcher */}
+      <div
+        id="xh-sub-mode-track"
+        data-seg-track
+        data-index="0"
+        class="seg-track grid grid-cols-2 p-1 rounded-full bg-surface-subtle"
+      >
+        <span class="seg-thumb" aria-hidden="true"></span>
+        <label class="relative z-10 cursor-pointer">
           <input type="radio" name="kind" value="tweet_submission" checked class="peer sr-only" />
-          <div class="text-xs sm:text-[13px] font-medium text-center py-2 rounded-full text-secondary peer-checked:bg-surface peer-checked:text-ink peer-checked:shadow-xs transition-all">
+          <div class="text-xs sm:text-[13px] font-medium text-center py-2 rounded-full text-secondary peer-checked:text-ink transition-colors">
             Tweet or thread
           </div>
         </label>
-        <label class="cursor-pointer">
+        <label class="relative z-10 cursor-pointer">
           <input type="radio" name="kind" value="error_report" class="peer sr-only" />
-          <div class="text-xs sm:text-[13px] font-medium text-center py-2 rounded-full text-secondary peer-checked:bg-surface peer-checked:text-ink peer-checked:shadow-xs transition-all">
+          <div class="text-xs sm:text-[13px] font-medium text-center py-2 rounded-full text-secondary peer-checked:text-ink transition-colors">
             Report an issue
           </div>
         </label>
@@ -177,10 +199,13 @@ const turnstileSiteKey = getTurnstileSiteKey();
           type="url"
           required
           placeholder="https://x.com/username/status/..."
-          class="w-full bg-bg border border-line px-3.5 py-2.5 text-sm text-ink placeholder:text-muted rounded-xl focus:border-accent focus:outline-none"
+          class="w-full bg-bg border border-line px-3.5 py-2.5 text-sm text-ink placeholder:text-muted rounded-xl focus:border-accent focus:outline-none transition-colors"
         />
-        <div id="xh-sub-url-preview" class="hidden text-xs text-accent-text font-medium flex items-center gap-1.5 pl-1">
-          <span>✓</span>
+        <div
+          id="xh-sub-url-preview"
+          class="hidden text-xs text-accent-text font-medium items-center gap-1.5 pl-1 xh-block-reveal"
+        >
+          <span class="inline-flex h-4 w-4 items-center justify-center rounded-full bg-accent-soft text-[10px]">✓</span>
           <span id="xh-sub-url-preview-text"></span>
         </div>
       </div>
@@ -201,7 +226,7 @@ const turnstileSiteKey = getTurnstileSiteKey();
           <button
             type="button"
             id="xh-sub-add-thread-url"
-            class="text-xs font-medium text-accent-text hover:underline cursor-pointer"
+            class="text-xs font-medium text-accent-text hover:underline cursor-pointer pressable"
           >
             + Add another link
           </button>
@@ -220,8 +245,8 @@ const turnstileSiteKey = getTurnstileSiteKey();
           name="message"
           maxlength="2000"
           rows="3"
-          placeholder="Why is this blowing up? Add quick context if helpful..."
-          class="w-full bg-bg border border-line px-3.5 py-2.5 text-sm text-ink placeholder:text-muted rounded-xl focus:border-accent focus:outline-none resize-none"
+          placeholder="What happened? Add brief factual context if helpful..."
+          class="w-full bg-bg border border-line px-3.5 py-2.5 text-sm text-ink placeholder:text-muted rounded-xl focus:border-accent focus:outline-none resize-none transition-colors"
         ></textarea>
       </div>
 
@@ -235,7 +260,7 @@ const turnstileSiteKey = getTurnstileSiteKey();
           name="reporter_email"
           type="email"
           placeholder="you@email.com"
-          class="w-full bg-bg border border-line px-3.5 py-2.5 text-sm text-ink placeholder:text-muted rounded-xl focus:border-accent focus:outline-none"
+          class="w-full bg-bg border border-line px-3.5 py-2.5 text-sm text-ink placeholder:text-muted rounded-xl focus:border-accent focus:outline-none transition-colors"
         />
       </div>
 
@@ -246,7 +271,7 @@ const turnstileSiteKey = getTurnstileSiteKey();
             id="xh-turnstile-widget"
             class="cf-turnstile"
             data-sitekey={turnstileSiteKey}
-            data-theme="auto"
+            data-theme="dark"
           ></div>
         </div>
       )}
@@ -257,19 +282,111 @@ const turnstileSiteKey = getTurnstileSiteKey();
         <button
           type="button"
           data-submission-close
-          class="text-sm font-medium px-4 py-2 rounded-full text-secondary hover:text-ink hover:bg-surface-subtle cursor-pointer transition-colors"
+          class="text-sm font-medium px-4 py-2 rounded-full text-secondary hover:text-ink hover:bg-surface-subtle cursor-pointer pressable"
         >
           Cancel
         </button>
         <button
           type="submit"
           id="xh-sub-submit"
-          class="text-sm font-semibold px-5 py-2 rounded-full bg-accent hover:bg-accent-hover text-white cursor-pointer transition-colors"
+          class="text-sm font-semibold px-5 py-2 rounded-full border border-line text-accent-text hover:text-ink cursor-pointer pressable inline-flex items-center gap-2"
         >
           Submit tweet
         </button>
       </div>
     </form>
+  </div>
+</div>
+
+{/* ==========================================================================
+    4. MEDIA LIGHTBOX MODAL (Receipt image zoom)
+   ========================================================================== */}
+<div
+  id="xh-lightbox-backdrop"
+  data-state="closed"
+  class="xh-backdrop fixed inset-0 z-[60] hidden backdrop-blur-sm p-4 sm:p-8 flex items-center justify-center"
+  aria-hidden="true"
+>
+  <div
+    id="xh-lightbox-dialog"
+    role="dialog"
+    aria-modal="true"
+    aria-label="Inspect post media"
+    class="xh-modal-panel relative max-w-4xl w-full flex flex-col items-center gap-3"
+  >
+    <button
+      type="button"
+      data-lightbox-close
+      aria-label="Close image preview"
+      class="self-end h-9 w-9 rounded-full border border-line bg-surface/90 text-ink hover:bg-surface-hover inline-flex items-center justify-center cursor-pointer pressable"
+    >
+      ✕
+    </button>
+    <img
+      id="xh-lightbox-img"
+      src=""
+      alt=""
+      class="max-h-[78dvh] max-w-full rounded-2xl border border-line bg-black object-contain"
+      style="box-shadow: var(--popover-shadow);"
+    />
+    <p id="xh-lightbox-caption" class="text-xs font-medium text-white/90 bg-black/70 px-3 py-1 rounded-full"></p>
+  </div>
+</div>
+
+{/* ==========================================================================
+    5. KEYBOARD SHORTCUTS CHEAT-SHEET MODAL (?)
+   ========================================================================== */}
+<div
+  id="xh-shortcuts-backdrop"
+  data-state="closed"
+  class="xh-backdrop fixed inset-0 z-50 hidden backdrop-blur-xs p-4 flex items-center justify-center"
+  aria-hidden="true"
+>
+  <div
+    id="xh-shortcuts-dialog"
+    role="dialog"
+    aria-modal="true"
+    aria-label="Keyboard shortcuts"
+    class="xh-modal-panel w-full max-w-sm rounded-2xl border border-line bg-surface overflow-hidden"
+    style="box-shadow: var(--popover-shadow);"
+  >
+    <div class="flex items-center justify-between px-5 py-3.5 border-b border-line-subtle">
+      <h3 class="font-display text-sm font-bold text-ink">Keyboard shortcuts</h3>
+      <button
+        type="button"
+        data-shortcuts-close
+        aria-label="Close shortcuts"
+        class="h-7 w-7 rounded-full hover:bg-surface-subtle text-secondary hover:text-ink inline-flex items-center justify-center cursor-pointer pressable"
+      >
+        ✕
+      </button>
+    </div>
+    <div class="p-4 space-y-2.5 text-xs">
+      <div class="flex items-center justify-between py-1">
+        <span class="text-secondary">Next story</span>
+        <kbd class="rounded border border-line bg-surface-subtle px-1.5 py-0.5 font-mono-meta text-[11px] text-ink">K</kbd>
+      </div>
+      <div class="flex items-center justify-between py-1">
+        <span class="text-secondary">Previous story</span>
+        <kbd class="rounded border border-line bg-surface-subtle px-1.5 py-0.5 font-mono-meta text-[11px] text-ink">J</kbd>
+      </div>
+      <div class="flex items-center justify-between py-1">
+        <span class="text-secondary">Open focused story</span>
+        <kbd class="rounded border border-line bg-surface-subtle px-1.5 py-0.5 font-mono-meta text-[11px] text-ink">Enter</kbd>
+      </div>
+      <div class="flex items-center justify-between py-1">
+        <span class="text-secondary">Save focused story</span>
+        <kbd class="rounded border border-line bg-surface-subtle px-1.5 py-0.5 font-mono-meta text-[11px] text-ink">B</kbd>
+      </div>
+      <div class="flex items-center justify-between py-1">
+        <span class="text-secondary">Copy focused story link</span>
+        <kbd class="rounded border border-line bg-surface-subtle px-1.5 py-0.5 font-mono-meta text-[11px] text-ink">C</kbd>
+      </div>
+      <div class="flex items-center justify-between py-1">
+        <span class="text-secondary">Search stories &amp; @handles</span>
+        <kbd data-shortcut-kbd class="rounded border border-line bg-surface-subtle px-1.5 py-0.5 font-mono-meta text-[11px] text-ink">⌘K</kbd>
+      </div>
+    </div>
   </div>
 </div>
 
@@ -280,82 +397,186 @@ const turnstileSiteKey = getTurnstileSiteKey();
 <script>
   import { announce, bindLayer } from '@ui-sdk/core';
   import { registerShortcut } from '@ui-sdk/core/shortcuts';
+  import { getCategorySlug, getEditionHref } from '@/lib/constants';
 
   const configEl = document.getElementById('xh-client-config');
   const API_URL = configEl?.dataset.apiUrl || 'http://localhost:8787';
+  const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-  // ---------------------------------------------------------------------------
-  // 0. Theme Toggle (Light / Dark Mode)
-  // ---------------------------------------------------------------------------
-  function syncThemeIcons(theme: 'light' | 'dark') {
-    document.querySelectorAll('[data-theme-icon-sun]').forEach((el) => {
-      el.classList.toggle('hidden', theme !== 'dark');
-    });
-    document.querySelectorAll('[data-theme-icon-moon]').forEach((el) => {
-      el.classList.toggle('hidden', theme === 'dark');
-    });
-    document.querySelectorAll<HTMLButtonElement>('[data-theme-toggle]').forEach((btn) => {
-      btn.setAttribute(
-        'aria-label',
-        theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode',
-      );
-      btn.setAttribute(
-        'title',
-        theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode',
-      );
+  function escapeHtml(text: string): string {
+    return text
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  function isEditableElement(target: EventTarget | null): boolean {
+    if (!(target instanceof HTMLElement)) return false;
+    const tag = target.tagName;
+    return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable;
+  }
+
+  // Platform-aware Cmd+K / Ctrl K label
+  const isApple = /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent);
+  if (!isApple) {
+    document.querySelectorAll('[data-shortcut-kbd]').forEach((el) => {
+      el.textContent = 'Ctrl K';
     });
   }
 
-  function applyTheme(theme: 'light' | 'dark') {
-    document.documentElement.dataset.theme = theme;
-    document.documentElement.classList.toggle('dark', theme === 'dark');
-    try {
-      localStorage.setItem('xh-theme', theme);
-    } catch {
-      // Ignore storage errors
+  // ---------------------------------------------------------------------------
+  // 0A. Sonner-inspired Toast Micro-Feedback
+  // ---------------------------------------------------------------------------
+  const toastRegion = document.getElementById('xh-toast-region');
+
+  function showToast(message: string, tone: 'neutral' | 'success' | 'accent' | 'danger' = 'neutral') {
+    if (!toastRegion) return;
+    while (toastRegion.children.length >= 3) {
+      toastRegion.firstElementChild?.remove();
     }
-    syncThemeIcons(theme);
+
+    const dotClass =
+      tone === 'success'
+        ? 'bg-[var(--x-green)]'
+        : tone === 'accent'
+          ? 'bg-accent'
+          : tone === 'danger'
+            ? 'bg-[var(--x-red)]'
+            : 'bg-ink';
+
+    const el = document.createElement('div');
+    el.className =
+      'xh-toast-item pointer-events-auto inline-flex items-center gap-2.5 rounded-full border border-line bg-surface/95 backdrop-blur-md px-3.5 py-2 text-xs font-medium text-ink max-w-xs';
+    el.style.boxShadow = 'var(--popover-shadow)';
+    el.setAttribute('data-state', 'closed');
+    el.innerHTML = `<span class="h-2 w-2 rounded-full shrink-0 ${dotClass}" aria-hidden="true"></span><span class="truncate">${escapeHtml(message)}</span>`;
+    toastRegion.appendChild(el);
+
+    requestAnimationFrame(() => {
+      el.setAttribute('data-state', 'open');
+    });
+
+    let remaining = 2300;
+    let startedAt = Date.now();
+    let timer = window.setTimeout(dismiss, remaining);
+
+    function dismiss() {
+      el.setAttribute('data-state', 'closing');
+      window.setTimeout(() => el.remove(), 180);
+    }
+
+    el.addEventListener('pointerenter', () => {
+      window.clearTimeout(timer);
+      remaining = Math.max(400, remaining - (Date.now() - startedAt));
+    });
+
+    el.addEventListener('pointerleave', () => {
+      startedAt = Date.now();
+      timer = window.setTimeout(dismiss, remaining);
+    });
+
+    el.addEventListener('click', () => {
+      window.clearTimeout(timer);
+      dismiss();
+    });
   }
 
-  const initialTheme = document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';
-  syncThemeIcons(initialTheme);
+  // ---------------------------------------------------------------------------
+  // 0B. Header Scroll Progress Bar (GPU scaleX)
+  // ---------------------------------------------------------------------------
+  const progressBar = document.querySelector<HTMLElement>('[data-scroll-progress]');
+  if (progressBar) {
+    let rafId = 0;
+    const updateProgress = () => {
+      rafId = 0;
+      const maxScroll = document.documentElement.scrollHeight - window.innerHeight;
+      const ratio = maxScroll > 20 ? Math.min(1, Math.max(0, window.scrollY / maxScroll)) : 0;
+      progressBar.style.transform = `scaleX(${ratio})`;
+    };
+    window.addEventListener(
+      'scroll',
+      () => {
+        if (!rafId) rafId = requestAnimationFrame(updateProgress);
+      },
+      { passive: true },
+    );
+    window.addEventListener('resize', updateProgress, { passive: true });
+    updateProgress();
+  }
 
-  document.querySelectorAll<HTMLButtonElement>('[data-theme-toggle]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const current = document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';
-      const next = current === 'dark' ? 'light' : 'dark';
-      applyTheme(next);
-      announce(`Switched to ${next} mode`);
-    });
+  // ---------------------------------------------------------------------------
+  // 0D. Segmented Control Sliding Thumb Sync
+  // ---------------------------------------------------------------------------
+  function syncSegTrack(track: HTMLElement) {
+    const radios = Array.from(track.querySelectorAll<HTMLInputElement>('input[type="radio"]'));
+    const checkedIdx = radios.findIndex((r) => r.checked);
+    track.dataset.index = String(checkedIdx >= 0 ? checkedIdx : 0);
+  }
+
+  document.querySelectorAll<HTMLElement>('[data-seg-track]').forEach((track) => {
+    syncSegTrack(track);
+    track.addEventListener('change', () => syncSegTrack(track));
   });
 
   // ---------------------------------------------------------------------------
-  // 1. Local Timezone Conversion for Timestamps
+  // 1. Local Timezone Conversion & Live Relative Sweep Tick
   // ---------------------------------------------------------------------------
+  const shortLocalFmt = new Intl.DateTimeFormat(undefined, {
+    month: 'short',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+  });
+  const fullLocalFmt = new Intl.DateTimeFormat(undefined, {
+    dateStyle: 'full',
+    timeStyle: 'short',
+  });
+
   function hydrateLocalTimestamps() {
-    const els = document.querySelectorAll<HTMLTimeElement>('time[data-local-time]');
-    const fmt = new Intl.DateTimeFormat(undefined, {
-      month: 'short',
-      day: 'numeric',
-      hour: 'numeric',
-      minute: '2-digit',
-    });
-    els.forEach((el) => {
+    document.querySelectorAll<HTMLTimeElement>('time[data-local-time]').forEach((el) => {
       const iso = el.dataset.localTime;
       if (!iso) return;
       const dt = new Date(iso);
       if (Number.isNaN(dt.getTime())) return;
-      el.textContent = fmt.format(dt);
+      el.textContent = shortLocalFmt.format(dt);
+      if (!el.title) el.title = fullLocalFmt.format(dt);
     });
   }
+
+  function formatRelativeClient(iso: string): string {
+    const diffMs = Date.now() - new Date(iso).getTime();
+    if (!Number.isFinite(diffMs) || diffMs < 0) return 'Just now';
+    const mins = Math.floor(diffMs / 60000);
+    if (mins < 1) return 'Just now';
+    if (mins < 60) return `${mins}m ago`;
+    const hrs = Math.floor(mins / 60);
+    if (hrs < 24) return `${hrs}h ago`;
+    return `${Math.floor(hrs / 24)}d ago`;
+  }
+
+  function refreshRelativeTimes() {
+    document.querySelectorAll<HTMLElement>('[data-relative-time]').forEach((el) => {
+      const iso = el.dataset.relativeTime;
+      if (!iso) return;
+      el.textContent = formatRelativeClient(iso);
+    });
+  }
+
   hydrateLocalTimestamps();
+  refreshRelativeTimes();
+  window.setInterval(refreshRelativeTimes, 60_000);
 
   // ---------------------------------------------------------------------------
-  // 2. Category Bar Keyboard Navigation
+  // 2. Category Bar Keyboard Navigation + Magnetic Hover Pill
   // ---------------------------------------------------------------------------
   const tabNav = document.querySelector<HTMLElement>('[data-category-tabs]');
   if (tabNav) {
+    const tabList = tabNav.querySelector<HTMLElement>('[data-cat-tablist]');
+    const hoverPill = tabNav.querySelector<HTMLElement>('[data-cat-hover-pill]');
     const tabs = Array.from(tabNav.querySelectorAll<HTMLAnchorElement>('[data-tab-item]'));
+    const supportsHover = window.matchMedia('(hover: hover) and (pointer: fine)').matches;
+
     tabs.forEach((tab, idx) => {
       tab.addEventListener('keydown', (e) => {
         let nextIdx = -1;
@@ -368,7 +589,325 @@ const turnstileSiteKey = getTurnstileSiteKey();
           tabs[nextIdx]?.focus();
         }
       });
+
+      if (supportsHover && hoverPill) {
+        tab.addEventListener('pointerenter', () => {
+          if (tab.getAttribute('aria-selected') === 'true') {
+            hoverPill.style.opacity = '0';
+            return;
+          }
+          hoverPill.style.width = `${tab.offsetWidth}px`;
+          hoverPill.style.height = `${tab.offsetHeight}px`;
+          hoverPill.style.transform = `translateX(${tab.offsetLeft}px)`;
+          hoverPill.style.opacity = '1';
+        });
+      }
     });
+
+    if (supportsHover && tabList && hoverPill) {
+      tabList.addEventListener('pointerleave', () => {
+        hoverPill.style.opacity = '0';
+      });
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // 2B. Saved Stories (Bookmarks)
+  // ---------------------------------------------------------------------------
+  interface SavedStory {
+    slug: string;
+    title: string;
+    date: string;
+  }
+
+  const SAVED_KEY = 'xh-saved-stories-v1';
+
+  function loadSavedStories(): SavedStory[] {
+    try {
+      const raw = localStorage.getItem(SAVED_KEY);
+      if (!raw) return [];
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed.slice(0, 30) : [];
+    } catch {
+      return [];
+    }
+  }
+
+  function persistSavedStories(items: SavedStory[]) {
+    try {
+      localStorage.setItem(SAVED_KEY, JSON.stringify(items.slice(0, 30)));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }
+
+  function syncBookmarkUI() {
+    const saved = loadSavedStories();
+    const savedMap = new Map(saved.map((item) => [item.slug, item]));
+
+    document.querySelectorAll<HTMLButtonElement>('[data-bookmark-btn]').forEach((btn) => {
+      const slug = btn.dataset.bookmarkSlug || '';
+      const isSaved = savedMap.has(slug);
+      btn.setAttribute('aria-pressed', isSaved ? 'true' : 'false');
+      btn.setAttribute('aria-label', isSaved ? 'Remove from saved stories' : 'Save story for later');
+      btn.querySelector('[data-bookmark-outline]')?.classList.toggle('hidden', isSaved);
+      btn.querySelector('[data-bookmark-solid]')?.classList.toggle('hidden', !isSaved);
+      const label = btn.querySelector('[data-bookmark-label]');
+      if (label) label.textContent = isSaved ? 'Saved' : 'Save';
+    });
+
+    // Update sidebar Saved for Later card
+    document.querySelectorAll<HTMLElement>('[data-saved-sidebar]').forEach((section) => {
+      const countEl = section.querySelector('[data-saved-count]');
+      const listEl = section.querySelector('[data-saved-list]');
+      if (!listEl) return;
+
+      if (saved.length === 0) {
+        section.classList.add('hidden');
+        listEl.innerHTML = '';
+        return;
+      }
+
+      section.classList.remove('hidden');
+      if (countEl) countEl.textContent = String(saved.length);
+
+      listEl.innerHTML = saved
+        .slice(0, 6)
+        .map(
+          (item) => `
+          <li class="flex items-center justify-between gap-2 px-4 py-3 hover:bg-surface-hover dark:hover:bg-white/5 transition-colors">
+            <a
+              href="/event/${encodeURIComponent(item.slug)}"
+              class="flex-1 min-w-0 text-sm font-bold leading-snug text-ink hover:underline line-clamp-2"
+            >
+              ${escapeHtml(item.title)}
+            </a>
+            <button
+              type="button"
+              data-saved-remove="${escapeHtml(item.slug)}"
+              aria-label="Remove saved story"
+              title="Remove"
+              class="size-7 rounded-full text-secondary hover:text-ink hover:bg-surface-subtle inline-flex items-center justify-center shrink-0 cursor-pointer transition-colors"
+            >
+              ✕
+            </button>
+          </li>`,
+        )
+        .join('');
+    });
+  }
+
+  function toggleBookmarkForButton(btn: HTMLButtonElement) {
+    const slug = btn.dataset.bookmarkSlug || '';
+    const title = btn.dataset.bookmarkTitle || slug;
+    const date = btn.dataset.bookmarkDate || '';
+    if (!slug) return;
+
+    const current = loadSavedStories();
+    const existsIdx = current.findIndex((item) => item.slug === slug);
+    if (existsIdx >= 0) {
+      current.splice(existsIdx, 1);
+      persistSavedStories(current);
+      syncBookmarkUI();
+      showToast('Removed from saved', 'neutral');
+    } else {
+      current.unshift({ slug, title, date });
+      persistSavedStories(current);
+      syncBookmarkUI();
+      const solidIcon = btn.querySelector<HTMLElement>('[data-bookmark-solid]');
+      if (solidIcon) {
+        solidIcon.classList.remove('bookmark-pop');
+        void solidIcon.offsetWidth;
+        solidIcon.classList.add('bookmark-pop');
+      }
+      showToast('Saved for later', 'accent');
+    }
+  }
+
+  syncBookmarkUI();
+  window.addEventListener('xh:blocks-updated', () => {
+    syncBookmarkUI();
+    hydrateLocalTimestamps();
+  });
+
+  // ---------------------------------------------------------------------------
+  // 2C. Clipboard Copy Helper with Icon Morph Feedback
+  // ---------------------------------------------------------------------------
+  async function copyToClipboard(text: string): Promise<boolean> {
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(text);
+        return true;
+      }
+    } catch {
+      // Fallback below
+    }
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      const ok = document.execCommand('copy');
+      ta.remove();
+      return ok;
+    } catch {
+      return false;
+    }
+  }
+
+  async function triggerCopyButton(btn: HTMLButtonElement, text: string, toastMsg: string) {
+    const ok = await copyToClipboard(text);
+    if (!ok) {
+      showToast('Couldn’t copy to clipboard', 'danger');
+      return;
+    }
+
+    const copyIcon = btn.querySelector<HTMLElement>('[data-copy-icon]');
+    const checkIcon = btn.querySelector<HTMLElement>('[data-check-icon]');
+    const label = btn.querySelector<HTMLElement>('[data-copy-label]');
+    const prevLabel = label?.textContent || '';
+
+    copyIcon?.classList.add('icon-morph-hidden');
+    checkIcon?.classList.remove('icon-morph-hidden');
+    if (label) label.textContent = 'Copied';
+
+    showToast(toastMsg, 'success');
+
+    const prevTimer = Number(btn.dataset.copyTimer || 0);
+    if (prevTimer) window.clearTimeout(prevTimer);
+    const timer = window.setTimeout(() => {
+      copyIcon?.classList.remove('icon-morph-hidden');
+      checkIcon?.classList.add('icon-morph-hidden');
+      if (label && prevLabel) label.textContent = prevLabel;
+    }, 1600);
+    btn.dataset.copyTimer = String(timer);
+  }
+
+  // ---------------------------------------------------------------------------
+  // 2D. Delegated Micro-Interaction Click Handlers (Feed, Detail, Sidebar)
+  // ---------------------------------------------------------------------------
+  document.addEventListener('click', (e) => {
+    const target = e.target as HTMLElement | null;
+    if (!target) return;
+
+    // In-card Quick Brief accordion toggle
+    const briefBtn = target.closest<HTMLButtonElement>('[data-quick-brief-toggle]');
+    if (briefBtn) {
+      const card = briefBtn.closest<HTMLElement>('[data-story-card]');
+      const panel = card?.querySelector<HTMLElement>('[data-quick-brief-panel]');
+      const chevron = briefBtn.querySelector<HTMLElement>('[data-brief-chevron]');
+      const labelEl = briefBtn.querySelector<HTMLElement>('[data-brief-label]');
+      if (!panel) return;
+
+      const isOpen = panel.getAttribute('data-open') === 'true';
+      const nextOpen = !isOpen;
+      panel.setAttribute('data-open', nextOpen ? 'true' : 'false');
+      panel.setAttribute('aria-hidden', nextOpen ? 'false' : 'true');
+      briefBtn.setAttribute('aria-expanded', nextOpen ? 'true' : 'false');
+      chevron?.classList.toggle('rotate-180', nextOpen);
+
+      if (labelEl) {
+        if (!briefBtn.dataset.closedLabel) {
+          briefBtn.dataset.closedLabel = labelEl.textContent || 'Quick brief';
+        }
+        labelEl.textContent = nextOpen ? 'Hide brief' : briefBtn.dataset.closedLabel;
+      }
+      return;
+    }
+
+    // Bookmark / Save toggle
+    const bookmarkBtn = target.closest<HTMLButtonElement>('[data-bookmark-btn]');
+    if (bookmarkBtn) {
+      toggleBookmarkForButton(bookmarkBtn);
+      return;
+    }
+
+    // Sidebar Saved item remove / clear
+    const savedRemoveBtn = target.closest<HTMLButtonElement>('[data-saved-remove]');
+    if (savedRemoveBtn) {
+      const slug = savedRemoveBtn.dataset.savedRemove || '';
+      const next = loadSavedStories().filter((item) => item.slug !== slug);
+      persistSavedStories(next);
+      syncBookmarkUI();
+      showToast('Removed from saved', 'neutral');
+      return;
+    }
+
+    const savedClearBtn = target.closest<HTMLButtonElement>('[data-saved-clear]');
+    if (savedClearBtn) {
+      persistSavedStories([]);
+      syncBookmarkUI();
+      showToast('Cleared saved stories', 'neutral');
+      return;
+    }
+
+    // Copy story link
+    const copyLinkBtn = target.closest<HTMLButtonElement>('[data-copy-link]');
+    if (copyLinkBtn) {
+      const path = copyLinkBtn.dataset.copyLink || '';
+      const fullUrl = path.startsWith('http') ? path : `${window.location.origin}${path}`;
+      const toastMsg = copyLinkBtn.dataset.copyToast || 'Story link copied';
+      void triggerCopyButton(copyLinkBtn, fullUrl, toastMsg);
+      return;
+    }
+
+    // Copy quote text
+    const copyTextBtn = target.closest<HTMLButtonElement>('[data-copy-text]');
+    if (copyTextBtn) {
+      const text = copyTextBtn.dataset.copyText || '';
+      const toastMsg = copyTextBtn.dataset.copyToast || 'Copied to clipboard';
+      void triggerCopyButton(copyTextBtn, text, toastMsg);
+      return;
+    }
+
+    // Media Lightbox trigger
+    const lightboxTrigger = target.closest<HTMLElement>('[data-lightbox-src]');
+    if (lightboxTrigger) {
+      const src = lightboxTrigger.dataset.lightboxSrc || '';
+      const caption = lightboxTrigger.dataset.lightboxCaption || '';
+      if (src) openLightbox(src, caption);
+      return;
+    }
+
+    // Open shortcuts modal trigger
+    if (target.closest('[data-open-shortcuts]')) {
+      openShortcuts();
+      return;
+    }
+  });
+
+  // ---------------------------------------------------------------------------
+  // Animated Layer Helpers
+  // ---------------------------------------------------------------------------
+  function showAnimatedLayer(el: HTMLElement, instant = false) {
+    el.dataset.instant = instant ? 'true' : 'false';
+    el.classList.remove('hidden');
+    el.setAttribute('aria-hidden', 'false');
+    if (instant) {
+      el.setAttribute('data-state', 'open');
+    } else {
+      el.setAttribute('data-state', 'closed');
+      requestAnimationFrame(() => {
+        el.setAttribute('data-state', 'open');
+      });
+    }
+  }
+
+  function hideAnimatedLayer(el: HTMLElement, instant = false) {
+    el.dataset.instant = instant ? 'true' : 'false';
+    el.setAttribute('data-state', 'closed');
+    el.setAttribute('aria-hidden', 'true');
+    if (instant || prefersReducedMotion) {
+      el.classList.add('hidden');
+    } else {
+      window.setTimeout(() => {
+        if (el.getAttribute('data-state') === 'closed') {
+          el.classList.add('hidden');
+        }
+      }, 200);
+    }
   }
 
   // ---------------------------------------------------------------------------
@@ -383,50 +922,46 @@ const turnstileSiteKey = getTurnstileSiteKey();
   let searchActiveIdx = -1;
   let searchTimer: number | null = null;
 
-  function escapeHtml(text: string): string {
-    return text
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;');
+  function isSearchOpen(): boolean {
+    return searchBackdrop?.getAttribute('data-state') === 'open';
   }
 
-  function closeSearch() {
-    if (!searchBackdrop) return;
-    searchBackdrop.classList.add('hidden');
-    searchBackdrop.setAttribute('aria-hidden', 'true');
+  function closeSearch(instant = false) {
+    if (!searchBackdrop || !isSearchOpen()) return;
+    hideAnimatedLayer(searchBackdrop, instant);
     searchCleanup?.();
     searchCleanup = null;
   }
 
-  function openSearch() {
+  function openSearch(instant = false) {
     if (!searchBackdrop || !searchDialog) return;
-    closeCalendar();
-    closeSubmission();
-    searchBackdrop.classList.remove('hidden');
-    searchBackdrop.setAttribute('aria-hidden', 'false');
+    closeCalendar(true);
+    closeSubmission(true);
+    closeLightbox(true);
+    closeShortcuts(true);
+    showAnimatedLayer(searchBackdrop, instant);
     searchCleanup?.();
     searchCleanup = bindLayer(searchDialog, {
       modal: true,
-      onDismiss: () => closeSearch(),
+      onDismiss: () => closeSearch(instant),
     });
-    setTimeout(() => {
+    requestAnimationFrame(() => {
       searchInput?.focus();
       searchInput?.select();
-    }, 10);
+    });
   }
 
   registerShortcut('mod+k', (e) => {
     e.preventDefault();
-    if (searchBackdrop?.classList.contains('hidden')) openSearch();
-    else closeSearch();
+    if (!isSearchOpen()) openSearch(true);
+    else closeSearch(true);
   });
 
   document.querySelectorAll('[data-search-trigger]').forEach((btn) => {
-    btn.addEventListener('click', openSearch);
+    btn.addEventListener('click', () => openSearch(false));
   });
   document.querySelectorAll('[data-search-close]').forEach((btn) => {
-    btn.addEventListener('click', closeSearch);
+    btn.addEventListener('click', () => closeSearch(false));
   });
 
   function updateSearchHighlight() {
@@ -474,7 +1009,8 @@ const turnstileSiteKey = getTurnstileSiteKey();
 
     searchTimer = window.setTimeout(async () => {
       if (!searchResults) return;
-      searchResults.innerHTML = '<div class="p-6 text-center text-sm text-secondary">Searching...</div>';
+      searchResults.innerHTML =
+        '<div class="p-6 flex items-center justify-center gap-2 text-sm text-secondary"><span class="h-3.5 w-3.5 rounded-full border-2 border-line border-t-accent animate-spin"></span><span>Searching...</span></div>';
       try {
         const res = await fetch(`${API_URL}/v1/search?q=${encodeURIComponent(q)}`);
         if (!res.ok) throw new Error('Search request failed');
@@ -514,7 +1050,7 @@ const turnstileSiteKey = getTurnstileSiteKey();
                   (ent) => `
                 <a data-search-item href="/who/${encodeURIComponent(ent.slug)}" class="flex items-center justify-between px-3 py-2.5 hover:bg-surface-subtle rounded-xl transition-colors">
                   <span class="text-sm font-medium text-ink">${escapeHtml(ent.name)}</span>
-                  ${ent.x_handle ? `<span class="text-xs text-accent-text">${escapeHtml(ent.x_handle)}</span>` : ''}
+                  ${ent.x_handle ? `<span class="text-xs text-accent-text font-mono-meta">${escapeHtml(ent.x_handle)}</span>` : ''}
                 </a>`,
                 )
                 .join('')}
@@ -530,7 +1066,7 @@ const turnstileSiteKey = getTurnstileSiteKey();
                   (st) => `
                 <a data-search-item href="/story/${encodeURIComponent(st.slug)}" class="flex items-center justify-between px-3 py-2.5 hover:bg-surface-subtle rounded-xl transition-colors">
                   <span class="text-sm font-medium text-ink">${escapeHtml(st.title)}</span>
-                  <span class="text-xs text-secondary">Day ${st.day_count}</span>
+                  <span class="text-xs text-secondary font-mono-meta">Day ${st.day_count}</span>
                 </a>`,
                 )
                 .join('')}
@@ -568,7 +1104,7 @@ const turnstileSiteKey = getTurnstileSiteKey();
   });
 
   // ---------------------------------------------------------------------------
-  // 4. Calendar Date Picker Popover
+  // 4. Calendar Date Picker Popover (Origin-Aware Scaling)
   // ---------------------------------------------------------------------------
   const calTriggers = Array.from(
     document.querySelectorAll<HTMLButtonElement>('[data-calendar-trigger]'),
@@ -580,6 +1116,7 @@ const turnstileSiteKey = getTurnstileSiteKey();
   const calNext = document.getElementById('xh-cal-next');
 
   let calCleanup: (() => void) | null = null;
+  let calAnchor: HTMLButtonElement | null = null;
   let archiveDateMap: Map<string, number> | null = null;
   let calYear = new Date().getFullYear();
   let calMonth = new Date().getMonth();
@@ -593,10 +1130,15 @@ const turnstileSiteKey = getTurnstileSiteKey();
     }
   }
 
-  function closeCalendar() {
-    if (!calPopover) return;
-    calPopover.classList.add('hidden');
-    calTriggers.forEach((t) => t.setAttribute('aria-expanded', 'false'));
+  function isCalendarOpen(): boolean {
+    return calPopover?.getAttribute('data-state') === 'open';
+  }
+
+  function closeCalendar(instant = false) {
+    if (!calPopover || !isCalendarOpen()) return;
+    hideAnimatedLayer(calPopover, instant);
+    calAnchor?.setAttribute('aria-expanded', 'false');
+    calAnchor = null;
     calCleanup?.();
     calCleanup = null;
   }
@@ -633,6 +1175,7 @@ const turnstileSiteKey = getTurnstileSiteKey();
 
     const firstWeekday = new Date(Date.UTC(calYear, calMonth, 1)).getUTCDay();
     const daysInMonth = new Date(Date.UTC(calYear, calMonth + 1, 0)).getUTCDate();
+    const category = getCategorySlug(calAnchor?.dataset.calendarCategory);
     const cells: string[] = [];
 
     for (let i = 0; i < firstWeekday; i++) {
@@ -647,9 +1190,9 @@ const turnstileSiteKey = getTurnstileSiteKey();
       if (count > 0) {
         cells.push(`
           <a
-            href="/day/${iso}"
+            href="${getEditionHref(iso, category)}"
             title="${iso}: ${count} stories"
-            class="h-9 flex flex-col items-center justify-center rounded-xl text-xs tabular-nums transition-colors ${
+            class="h-9 flex flex-col items-center justify-center rounded-xl text-xs tabular-nums pressable ${
               isSelected
                 ? 'bg-accent text-white font-semibold'
                 : 'text-ink hover:bg-surface-subtle font-medium'
@@ -667,24 +1210,39 @@ const turnstileSiteKey = getTurnstileSiteKey();
     }
 
     calGrid.innerHTML = cells.join('');
+
+    if (calPopover && calAnchor) {
+      const rect = calAnchor.getBoundingClientRect();
+      const width = calPopover.offsetWidth;
+      const height = calPopover.offsetHeight;
+      const center = rect.left + rect.width / 2;
+      const left = Math.max(12, Math.min(window.innerWidth - width - 12, center - width / 2));
+      const above = rect.bottom + 8 + height > window.innerHeight - 12 && rect.top - 8 - height >= 12;
+      const top = above ? rect.top - 8 - height : rect.bottom + 8;
+      const originX = Math.max(20, Math.min(width - 20, center - left));
+
+      calPopover.style.left = `${left}px`;
+      calPopover.style.top = `${Math.max(12, Math.min(window.innerHeight - height - 12, top))}px`;
+      calPopover.style.setProperty('--popover-origin', `${originX}px ${above ? 'bottom' : 'top'}`);
+    }
   }
 
   async function openCalendar(anchor: HTMLButtonElement) {
     if (!calPopover) return;
-    closeSearch();
-    closeSubmission();
-    const rect = anchor.getBoundingClientRect();
-    const left = Math.min(window.innerWidth - 324, Math.max(12, rect.left - 100));
-    const top = Math.min(window.innerHeight - 360, rect.bottom + 8);
-    calPopover.style.left = `${left}px`;
-    calPopover.style.top = `${top}px`;
-    calPopover.classList.remove('hidden');
+    closeSearch(true);
+    closeSubmission(true);
+    closeLightbox(true);
+    closeShortcuts(true);
+
+    calAnchor = anchor;
+    showAnimatedLayer(calPopover, false);
     anchor.setAttribute('aria-expanded', 'true');
+    renderCalendarGrid();
 
     calCleanup?.();
     calCleanup = bindLayer(calPopover, {
-      contains: (node) => calTriggers.some((t) => t.contains(node)),
-      onDismiss: () => closeCalendar(),
+      contains: (node) => calTriggers.some((t) => t.contains(node)) || anchor.contains(node),
+      onDismiss: () => closeCalendar(false),
     });
 
     await ensureArchiveDates();
@@ -692,11 +1250,12 @@ const turnstileSiteKey = getTurnstileSiteKey();
     announce('Calendar opened');
   }
 
-  calTriggers.forEach((trigger) => {
-    trigger.addEventListener('click', () => {
-      if (calPopover?.classList.contains('hidden')) void openCalendar(trigger);
-      else closeCalendar();
-    });
+  document.addEventListener('click', (event) => {
+    if (!(event.target instanceof Element)) return;
+    const trigger = event.target.closest<HTMLButtonElement>('[data-calendar-trigger], [data-open-calendar-proxy]');
+    if (!trigger) return;
+    if (!isCalendarOpen()) void openCalendar(trigger);
+    else closeCalendar(false);
   });
 
   calPrev?.addEventListener('click', () => {
@@ -724,9 +1283,11 @@ const turnstileSiteKey = getTurnstileSiteKey();
   const subDialog = document.getElementById('xh-submission-dialog');
   const subTitle = document.getElementById('xh-submission-title');
   const subForm = document.getElementById('xh-submission-form') as HTMLFormElement | null;
+  const subModeTrack = document.getElementById('xh-sub-mode-track');
   const subEventId = document.getElementById('xh-sub-event-id') as HTMLInputElement | null;
-  const subEventCtx = document.getElementById('xh-sub-event-context');
-  const subEventLabel = document.getElementById('xh-sub-event-label');
+  const subStoryArcId = document.getElementById('xh-sub-story-arc-id') as HTMLInputElement | null;
+  const subContext = document.getElementById('xh-sub-context');
+  const subContextLabel = document.getElementById('xh-sub-context-label');
   const subUrlInput = document.getElementById('xh-sub-url') as HTMLInputElement | null;
   const subUrlLabel = document.getElementById('xh-sub-url-label');
   const subUrlPreview = document.getElementById('xh-sub-url-preview');
@@ -742,6 +1303,10 @@ const turnstileSiteKey = getTurnstileSiteKey();
 
   let subCleanup: (() => void) | null = null;
 
+  function isSubmissionOpen(): boolean {
+    return subBackdrop?.getAttribute('data-state') === 'open';
+  }
+
   function parseXUrl(raw: string): { handle: string; statusId: string } | null {
     const m = raw.trim().match(/^https?:\/\/(?:www\.|mobile\.)?(?:x\.com|twitter\.com)\/([A-Za-z0-9_]{1,30})\/status\/(\d+)/i);
     if (!m || !m[1] || !m[2]) return null;
@@ -754,8 +1319,10 @@ const turnstileSiteKey = getTurnstileSiteKey();
     if (parsed) {
       subUrlPreviewText.textContent = `Detected X post from ${parsed.handle}`;
       subUrlPreview.classList.remove('hidden');
+      subUrlPreview.classList.add('flex');
     } else {
       subUrlPreview.classList.add('hidden');
+      subUrlPreview.classList.remove('flex');
     }
   }
 
@@ -765,6 +1332,8 @@ const turnstileSiteKey = getTurnstileSiteKey();
       subForm.querySelector<HTMLInputElement>('input[name="kind"]:checked')?.value ??
       'tweet_submission';
     const isTweet = kind === 'tweet_submission';
+
+    if (subModeTrack) syncSegTrack(subModeTrack);
 
     if (subTitle) {
       subTitle.textContent = isTweet ? 'Submit a tweet or thread' : 'Report an issue';
@@ -783,7 +1352,7 @@ const turnstileSiteKey = getTurnstileSiteKey();
     if (subMessageInput) {
       subMessageInput.required = !isTweet;
       subMessageInput.placeholder = isTweet
-        ? 'Why is this blowing up? Add quick context if helpful...'
+        ? 'What happened? Add brief factual context if helpful...'
         : 'Tell us what needs to be fixed or updated...';
     }
     if (subMessageLabel) {
@@ -808,18 +1377,18 @@ const turnstileSiteKey = getTurnstileSiteKey();
 
     const idx = subExtraUrls.children.length + 2;
     const row = document.createElement('div');
-    row.className = 'flex items-center gap-2';
+    row.className = 'flex items-center gap-2 xh-block-reveal';
     row.innerHTML = `
       <input
         type="url"
         name="thread_urls"
         placeholder="Tweet #${idx} link (https://x.com/...)"
-        class="flex-1 bg-bg border border-line px-3.5 py-2 text-sm text-ink placeholder:text-muted rounded-xl focus:border-accent focus:outline-none"
+        class="flex-1 bg-bg border border-line px-3.5 py-2 text-sm text-ink placeholder:text-muted rounded-xl focus:border-accent focus:outline-none transition-colors"
       />
       <button
         type="button"
         aria-label="Remove link"
-        class="h-8 w-8 rounded-full hover:bg-surface-subtle text-secondary hover:text-ink inline-flex items-center justify-center cursor-pointer shrink-0"
+        class="h-8 w-8 rounded-full hover:bg-surface-subtle text-secondary hover:text-ink inline-flex items-center justify-center cursor-pointer pressable shrink-0"
       >
         ✕
       </button>
@@ -841,10 +1410,9 @@ const turnstileSiteKey = getTurnstileSiteKey();
     r.addEventListener('change', syncSubmissionKindUi);
   });
 
-  function closeSubmission() {
-    if (!subBackdrop) return;
-    subBackdrop.classList.add('hidden');
-    subBackdrop.setAttribute('aria-hidden', 'true');
+  function closeSubmission(instant = false) {
+    if (!subBackdrop || !isSubmissionOpen()) return;
+    hideAnimatedLayer(subBackdrop, instant);
     subCleanup?.();
     subCleanup = null;
   }
@@ -853,42 +1421,40 @@ const turnstileSiteKey = getTurnstileSiteKey();
     kind?: 'tweet_submission' | 'tip' | 'error_report';
     eventId?: string;
     eventLabel?: string;
+    storyArcId?: string;
+    storyTitle?: string;
   }) {
     if (!subBackdrop || !subDialog || !subForm) return;
-    closeSearch();
-    closeCalendar();
+    closeSearch(true);
+    closeCalendar(true);
+    closeLightbox(true);
+    closeShortcuts(true);
     subStatus?.classList.add('hidden');
 
     const kindVal = opts?.kind === 'error_report' ? 'error_report' : 'tweet_submission';
     const radio = subForm.querySelector<HTMLInputElement>(`input[name="kind"][value="${kindVal}"]`);
     if (radio) radio.checked = true;
 
-    if (subEventId && subEventCtx && subEventLabel) {
-      if (opts?.eventId) {
-        subEventId.value = opts.eventId;
-        subEventLabel.textContent = opts.eventLabel || opts.eventId;
-        subEventCtx.classList.remove('hidden');
-      } else {
-        subEventId.value = '';
-        subEventCtx.classList.add('hidden');
-      }
-    }
+    if (subEventId) subEventId.value = opts?.eventId ?? '';
+    if (subStoryArcId) subStoryArcId.value = opts?.storyArcId ?? '';
+    const contextLabel = opts?.storyArcId ? opts.storyTitle : opts?.eventLabel || opts?.eventId;
+    if (subContextLabel) subContextLabel.textContent = contextLabel ?? '';
+    subContext?.classList.toggle('hidden', !contextLabel);
 
     syncSubmissionKindUi();
     syncUrlPreview();
 
-    subBackdrop.classList.remove('hidden');
-    subBackdrop.setAttribute('aria-hidden', 'false');
+    showAnimatedLayer(subBackdrop, false);
     subCleanup?.();
     subCleanup = bindLayer(subDialog, {
       modal: true,
-      onDismiss: () => closeSubmission(),
+      onDismiss: () => closeSubmission(false),
     });
 
-    setTimeout(() => {
+    requestAnimationFrame(() => {
       if (kindVal === 'tweet_submission') subUrlInput?.focus();
       else subMessageInput?.focus();
-    }, 10);
+    });
   }
 
   document.querySelectorAll<HTMLElement>('[data-open-submission]').forEach((btn) => {
@@ -898,12 +1464,14 @@ const turnstileSiteKey = getTurnstileSiteKey();
         kind: rawKind === 'error_report' ? 'error_report' : 'tweet_submission',
         eventId: btn.dataset.eventId || undefined,
         eventLabel: btn.dataset.eventHeadline || undefined,
+        storyArcId: btn.dataset.storyArcId || undefined,
+        storyTitle: btn.dataset.storyTitle || undefined,
       });
     });
   });
 
   document.querySelectorAll('[data-submission-close]').forEach((btn) => {
-    btn.addEventListener('click', closeSubmission);
+    btn.addEventListener('click', () => closeSubmission(false));
   });
 
   subForm?.addEventListener('submit', async (e) => {
@@ -920,6 +1488,7 @@ const turnstileSiteKey = getTurnstileSiteKey();
     const sourceUrl = String(formData.get('source_url') ?? '').trim();
     const message = String(formData.get('message') ?? '').trim();
     const eventId = String(formData.get('event_id') ?? '').trim();
+    const storyArcId = String(formData.get('story_arc_id') ?? '').trim();
     const reporterEmail = String(formData.get('reporter_email') ?? '').trim();
     const threadUrls = formData
       .getAll('thread_urls')
@@ -932,12 +1501,16 @@ const turnstileSiteKey = getTurnstileSiteKey();
       is_thread: Boolean(subIsThread?.checked) || threadUrls.length > 0,
     };
     if (eventId) payload.event_id = eventId;
+    if (storyArcId) payload.story_arc_id = storyArcId;
     if (sourceUrl) payload.source_url = sourceUrl;
     if (threadUrls.length > 0) payload.thread_urls = threadUrls;
     if (reporterEmail) payload.reporter_email = reporterEmail;
     if (turnstileInput?.value) payload.turnstile_token = turnstileInput.value;
 
+    const prevLabel = subSubmitBtn.textContent || 'Submit';
     subSubmitBtn.disabled = true;
+    subSubmitBtn.innerHTML =
+      '<span class="h-3.5 w-3.5 rounded-full border-2 border-white/40 border-t-white animate-spin"></span><span>Sending…</span>';
     subStatus.className = 'text-xs font-medium text-secondary';
     subStatus.textContent = 'Submitting...';
 
@@ -951,25 +1524,195 @@ const turnstileSiteKey = getTurnstileSiteKey();
       if (!res.ok) {
         subStatus.className = 'text-xs font-medium text-[var(--danger-text)]';
         subStatus.textContent = json.error || 'Could not submit. Please check your link and try again.';
+        subSubmitBtn.textContent = prevLabel;
       } else {
         subStatus.className = 'text-xs font-medium text-[var(--verified-text)]';
         subStatus.textContent = json.message || 'Thanks! Your submission was received.';
+        subSubmitBtn.innerHTML = '<span>✓</span><span>Submitted</span>';
+        showToast('Submission received — thank you!', 'success');
         subForm.reset();
         if (subExtraUrls) subExtraUrls.innerHTML = '';
         syncUrlPreview();
-        syncSubmissionKindUi();
-        setTimeout(closeSubmission, 1400);
+        window.setTimeout(() => {
+          closeSubmission(false);
+          syncSubmissionKindUi();
+        }, 1100);
       }
     } catch {
       subStatus.className = 'text-xs font-medium text-[var(--danger-text)]';
       subStatus.textContent = 'Network error. Please try again.';
+      subSubmitBtn.textContent = prevLabel;
     } finally {
       subSubmitBtn.disabled = false;
     }
   });
 
   // ---------------------------------------------------------------------------
-  // 6. Newsletter Subscribe Forms (POST /v1/subscribers)
+  // 6. Media Lightbox Modal
+  // ---------------------------------------------------------------------------
+  const lightboxBackdrop = document.getElementById('xh-lightbox-backdrop');
+  const lightboxDialog = document.getElementById('xh-lightbox-dialog');
+  const lightboxImg = document.getElementById('xh-lightbox-img') as HTMLImageElement | null;
+  const lightboxCaption = document.getElementById('xh-lightbox-caption');
+  let lightboxCleanup: (() => void) | null = null;
+
+  function isLightboxOpen(): boolean {
+    return lightboxBackdrop?.getAttribute('data-state') === 'open';
+  }
+
+  function closeLightbox(instant = false) {
+    if (!lightboxBackdrop || !isLightboxOpen()) return;
+    hideAnimatedLayer(lightboxBackdrop, instant);
+    lightboxCleanup?.();
+    lightboxCleanup = null;
+  }
+
+  function openLightbox(src: string, caption: string) {
+    if (!lightboxBackdrop || !lightboxDialog || !lightboxImg) return;
+    closeSearch(true);
+    closeCalendar(true);
+    closeSubmission(true);
+    closeShortcuts(true);
+
+    lightboxImg.src = src;
+    lightboxImg.alt = caption || 'Post media';
+    if (lightboxCaption) {
+      lightboxCaption.textContent = caption;
+      lightboxCaption.classList.toggle('hidden', !caption);
+    }
+
+    showAnimatedLayer(lightboxBackdrop, false);
+    lightboxCleanup?.();
+    lightboxCleanup = bindLayer(lightboxDialog, {
+      modal: true,
+      onDismiss: () => closeLightbox(false),
+    });
+  }
+
+  document.querySelectorAll('[data-lightbox-close]').forEach((btn) => {
+    btn.addEventListener('click', () => closeLightbox(false));
+  });
+  lightboxBackdrop?.addEventListener('click', (e) => {
+    if (e.target === lightboxBackdrop) closeLightbox(false);
+  });
+
+  // ---------------------------------------------------------------------------
+  // 7. Keyboard Shortcuts Modal (?)
+  // ---------------------------------------------------------------------------
+  const shortcutsBackdrop = document.getElementById('xh-shortcuts-backdrop');
+  const shortcutsDialog = document.getElementById('xh-shortcuts-dialog');
+  let shortcutsCleanup: (() => void) | null = null;
+
+  function isShortcutsOpen(): boolean {
+    return shortcutsBackdrop?.getAttribute('data-state') === 'open';
+  }
+
+  function closeShortcuts(instant = false) {
+    if (!shortcutsBackdrop || !isShortcutsOpen()) return;
+    hideAnimatedLayer(shortcutsBackdrop, instant);
+    shortcutsCleanup?.();
+    shortcutsCleanup = null;
+  }
+
+  function openShortcuts() {
+    if (!shortcutsBackdrop || !shortcutsDialog) return;
+    closeSearch(true);
+    closeCalendar(true);
+    closeSubmission(true);
+    closeLightbox(true);
+    showAnimatedLayer(shortcutsBackdrop, false);
+    shortcutsCleanup?.();
+    shortcutsCleanup = bindLayer(shortcutsDialog, {
+      modal: true,
+      onDismiss: () => closeShortcuts(false),
+    });
+  }
+
+  document.querySelectorAll('[data-shortcuts-close]').forEach((btn) => {
+    btn.addEventListener('click', () => closeShortcuts(false));
+  });
+  shortcutsBackdrop?.addEventListener('click', (e) => {
+    if (e.target === shortcutsBackdrop) closeShortcuts(false);
+  });
+
+  // ---------------------------------------------------------------------------
+  // 8. Keyboard Feed Navigation (J / K / Enter / B / C / T / ?)
+  // ---------------------------------------------------------------------------
+  let kbStoryIdx = -1;
+
+  function getStoryCards(): HTMLElement[] {
+    return Array.from(document.querySelectorAll<HTMLElement>('[data-story-card]'));
+  }
+
+  function setActiveStoryCard(nextIdx: number) {
+    const cards = getStoryCards();
+    if (cards.length === 0) return;
+    const clamped = Math.max(0, Math.min(cards.length - 1, nextIdx));
+    cards.forEach((c, i) => c.setAttribute('data-kb-active', i === clamped ? 'true' : 'false'));
+    kbStoryIdx = clamped;
+    const active = cards[clamped];
+    active?.scrollIntoView({
+      behavior: prefersReducedMotion ? 'auto' : 'smooth',
+      block: 'center',
+    });
+  }
+
+  function hasAnyModalOpen(): boolean {
+    return isSearchOpen() || isCalendarOpen() || isSubmissionOpen() || isLightboxOpen() || isShortcutsOpen();
+  }
+
+  document.addEventListener('keydown', (e) => {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    if (isEditableElement(e.target)) return;
+
+    if (e.key === '?' && !hasAnyModalOpen()) {
+      e.preventDefault();
+      openShortcuts();
+      return;
+    }
+
+    if (hasAnyModalOpen()) return;
+
+    const cards = getStoryCards();
+    if (cards.length === 0) return;
+
+    if (e.key === 'k' || e.key === 'K') {
+      e.preventDefault();
+      setActiveStoryCard(kbStoryIdx + 1);
+    } else if (e.key === 'j' || e.key === 'J') {
+      e.preventDefault();
+      setActiveStoryCard(kbStoryIdx - 1);
+    } else if (e.key === 'Escape' && kbStoryIdx >= 0) {
+      cards.forEach((c) => c.setAttribute('data-kb-active', 'false'));
+      kbStoryIdx = -1;
+    } else if (kbStoryIdx >= 0 && cards[kbStoryIdx]) {
+      const activeCard = cards[kbStoryIdx]!;
+      if (e.key === 'Enter') {
+        const link = activeCard.querySelector<HTMLAnchorElement>('[data-story-link]');
+        if (link) {
+          e.preventDefault();
+          window.location.href = link.href;
+        }
+      } else if (e.key === 'b' || e.key === 'B') {
+        const bmBtn = activeCard.querySelector<HTMLButtonElement>('[data-bookmark-btn]');
+        if (bmBtn) {
+          e.preventDefault();
+          toggleBookmarkForButton(bmBtn);
+        }
+      } else if (e.key === 'c' || e.key === 'C') {
+        const copyBtn = activeCard.querySelector<HTMLButtonElement>('[data-copy-link]');
+        if (copyBtn) {
+          e.preventDefault();
+          const path = copyBtn.dataset.copyLink || '';
+          const fullUrl = path.startsWith('http') ? path : `${window.location.origin}${path}`;
+          void triggerCopyButton(copyBtn, fullUrl, 'Story link copied');
+        }
+      }
+    }
+  });
+
+  // ---------------------------------------------------------------------------
+  // 9. Newsletter Subscribe Forms (POST /v1/subscribers)
   // ---------------------------------------------------------------------------
   document.querySelectorAll<HTMLFormElement>('[data-newsletter-form]').forEach((form) => {
     form.addEventListener('submit', async (e) => {
@@ -978,10 +1721,13 @@ const turnstileSiteKey = getTurnstileSiteKey();
       const btn = form.querySelector<HTMLButtonElement>('button[type="submit"]');
       const fd = new FormData(form);
       const email = String(fd.get('email') ?? '').trim();
-      const cadence = fd.get('cadence') === 'weekly' ? 'weekly' : 'daily';
       if (!email || !statusEl) return;
 
-      if (btn) btn.disabled = true;
+      const prevBtnText = btn?.textContent || 'Join';
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = '…';
+      }
       statusEl.className = 'text-xs text-secondary';
       statusEl.textContent = 'Joining...';
 
@@ -989,20 +1735,28 @@ const turnstileSiteKey = getTurnstileSiteKey();
         const res = await fetch(`${API_URL}/v1/subscribers`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ email, cadence }),
+          body: JSON.stringify({ email }),
         });
-        const json = (await res.json()) as { message?: string; error?: string };
+        const json = (await res.json()) as { status?: string; message?: string; error?: string };
         if (!res.ok) {
           statusEl.className = 'text-xs text-[var(--danger-text)]';
           statusEl.textContent = json.error || 'Could not subscribe.';
+          if (btn) btn.textContent = prevBtnText;
         } else {
           statusEl.className = 'text-xs text-[var(--verified-text)]';
           statusEl.textContent = json.message || 'Check your inbox to confirm.';
+          const isActive = json.status === 'active';
+          if (btn) btn.textContent = isActive ? '✓ Joined' : 'Check inbox';
+          showToast(isActive ? 'You’re subscribed to the daily recap' : 'Check your inbox to confirm', 'success');
           form.reset();
+          window.setTimeout(() => {
+            if (btn) btn.textContent = prevBtnText;
+          }, 2200);
         }
       } catch {
         statusEl.className = 'text-xs text-[var(--danger-text)]';
         statusEl.textContent = 'Connection error. Please try again.';
+        if (btn) btn.textContent = prevBtnText;
       } finally {
         if (btn) btn.disabled = false;
       }

@@ -2,14 +2,7 @@ import fs from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { Resvg } from '@resvg/resvg-js';
 import satori, { type Font } from 'satori';
-import {
-  CATEGORY_LABELS,
-  HEAT_TIER_LABELS,
-  VERIFICATION_LABELS,
-  type Category,
-  type HeatTier,
-  type VerificationStatus,
-} from '../lib/slug.js';
+import { CATEGORY_LABELS, type Category } from '../lib/slug.js';
 import { formatDisplayDateET } from '../lib/time.js';
 import { uploadBufferToR2 } from './r2.js';
 
@@ -67,19 +60,6 @@ function el(
   };
 }
 
-function heatAccentColor(tier: HeatTier): string {
-  switch (tier) {
-    case 'all_timer':
-      return '#D9FF00';
-    case 'blowing_up':
-      return '#FF3B1D';
-    case 'trending':
-      return '#F59E0B';
-    default:
-      return '#A1A1AA';
-  }
-}
-
 async function renderCardToPng(tree: SatoriNode): Promise<Buffer> {
   const fonts = await loadFonts();
   const svg = await satori(tree as unknown as Parameters<typeof satori>[0], {
@@ -98,12 +78,9 @@ export async function generateEventOgCard(params: {
   editionDate: string;
   headline: string;
   category: Category;
-  heatTier: HeatTier;
-  verificationStatus: VerificationStatus;
   receiptCount: number;
 }): Promise<{ key: string; url: string; mocked: boolean } | null> {
   try {
-    const heatColor = heatAccentColor(params.heatTier);
     const tree = el(
       'div',
       {
@@ -119,7 +96,7 @@ export async function generateEventOgCard(params: {
         fontFamily: 'Inter',
       },
       [
-        // Top wire bar
+        // Top header bar
         el(
           'div',
           {
@@ -133,27 +110,14 @@ export async function generateEventOgCard(params: {
             letterSpacing: '0.08em',
           },
           [
-            el('div', { display: 'flex', alignItems: 'center', gap: 14 }, [
-              el('span', { color: '#FF3B1D' }, '● LIVE WIRE'),
-              el('span', { color: '#71717A' }, '/'),
-              el('span', { color: '#F4F4F5' }, `EDITION ${formatDisplayDateET(params.editionDate)} (ET)`),
-            ]),
+            el('span', { color: '#F4F4F5' }, `EDITION ${formatDisplayDateET(params.editionDate)} (ET)`),
             el('span', { color: '#9CA3AF' }, 'XHAPPENING.COM'),
           ],
         ),
 
-        // Center headline + stamps
+        // Center headline + category
         el('div', { display: 'flex', flexDirection: 'column', gap: 24 }, [
           el('div', { display: 'flex', gap: 12, fontFamily: 'JetBrains Mono', fontSize: 16 }, [
-            el(
-              'span',
-              {
-                backgroundColor: heatColor,
-                color: '#0A0A0B',
-                padding: '6px 12px',
-              },
-              HEAT_TIER_LABELS[params.heatTier],
-            ),
             el(
               'span',
               {
@@ -163,15 +127,6 @@ export async function generateEventOgCard(params: {
                 padding: '6px 12px',
               },
               CATEGORY_LABELS[params.category].toUpperCase(),
-            ),
-            el(
-              'span',
-              {
-                border: '1px solid #10B981',
-                color: '#10B981',
-                padding: '6px 12px',
-              },
-              VERIFICATION_LABELS[params.verificationStatus],
             ),
           ]),
           el(
@@ -204,8 +159,8 @@ export async function generateEventOgCard(params: {
             el('span', {}, 'WHAT HAPPENED ON TWITTER TODAY?'),
             el(
               'span',
-              { color: '#D9FF00' },
-              `${params.receiptCount} ARCHIVED RECEIPT${params.receiptCount === 1 ? '' : 'S'} ->`,
+              { color: '#E4E4E7' },
+              `${params.receiptCount} ARCHIVED POST${params.receiptCount === 1 ? '' : 'S'} ->`,
             ),
           ],
         ),
@@ -229,8 +184,6 @@ export async function generateEventOgCard(params: {
 export async function generateEditionOgCard(params: {
   editionDate: string;
   storyCount: number;
-  mainCharacterHandle?: string | null;
-  mainCharacterName?: string | null;
   topHeadlines: string[];
 }): Promise<{ key: string; url: string; mocked: boolean } | null> {
   try {
@@ -262,11 +215,11 @@ export async function generateEditionOgCard(params: {
             fontSize: 18,
           },
           [
-            el('span', { color: '#FF3B1D' }, `● DAILY EDITION · ${formatDisplayDateET(params.editionDate)} (ET)`),
-            el('span', { color: '#D9FF00' }, `${params.storyCount} STORIES LOGGED`),
+            el('span', { color: '#F4F4F5' }, `DAILY EDITION · ${formatDisplayDateET(params.editionDate)} (ET)`),
+            el('span', { color: '#9CA3AF' }, `${params.storyCount} ${params.storyCount === 1 ? 'STORY' : 'STORIES'}`),
           ],
         ),
-        el('div', { display: 'flex', flexDirection: 'column', gap: 18 }, [
+        el('div', { display: 'flex', flexDirection: 'column', gap: 22 }, [
           el(
             'div',
             {
@@ -276,32 +229,9 @@ export async function generateEditionOgCard(params: {
             },
             'What Happened on Twitter Today?',
           ),
-          params.mainCharacterName
-            ? el(
-                'div',
-                {
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 12,
-                  backgroundColor: '#111114',
-                  border: '1px solid #FF3B1D',
-                  padding: '10px 16px',
-                  fontFamily: 'JetBrains Mono',
-                  fontSize: 18,
-                },
-                [
-                  el('span', { color: '#FF3B1D' }, 'MAIN CHARACTER:'),
-                  el(
-                    'span',
-                    { color: '#F4F4F5' },
-                    `${params.mainCharacterName}${params.mainCharacterHandle ? ` (${params.mainCharacterHandle})` : ''}`,
-                  ),
-                ],
-              )
-            : null,
           el(
             'div',
-            { display: 'flex', flexDirection: 'column', gap: 10, marginTop: 8 },
+            { display: 'flex', flexDirection: 'column', gap: 12, marginTop: 8 },
             headlines.map((headline, idx) =>
               el(
                 'div',
@@ -311,7 +241,7 @@ export async function generateEditionOgCard(params: {
                   fontSize: 22,
                   color: '#E4E4E7',
                   borderBottom: '1px solid #1F1F24',
-                  paddingBottom: 10,
+                  paddingBottom: 12,
                 },
                 [
                   el(
@@ -335,7 +265,7 @@ export async function generateEditionOgCard(params: {
             color: '#9CA3AF',
           },
           [
-            el('span', {}, 'RECEIPTS ARCHIVED · NEUTRAL WIRE'),
+            el('span', {}, 'ARCHIVED POSTS · DAILY SUMMARY'),
             el('span', { color: '#F4F4F5' }, `XHAPPENING.COM/DAY/${params.editionDate}`),
           ],
         ),
@@ -352,98 +282,6 @@ export async function generateEditionOgCard(params: {
     return { key: uploaded.key, url: uploaded.url, mocked: uploaded.mocked };
   } catch (err) {
     console.error('[og] Failed to generate edition OG card:', err);
-    return null;
-  }
-}
-
-export async function generateMainCharacterOgCard(params: {
-  editionDate: string;
-  entityName: string;
-  entityHandle?: string | null;
-  blurb: string;
-  crownCount: number;
-}): Promise<{ key: string; url: string; mocked: boolean } | null> {
-  try {
-    const tree = el(
-      'div',
-      {
-        width: 1200,
-        height: 630,
-        display: 'flex',
-        flexDirection: 'column',
-        justifyContent: 'space-between',
-        backgroundColor: '#0A0A0B',
-        color: '#F4F4F5',
-        padding: 56,
-        border: '2px solid #FF3B1D',
-        fontFamily: 'Inter',
-      },
-      [
-        el(
-          'div',
-          {
-            display: 'flex',
-            justifyContent: 'space-between',
-            fontFamily: 'JetBrains Mono',
-            fontSize: 18,
-          },
-          [
-            el(
-              'span',
-              { backgroundColor: '#FF3B1D', color: '#FFFFFF', padding: '6px 14px' },
-              'MAIN CHARACTER OF THE DAY',
-            ),
-            el('span', { color: '#9CA3AF' }, `${formatDisplayDateET(params.editionDate)} (ET)`),
-          ],
-        ),
-        el('div', { display: 'flex', flexDirection: 'column', gap: 18 }, [
-          el(
-            'div',
-            { fontFamily: 'Space Grotesk', fontSize: 68, letterSpacing: '-0.03em' },
-            params.entityName,
-          ),
-          params.entityHandle
-            ? el(
-                'div',
-                { fontFamily: 'JetBrains Mono', fontSize: 24, color: '#D9FF00' },
-                params.entityHandle,
-              )
-            : null,
-          el(
-            'div',
-            { fontSize: 28, lineHeight: 1.35, color: '#D4D4D8' },
-            `"${params.blurb.slice(0, 160)}"`,
-          ),
-        ]),
-        el(
-          'div',
-          {
-            display: 'flex',
-            justifyContent: 'space-between',
-            borderTop: '1px solid #26262C',
-            paddingTop: 20,
-            fontFamily: 'JetBrains Mono',
-            fontSize: 18,
-            color: '#9CA3AF',
-          },
-          [
-            el('span', {}, `CROWN COUNT: #${params.crownCount}`),
-            el('span', { color: '#F4F4F5' }, 'XHAPPENING.COM'),
-          ],
-        ),
-      ],
-    );
-
-    const png = await renderCardToPng(tree);
-    const uploaded = await uploadBufferToR2({
-      key: `og/main-character/${params.editionDate}.png`,
-      body: png,
-      contentType: 'image/png',
-      cacheControl: 'public, max-age=1800',
-    });
-    return { key: uploaded.key, url: uploaded.url, mocked: uploaded.mocked };
-  } catch (err) {
-    console.error('[og] Failed to generate main character OG card:', err);
     return null;
   }
 }

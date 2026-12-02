@@ -14,10 +14,10 @@ export const CATEGORY_LABELS: Record<Category, string> = {
   news_politics: 'News & Politics',
   pop_culture: 'Pop Culture',
   tech_ai: 'Tech & AI',
-  creators_drama: 'Creators & Drama',
+  creators_drama: 'Creators & Media',
   sports: 'Sports',
   business_crypto: 'Business & Crypto',
-  memes_viral: 'Memes & Viral',
+  memes_viral: 'Internet Culture',
 };
 
 export const HEAT_TIERS = ['simmering', 'trending', 'blowing_up', 'all_timer'] as const;

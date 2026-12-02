@@ -1,6 +1,6 @@
 import { serve } from '@hono/node-server';
 import { createApp } from './app.js';
-import { config } from './config.js';
+import { config, logPipelineKeyDiagnostics } from './config.js';
 import { pool } from './db/index.js';
 import { startPipelineScheduler, stopPipelineScheduler } from './pipeline/scheduler.js';
 
@@ -15,6 +15,7 @@ const server = serve(
     console.log(
       `[xhappening-api] Listening on http://localhost:${info.port} (env=${config.nodeEnv}, openapi=${config.exposeOpenApi})`,
     );
+    logPipelineKeyDiagnostics();
     startPipelineScheduler();
   },
 );

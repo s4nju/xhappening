@@ -1,0 +1,168 @@
+---
+import ProfileAvatar from '@/components/ProfileAvatar.astro';
+import type { EntitySummary, StoryArcSummary } from '@/lib/api';
+import SearchTrigger from './SearchTrigger.astro';
+
+export interface RelatedEntityItem {
+  entity: EntitySummary;
+  sharedStories: number;
+}
+
+interface Props {
+  relatedEntities: RelatedEntityItem[];
+  relatedStories: StoryArcSummary[];
+  hasDirectStories?: boolean;
+}
+
+const { relatedEntities, relatedStories, hasDirectStories = false } = Astro.props;
+
+const panelClass = 'rounded-2xl border border-line bg-surface p-4 dark:bg-bg';
+const headingClass = 'font-sans text-xl leading-tight font-bold tracking-tight text-ink';
+
+function formatHandle(handle: string | null): string | null {
+  if (!handle) return null;
+  return handle.startsWith('@') ? handle : `@${handle}`;
+}
+---
+
+<aside class="space-y-4">
+  <SearchTrigger placement="sidebar" />
+
+  {relatedEntities.length > 0 && (
+    <section class={panelClass} aria-label="Frequently mentioned with">
+      <h2 class={headingClass}>Frequently appears with</h2>
+
+      <ul class="-mx-4 -mb-2 mt-2">
+        {relatedEntities.slice(0, 5).map(({ entity, sharedStories }) => {
+          const handle = formatHandle(entity.x_handle);
+          return (
+            <li>
+              <a
+                href={`/who/${entity.slug}`}
+                class="group flex items-start gap-3 px-4 py-3 hover:bg-surface-hover dark:hover:bg-white/5 transition-colors focus-visible:outline-offset-[-2px]"
+              >
+                <ProfileAvatar
+                  name={entity.name}
+                  handle={entity.x_handle}
+                  src={entity.avatar_url}
+                  class="h-10 w-10 mt-0.5"
+                  loading="lazy"
+                />
+
+                <div class="min-w-0 flex-1">
+                  <div class="flex items-start justify-between gap-2">
+                    <div class="min-w-0">
+                      <div class="text-[15px] font-bold leading-tight text-ink group-hover:underline truncate">
+                        {entity.name}
+                      </div>
+                      {handle && (
+                        <div class="text-[13px] text-muted truncate mt-0.5">
+                          {handle}
+                        </div>
+                      )}
+                    </div>
+                    <span class="rounded-full border border-line px-2.5 py-0.5 text-[11px] font-medium font-mono-meta text-secondary group-hover:border-[var(--border-hover)] group-hover:text-ink shrink-0 tabular-nums">
+                      {sharedStories} {sharedStories === 1 ? 'story' : 'stories'}
+                    </span>
+                  </div>
+
+                  {entity.short_bio && (
+                    <p class="mt-1.5 text-[13px] leading-snug text-ink/85 line-clamp-2">
+                      {entity.short_bio}
+                    </p>
+                  )}
+                </div>
+              </a>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  )}
+
+  {relatedStories.length > 0 && (
+    <section class={panelClass} aria-label={hasDirectStories ? 'Story timelines' : 'Ongoing stories'}>
+      <h2 class={headingClass}>
+        {hasDirectStories ? 'Story timelines' : 'Ongoing stories'}
+      </h2>
+
+      <ul class="-mx-4 -mb-2 mt-2">
+        {relatedStories.map((saga) => {
+          const isLive = saga.status === 'ongoing' || saga.status === 'developing';
+          return (
+            <li>
+              <a
+                href={`/story/${saga.slug}`}
+                class="group block px-4 py-3 hover:bg-surface-hover dark:hover:bg-white/5 transition-colors focus-visible:outline-offset-[-2px]"
+              >
+                <span class="event-headline block text-sm font-bold leading-snug text-ink group-hover:underline">
+                  {saga.title}
+                </span>
+                <div class="mt-1 flex items-center gap-1.5 text-xs text-secondary tabular-nums">
+                  {isLive && (
+                    <span class="h-1.5 w-1.5 rounded-full bg-[var(--x-green)] shrink-0" aria-hidden="true"></span>
+                  )}
+                  <span class="font-mono-meta">Day {saga.day_count}</span>
+                  <span class="text-muted" aria-hidden="true">·</span>
+                  <span>
+                    {saga.event_count} {saga.event_count === 1 ? 'story' : 'stories'}
+                  </span>
+                </div>
+              </a>
+            </li>
+          );
+        })}
+      </ul>
+
+      <div class="-mx-4 -mb-4 mt-1">
+        <a
+          href="/"
+          class="block rounded-b-2xl px-4 py-3 text-sm text-accent-text hover:bg-surface-hover dark:hover:bg-white/5 transition-colors"
+        >
+          Back to today’s roundup
+        </a>
+      </div>
+    </section>
+  )}
+
+  <section data-saved-sidebar class:list={['hidden', panelClass]} aria-label="Saved stories">
+    <div class="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
+      <h2 class={headingClass}>Saved for later</h2>
+      <div class="flex items-baseline gap-2 text-xs text-secondary">
+        <span class="tabular-nums"><span data-saved-count>0</span> saved</span>
+        <button type="button" data-saved-clear class="text-accent-text hover:underline cursor-pointer">
+          Clear
+        </button>
+      </div>
+    </div>
+    <ul data-saved-list class="-mx-4 -mb-2 mt-2"></ul>
+  </section>
+
+  <section id="digest-signup" class={panelClass}>
+    <h2 class={headingClass}>Daily recap</h2>
+    <p class="mt-2 text-sm text-secondary leading-snug">
+      Get the top stories from X in an email.
+    </p>
+
+    <form data-newsletter-form class="mt-3 space-y-2">
+      <div class="flex gap-2">
+        <input
+          type="email"
+          name="email"
+          required
+          placeholder="you@email.com"
+          aria-label="Email address for daily recap"
+          class="flex-1 min-w-0 border border-line px-3.5 py-2 text-sm text-ink placeholder:text-muted rounded-full focus:border-accent focus:outline-none transition-colors"
+        />
+        <button
+          type="submit"
+          class="text-sm font-bold bg-accent-text text-white dark:bg-accent dark:text-black hover:opacity-90 px-4 py-2 rounded-full cursor-pointer pressable shrink-0"
+        >
+          Join
+        </button>
+      </div>
+
+      <p data-newsletter-status class="text-xs hidden"></p>
+    </form>
+  </section>
+</aside>

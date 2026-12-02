@@ -1,5 +1,5 @@
 @import "tailwindcss";
-@custom-variant dark (&:where(.dark, .dark *, [data-theme="dark"], [data-theme="dark"] *));
+@custom-variant dark (&:where(.dark, .dark *));
 @import "@fontsource/space-grotesk/500.css";
 @import "@fontsource/space-grotesk/600.css";
 @import "@fontsource/space-grotesk/700.css";
@@ -7,84 +7,61 @@
 @import "@fontsource/inter/500.css";
 @import "@fontsource/inter/600.css";
 @import "@fontsource/inter/700.css";
+@import "@fontsource/jetbrains-mono/400.css";
+@import "@fontsource/jetbrains-mono/500.css";
 
 :root {
-  /* Light Mode — Crisp, airy, approachable social-editorial canvas */
-  --bg: #f7f9fb;
-  --surface: #ffffff;
-  --surface-subtle: #f1f5f9;
-  --surface-hover: #f8fafc;
-  --border: #e6ecf0;
-  --border-subtle: #eff3f4;
-  --ink: #0f1419;
-  --ink-secondary: #536471;
+  /* Authentic X.com "Lights Out" Dark Mode palette */
+  --bg: #000000;
+  --surface: #16181c;
+  --feed-surface: var(--bg);
+  --surface-subtle: #202327;
+  --surface-hover: #1d1f23;
+  --border: #2f3336;
+  --border-subtle: #202327;
+  --border-hover: #3e4144;
+  --ink: #e7e9ea;
+  --ink-secondary: #8b9096;
   --ink-muted: #71767b;
 
-  /* Familiar Twitter/X sky blue accent */
   --accent: #1d9bf0;
   --accent-hover: #1a8cd8;
-  --accent-soft: rgba(29, 155, 240, 0.1);
-  --accent-text: #0f7ac4;
+  --accent-soft: rgba(29, 155, 240, 0.14);
+  --accent-text: #1d9bf0;
 
-  /* Soft semantic tones */
-  --hot-bg: #fff2eb;
-  --hot-text: #c2410c;
-  --hot-border: #fed7aa;
+  --x-blue: #1d9bf0;
+  --x-green: #00ba7c;
+  --x-pink: #f91880;
+  --x-gold: #ffd400;
+  --x-red: #f4212e;
 
-  --verified-bg: #ecfdf5;
-  --verified-text: #047857;
-  --verified-border: #a7f3d0;
+  --header-bg: rgba(0, 0, 0, 0.68);
+  --scrim: rgba(91, 112, 131, 0.4);
+  --shimmer-base: #202327;
+  --shimmer-highlight: #2a2e33;
 
-  --warn-bg: #fffbeb;
-  --warn-text: #b45309;
-  --warn-border: #fde68a;
+  --hot-bg: rgba(255, 122, 0, 0.14);
+  --hot-text: #ff8a3d;
+  --hot-border: rgba(255, 122, 0, 0.3);
 
-  --danger-bg: #fef2f2;
-  --danger-text: #b91c1c;
-  --danger-border: #fecaca;
+  --verified-bg: rgba(0, 186, 124, 0.14);
+  --verified-text: #00ba7c;
+  --verified-border: rgba(0, 186, 124, 0.3);
 
-  --card-shadow: 0 1px 2px rgba(15, 20, 25, 0.04);
-  --popover-shadow: 0 16px 36px rgba(15, 20, 25, 0.12), 0 2px 8px rgba(15, 20, 25, 0.06);
+  --warn-bg: rgba(255, 212, 0, 0.12);
+  --warn-text: #ffd400;
+  --warn-border: rgba(255, 212, 0, 0.28);
 
-  color-scheme: light;
-}
+  --danger-bg: rgba(244, 33, 46, 0.14);
+  --danger-text: #f4212e;
+  --danger-border: rgba(244, 33, 46, 0.32);
 
-:root[data-theme="dark"],
-:root.dark {
-  /* Calm Dark Mode — X/Twitter Dim-inspired charcoal, comfortable for long reading */
-  --bg: #0f1419;
-  --surface: #161c23;
-  --surface-subtle: #1e2732;
-  --surface-hover: #1c242e;
-  --border: #2a3441;
-  --border-subtle: #222b35;
-  --ink: #f1f5f9;
-  --ink-secondary: #9fb0c3;
-  --ink-muted: #788898;
+  --popover-shadow: 0 0 15px rgba(255, 255, 255, 0.12), 0 0 3px 1px rgba(255, 255, 255, 0.08);
 
-  --accent: #1d9bf0;
-  --accent-hover: #38a8f5;
-  --accent-soft: rgba(29, 155, 240, 0.16);
-  --accent-text: #4db3f7;
-
-  --hot-bg: rgba(234, 88, 12, 0.16);
-  --hot-text: #fb923c;
-  --hot-border: rgba(251, 146, 60, 0.28);
-
-  --verified-bg: rgba(16, 185, 129, 0.15);
-  --verified-text: #34d399;
-  --verified-border: rgba(52, 211, 153, 0.28);
-
-  --warn-bg: rgba(245, 158, 11, 0.15);
-  --warn-text: #fbbf24;
-  --warn-border: rgba(251, 191, 36, 0.28);
-
-  --danger-bg: rgba(239, 68, 68, 0.15);
-  --danger-text: #f87171;
-  --danger-border: rgba(248, 113, 113, 0.28);
-
-  --card-shadow: 0 1px 2px rgba(0, 0, 0, 0.22);
-  --popover-shadow: 0 20px 44px rgba(0, 0, 0, 0.55);
+  /* Motion tokens (Emil Kowalski design-eng curves) */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
 
   color-scheme: dark;
 }
@@ -106,6 +83,7 @@
 
   --font-display: "Space Grotesk", "Inter", ui-sans-serif, system-ui, sans-serif;
   --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
 @layer base {
@@ -141,12 +119,95 @@
   font-variant-numeric: tabular-nums;
 }
 
-.card-surface {
-  background-color: var(--surface);
-  border: 1px solid var(--border);
-  box-shadow: var(--card-shadow);
+.font-mono-meta {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
 }
 
+/* Header authentic frosted bar */
+.xh-header {
+  background-color: var(--header-bg);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+/* Tactile press feedback for buttons, pills & chips */
+.pressable {
+  transition:
+    transform 150ms var(--ease-out),
+    background-color 150ms ease,
+    border-color 150ms ease,
+    color 150ms ease,
+    opacity 150ms ease;
+}
+
+.pressable:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.card-surface,
+.story-card,
+.mc-spotlight {
+  background-color: var(--surface);
+  border: 1px solid var(--border);
+}
+
+.story-card,
+.mc-spotlight {
+  transition: background-color 150ms ease;
+}
+
+.mc-spotlight {
+  overflow: hidden;
+}
+
+.story-feed {
+  border: 1px solid var(--border);
+  background-color: var(--feed-surface);
+}
+
+main:has(> [data-topic-layout]) {
+  padding-top: 0;
+}
+
+main > [data-topic-layout] .story-feed {
+  border-top-width: 0;
+}
+
+.story-feed-row {
+  border-width: 0 0 1px;
+  background-color: transparent;
+}
+
+.event-headline {
+  text-wrap: wrap;
+  overflow-wrap: anywhere;
+}
+
+[data-home-story-feed] [data-story-card] {
+  cursor: pointer;
+}
+
+[data-home-story-feed] [data-story-link]:hover {
+  color: inherit;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .story-card:hover,
+  .mc-spotlight:hover {
+    background-color: var(--surface-hover);
+  }
+
+  .story-feed-row:hover {
+    background-color: color-mix(in srgb, var(--ink) 4%, var(--feed-surface));
+  }
+}
+
+.story-card[data-kb-active="true"] {
+  background-color: color-mix(in srgb, var(--ink) 9%, var(--feed-surface));
+}
+
+/* Badges & semantic pills */
 .pill-badge {
   display: inline-flex;
   align-items: center;
@@ -189,25 +250,360 @@
   border: 1px solid var(--border-subtle);
 }
 
+/* Live pulsing indicator dot */
+.live-dot {
+  position: relative;
+  display: inline-flex;
+  height: 7px;
+  width: 7px;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.live-dot::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 9999px;
+  background-color: currentColor;
+  opacity: 0.55;
+  animation: xh-pulse-ring 2.1s var(--ease-out) infinite;
+}
+
+.live-dot::after {
+  content: "";
+  position: relative;
+  display: block;
+  height: 100%;
+  width: 100%;
+  border-radius: 9999px;
+  background-color: currentColor;
+}
+
+@keyframes xh-pulse-ring {
+  0% {
+    transform: scale(1);
+    opacity: 0.65;
+  }
+  70% {
+    transform: scale(2.6);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(2.6);
+    opacity: 0;
+  }
+}
+
 /* Twitter / X authentic card styling */
 .tweet-card {
   background-color: var(--surface);
   border: 1px solid var(--border);
   border-radius: 16px;
-  box-shadow: var(--card-shadow);
-  transition: border-color 160ms ease, background-color 160ms ease;
+  transition: background-color 150ms ease;
 }
 
 .tweet-card-embedded {
   background-color: var(--bg);
   border: 1px solid var(--border);
   border-radius: 14px;
-  transition: border-color 160ms ease, background-color 160ms ease;
+  transition: background-color 150ms ease;
 }
 
-.tweet-card:hover,
-.tweet-card-embedded:hover {
-  border-color: color-mix(in srgb, var(--accent) 40%, var(--border));
+.tweet-feed-row {
+  background-color: transparent;
+  transition: background-color 150ms ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .tweet-card:hover,
+  .tweet-card-embedded:hover {
+    background-color: var(--surface-hover);
+  }
+
+  .tweet-feed-row:hover {
+    background-color: color-mix(in srgb, var(--ink) 3%, var(--feed-surface));
+  }
+}
+
+/* Authentic X.com engagement hover micro-interactions */
+.x-metric {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  color: var(--ink-muted);
+  transition: color 150ms ease;
+  cursor: default;
+}
+
+.x-metric-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 28px;
+  width: 28px;
+  margin: -6px 0 -6px -6px;
+  border-radius: 9999px;
+  transition:
+    background-color 160ms var(--ease-out),
+    transform 160ms var(--ease-out),
+    color 150ms ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .x-metric-reply:hover {
+    color: var(--x-blue);
+  }
+  .x-metric-reply:hover .x-metric-icon {
+    background-color: rgba(29, 155, 240, 0.12);
+    transform: scale(1.08);
+  }
+
+  .x-metric-repost:hover {
+    color: var(--x-green);
+  }
+  .x-metric-repost:hover .x-metric-icon {
+    background-color: rgba(0, 186, 124, 0.12);
+    transform: scale(1.08);
+  }
+
+  .x-metric-like:hover {
+    color: var(--x-pink);
+  }
+  .x-metric-like:hover .x-metric-icon {
+    background-color: rgba(249, 24, 128, 0.12);
+    transform: scale(1.1);
+  }
+
+  .x-metric-view:hover {
+    color: var(--x-blue);
+  }
+  .x-metric-view:hover .x-metric-icon {
+    background-color: rgba(29, 155, 240, 0.12);
+    transform: scale(1.08);
+  }
+}
+
+/* Quick Brief smooth grid accordion */
+.quick-brief-panel {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows 240ms var(--ease-out),
+    opacity 200ms var(--ease-out),
+    margin-top 240ms var(--ease-out);
+  margin-top: 0;
+}
+
+.quick-brief-panel[data-open="true"] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+  margin-top: 0.75rem;
+}
+
+.quick-brief-inner {
+  overflow: hidden;
+}
+
+/* Bookmark spring pop */
+@keyframes xh-bookmark-pop {
+  0% {
+    transform: scale(1);
+  }
+  40% {
+    transform: scale(1.26);
+  }
+  75% {
+    transform: scale(0.92);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+.bookmark-pop {
+  animation: xh-bookmark-pop 340ms var(--ease-spring);
+}
+
+/* Copy morph blur swap */
+.icon-morph {
+  transition: opacity 150ms var(--ease-out), transform 180ms var(--ease-out), filter 150ms ease;
+}
+
+.icon-morph-hidden {
+  opacity: 0;
+  transform: scale(0.75);
+  filter: blur(2px);
+  pointer-events: none;
+}
+
+/* Modal & Popover animated layers */
+.xh-backdrop {
+  background-color: var(--scrim);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 180ms var(--ease-out);
+}
+
+.xh-backdrop[data-state="open"] {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.xh-modal-panel {
+  opacity: 0;
+  transform: scale(0.96) translateY(6px);
+  transition:
+    opacity 190ms var(--ease-out),
+    transform 210ms var(--ease-out);
+}
+
+.xh-backdrop[data-state="open"] .xh-modal-panel {
+  opacity: 1;
+  transform: scale(1) translateY(0);
+}
+
+/* Instant keyboard-triggered search palette (zero sluggish delay) */
+.xh-backdrop[data-instant="true"],
+.xh-backdrop[data-instant="true"] .xh-modal-panel {
+  transition-duration: 0ms !important;
+}
+
+/* Origin-aware calendar popover */
+.xh-popover {
+  opacity: 0;
+  transform: scale(0.95) translateY(-4px);
+  pointer-events: none;
+  transform-origin: var(--popover-origin, top right);
+  transition:
+    opacity 160ms var(--ease-out),
+    transform 175ms var(--ease-out);
+}
+
+.xh-popover[data-state="open"] {
+  opacity: 1;
+  transform: scale(1) translateY(0);
+  pointer-events: auto;
+}
+
+/* Floating Scroll Context Pill */
+.xh-floating-pill {
+  opacity: 0;
+  transform: translateY(14px) scale(0.96);
+  pointer-events: none;
+  transition:
+    opacity 200ms var(--ease-out),
+    transform 220ms var(--ease-out);
+}
+
+.xh-floating-pill[data-visible="true"] {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+  pointer-events: auto;
+}
+
+/* Category bar magnetic hover indicator */
+.cat-hover-pill {
+  position: absolute;
+  top: 0;
+  left: 0;
+  border-radius: 9999px;
+  background-color: var(--surface-subtle);
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    transform 190ms var(--ease-out),
+    width 190ms var(--ease-out),
+    opacity 140ms ease;
+  z-index: 0;
+}
+
+/* Segmented control sliding thumb */
+.seg-track {
+  position: relative;
+}
+
+.seg-thumb {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  left: 4px;
+  width: calc(50% - 4px);
+  border-radius: 9999px;
+  background-color: var(--surface);
+  border: 1px solid var(--border-subtle);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.14);
+  transition: transform 210ms var(--ease-out);
+  pointer-events: none;
+}
+
+.seg-track[data-index="1"] .seg-thumb {
+  transform: translateX(100%);
+}
+
+/* Directional shimmer skeleton */
+.xh-shimmer {
+  position: relative;
+  overflow: hidden;
+  background-color: var(--shimmer-base);
+}
+
+.xh-shimmer::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    var(--shimmer-highlight) 50%,
+    transparent 100%
+  );
+  animation: xh-shimmer-sweep 1.25s linear infinite;
+}
+
+@keyframes xh-shimmer-sweep {
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+/* Subtle cascade for newly appended feed blocks */
+.xh-block-reveal {
+  animation: xh-block-in 260ms var(--ease-out) both;
+}
+
+@keyframes xh-block-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Sonner-inspired toast notifications */
+.xh-toast-item {
+  opacity: 0;
+  transform: translateY(12px) scale(0.96);
+  transition:
+    opacity 200ms var(--ease-out),
+    transform 240ms var(--ease-out);
+}
+
+.xh-toast-item[data-state="open"] {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+}
+
+.xh-toast-item[data-state="closing"] {
+  opacity: 0;
+  transform: translateY(6px) scale(0.96);
+  transition-duration: 160ms;
 }
 
 /* Subtle horizontal scrollbar for pill bars */
@@ -232,15 +628,90 @@
 
 .jump-landed-highlight {
   border-radius: 10px;
-  animation: jump-heading-flash 1.1s ease-out;
+  animation: jump-heading-flash 1.1s var(--ease-out);
+}
+
+/* Story Timeline (Multi-Day Arc) visual differentiation */
+.story-arc-dossier {
+  background:
+    radial-gradient(110% 140% at 0% 0%, rgba(29, 155, 240, 0.08) 0%, transparent 58%),
+    linear-gradient(180deg, rgba(22, 24, 28, 0.72) 0%, rgba(0, 0, 0, 0) 100%);
+}
+
+.story-timeline-day {
+  scroll-margin-top: 5rem;
+}
+
+.story-timeline-day-header {
+  background-color: color-mix(in srgb, var(--surface) 58%, var(--bg));
+}
+
+.story-timeline-rail {
+  position: relative;
+}
+
+.story-timeline-rail::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 1.375rem;
+  width: 1px;
+  background-color: var(--border);
+  pointer-events: none;
+}
+
+@media (min-width: 640px) {
+  .story-timeline-rail::before {
+    left: 1.875rem;
+  }
+}
+
+.story-timeline-events > .story-feed-row:last-child {
+  border-bottom-width: 0;
+}
+
+/* Entity / Who Profile Banner & X-style Tabs */
+.who-profile-banner {
+  background:
+    radial-gradient(90% 130% at 15% 100%, rgba(29, 155, 240, 0.14) 0%, transparent 62%),
+    radial-gradient(70% 110% at 88% 0%, rgba(255, 255, 255, 0.05) 0%, transparent 55%),
+    linear-gradient(180deg, #1b1e23 0%, #111317 100%);
+}
+
+.who-tab-btn {
+  position: relative;
+}
+
+.who-tab-btn[aria-selected="true"]::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  transform: translateX(-50%);
+  width: 3.5rem;
+  height: 3px;
+  border-radius: 9999px;
+  background-color: var(--accent);
 }
 
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
   }
-  *, *::before, *::after {
-    transition-duration: 0.01ms !important;
-    animation-duration: 0.01ms !important;
+  .live-dot::before,
+  .xh-shimmer::after,
+  .xh-block-reveal,
+  .bookmark-pop {
+    animation: none !important;
+  }
+  .pressable:active {
+    transform: none !important;
+  }
+  .xh-modal-panel,
+  .xh-popover,
+  .xh-floating-pill,
+  .xh-toast-item {
+    transform: none !important;
   }
 }

@@ -80,40 +80,42 @@ export function DigestStudioTab({
       <Panel className="p-4 sm:p-5 flex flex-wrap items-end justify-between gap-4">
         <div className="flex flex-wrap items-end gap-4">
           <div>
-            <Label>Edition Date (US-ET)</Label>
+            <Label htmlFor="digest-date">Edition date (ET)</Label>
             <Input
+              id="digest-date"
               type="date"
               value={date}
               onChange={(e) => setDate(e.target.value)}
-              className="w-40 wire-mono text-xs"
+              className="w-40 text-xs"
             />
           </div>
 
           {preview && (
             <div className="space-y-1">
               <div className="flex items-center gap-2">
-                <Badge variant="lime">{preview.active_daily_subscribers} DAILY SUBSCRIBERS</Badge>
+                <Badge variant="accent">{preview.active_daily_subscribers} daily subscribers</Badge>
                 {preview.digest_sent_at ? (
-                  <Badge variant="emerald">SENT {formatShortTime(preview.digest_sent_at)}</Badge>
+                  <Badge variant="success">Sent {formatShortTime(preview.digest_sent_at)}</Badge>
                 ) : (
-                  <Badge variant="warn">NOT BROADCAST YET</Badge>
+                  <Badge variant="warn">Unsent</Badge>
                 )}
               </div>
-              <div className="wire-mono text-xs text-[#9CA3AF]">SUBJECT: {preview.subject}</div>
+              <div className="text-xs text-secondary">Subject {preview.subject}</div>
             </div>
           )}
         </div>
 
-        <div className="flex flex-wrap items-end gap-2">
-          <div>
-            <Label>Send Test Email</Label>
+        <div className="flex min-w-0 flex-wrap items-end gap-3">
+          <div className="min-w-0">
+            <Label htmlFor="digest-test-email">Send test email</Label>
             <div className="flex gap-1.5">
               <Input
+                id="digest-test-email"
                 type="email"
                 placeholder="editor@xhappening.com"
                 value={testEmail}
                 onChange={(e) => setTestEmail(e.target.value)}
-                className="w-52"
+                className="w-36 shrink sm:w-52"
               />
               <Button
                 variant="outline"
@@ -122,7 +124,7 @@ export function DigestStudioTab({
                 onClick={() => void handleSend(true)}
               >
                 <Mail className="h-3.5 w-3.5" />
-                <span>TEST</span>
+                <span>Send test</span>
               </Button>
             </div>
           </div>
@@ -134,35 +136,35 @@ export function DigestStudioTab({
             onClick={() => void handleSend(false)}
           >
             <Send className="h-3.5 w-3.5" />
-            <span>BROADCAST 8:30 PM DIGEST</span>
+            <span>Broadcast digest</span>
           </Button>
         </div>
       </Panel>
 
       {loading || !preview ? (
-        <Panel className="p-8 wire-mono text-xs text-[#71717A]">
-          COMPILING 8:30 PM ET DIGEST PREVIEW...
+        <Panel className="p-8 text-xs text-secondary">
+          Loading digest preview…
         </Panel>
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
           {/* Left: Live Resend HTML Email Preview */}
           <Panel className="lg:col-span-7 overflow-hidden">
-            <div className="px-4 py-2.5 bg-[#0A0A0B] border-b border-[#26262C] flex items-center justify-between wire-mono text-[11px] text-[#9CA3AF]">
-              <span>RESEND EMAIL PREVIEW (HTML)</span>
+            <div className="px-4 py-2.5 bg-bg border-b border-line flex items-center justify-between text-xs text-secondary">
+              <span>Email preview</span>
               <Button
                 size="sm"
                 variant="ghost"
                 onClick={() => void copyText('html', preview.html)}
               >
                 {copiedKey === 'html' ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-                <span>COPY HTML</span>
+                <span>Copy HTML</span>
               </Button>
             </div>
             <iframe
               title="Daily Digest Email Preview"
               sandbox=""
               srcDoc={preview.html}
-              className="w-full h-[640px] bg-[#0A0A0B]"
+              className="w-full h-[640px] bg-bg"
             />
           </Panel>
 
@@ -170,35 +172,35 @@ export function DigestStudioTab({
           <div className="lg:col-span-5 space-y-5">
             {preview.og_image_url && (
               <Panel className="overflow-hidden">
-                <div className="px-4 py-2.5 bg-[#0A0A0B] border-b border-[#26262C] flex items-center justify-between wire-mono text-[11px] text-[#9CA3AF]">
-                  <span>MAGAZINE SHARE CARD (1200×630 PNG)</span>
+                <div className="px-4 py-2.5 bg-bg border-b border-line flex items-center justify-between text-xs text-secondary">
+                  <span>Share image</span>
                   <a
                     href={preview.og_image_url}
                     download={`xhappening-${preview.edition_date}.png`}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 text-[#D9FF00] hover:underline"
+                    className="inline-flex items-center gap-1 text-accent hover:underline"
                   >
                     <Download className="h-3.5 w-3.5" />
-                    <span>DOWNLOAD PNG</span>
+                    <span>Download PNG</span>
                   </a>
                 </div>
                 <img
                   src={preview.og_image_url}
                   alt={`OG card for ${preview.edition_date}`}
-                  className="w-full block border-t border-[#26262C]"
+                  className="w-full block border-t border-line"
                 />
               </Panel>
             )}
 
             <Panel className="p-4 space-y-3">
-              <div className="flex items-center justify-between border-b border-[#26262C] pb-2.5">
-                <span className="wire-mono text-[11px] uppercase tracking-wider text-[#D9FF00] font-semibold">
-                  X / BLUESKY / THREADS RECAP ({preview.social_thread.length} POSTS)
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-2.5">
+                <span className="text-xs text-accent font-semibold">
+                  Social thread ({preview.social_thread.length} posts)
                 </span>
                 <Button
                   size="sm"
-                  variant="lime"
+                  variant="accent"
                   onClick={() =>
                     void copyText('full-thread', preview.social_thread.join('\n\n---\n\n'))
                   }
@@ -208,7 +210,7 @@ export function DigestStudioTab({
                   ) : (
                     <Copy className="h-3.5 w-3.5" />
                   )}
-                  <span>COPY FULL THREAD</span>
+                  <span>Copy thread</span>
                 </Button>
               </div>
 
@@ -216,24 +218,24 @@ export function DigestStudioTab({
                 {preview.social_thread.map((post, idx) => (
                   <div
                     key={idx}
-                    className="border border-[#26262C] bg-[#0A0A0B] p-3 rounded-[2px] space-y-2"
+                    className="border border-line bg-bg p-3 rounded-xl space-y-2"
                   >
-                    <div className="flex items-center justify-between wire-mono text-[10px] text-[#9CA3AF]">
+                    <div className="flex items-center justify-between text-xs text-secondary">
                       <span>
-                        POST {idx + 1}/{preview.social_thread.length} ·{' '}
-                        <strong className={post.length > 280 ? 'text-[#EF4444]' : 'text-[#10B981]'}>
+                        Post {idx + 1}/{preview.social_thread.length} ·{' '}
+                        <strong className={post.length > 280 ? 'text-danger' : 'text-success'}>
                           {post.length}/280
                         </strong>
                       </span>
                       <button
                         type="button"
                         onClick={() => void copyText(`post-${idx}`, post)}
-                        className="text-[#D9FF00] hover:underline cursor-pointer uppercase"
+                        className="text-accent hover:underline cursor-pointer"
                       >
-                        {copiedKey === `post-${idx}` ? 'COPIED ✓' : 'COPY'}
+                        {copiedKey === `post-${idx}` ? 'Copied' : 'Copy'}
                       </button>
                     </div>
-                    <p className="text-xs text-[#E4E4E7] whitespace-pre-line leading-relaxed">
+                    <p className="text-xs text-ink whitespace-pre-line leading-relaxed">
                       {post}
                     </p>
                   </div>

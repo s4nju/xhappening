@@ -1,8 +1,7 @@
 import crypto from 'node:crypto';
 import { eq } from 'drizzle-orm';
 import { todayET } from '../lib/time.js';
-import { generateEditionOgCard, generateEventOgCard, generateMainCharacterOgCard } from '../services/og.js';
-import { recalculateEntityMainCharacterCount } from '../services/queries.js';
+import { generateEditionOgCard, generateEventOgCard } from '../services/og.js';
 import { db, pool } from './index.js';
 import {
   appSettings,
@@ -155,28 +154,19 @@ async function seed() {
     {
       editionDate: day2,
       headlineSummary:
-        'An open-weights license stealth edit rattles AI Twitter, while a pro athlete forgets to switch off a burner account.',
-      mainCharacterEntityId: eDevon.id,
-      mainCharacterBlurb:
-        'Accidentally defended his own fourth-quarter shot selection from a 14-follower burner account that forgot to hide its linked phone number.',
+        'Developers examine a license change in Vortex AI’s repository, and basketball fans discuss a deleted reply attributed to an alternate account.',
       isAutopilotEdition: false,
     },
     {
       editionDate: day1,
       headlineSummary:
-        'A four-word festival cancellation lights up Pop Culture Twitter, and a $19 airport coffee brag becomes the day’s inescapable quote-tweet template.',
-      mainCharacterEntityId: eLatte.id,
-      mainCharacterBlurb:
-        'Claimed paying $19 for a lukewarm terminal latte "filters out low-agency minds," generating 42,000 quote-tweets before deleting his account.',
+        'Nova Vance cancels a scheduled Solstice Festival appearance, a deleted airport coffee post prompts parodies, and claims about Vortex AI repository takedowns circulate.',
       isAutopilotEdition: false,
     },
     {
       editionDate: day0,
       headlineSummary:
-        'Vortex AI backs down on its license rewrite, Solstice promoters leak stage riders, and a debunked transit outage video triggers a fresh platform fact-check.',
-      mainCharacterEntityId: eVortex.id,
-      mainCharacterBlurb:
-        'Walked back a force-pushed open-weights license after developers turned its own changelog commit into a viral meme format.',
+        'Vortex AI restores its original Apache-2.0 commit, Solstice Festival releases a statement on Nova Vance’s cancellation, and Community Notes add context to a 2023 transit video.',
       isAutopilotEdition: false,
     },
   ]);
@@ -189,20 +179,20 @@ async function seed() {
       {
         slug: `${day2}-devon-brooks-burner-reply-slip`,
         editionDate: day2,
-        headline: 'All-Star Guard Devon Brooks Caught Replying to Critics From Suspected Burner Account',
+        headline: 'Deleted First-Person Reply Draws Speculation Linking Alternate Account to Devon Brooks',
         category: 'sports',
         verificationStatus: 'viral_discourse',
-        heatTier: 'all_timer',
+        heatTier: 'trending',
         pinOrder: 1,
         tldrBullets: [
           'A 14-follower account replied in first-person ("I passed out of three doubles") under a postgame film breakdown.',
-          'Fans matched the account’s creation month and cropped locker-room reflection to Brooks’s verified Instagram Story.',
-          'Brooks laughed off the thread at shootaround without explicitly denying the account belonged to him.',
+          'Some users compared the account’s creation date and a cropped photo to an earlier Instagram Story posted by Brooks.',
+          'Asked about the posts at shootaround, Brooks declined to comment directly on whether the account belonged to him.',
         ],
         originSummary:
-          'Shortly after a narrow home loss, an account with no profile photo replied to an analytics thread arguing that "my teammates missed four wide-open corners when I drew the trap." Within twelve minutes, sports accounts screenshotted the slip before the reply vanished.',
+          'Shortly after a home loss, an account with no profile photo replied to an analytics thread writing that "my teammates missed four wide-open corners when I drew the trap." Users screenshotted the post before it was deleted roughly twelve minutes later.',
         discourseSummary:
-          'NBA Twitter immediately declared an all-time classic burner reveal, reviving comparisons to historic league burner sagas. A smaller camp argued the phrasing looked suspiciously like deliberate troll bait from a parody account.',
+          'Basketball accounts on X compared the episode to earlier NBA alternate-account discussions. Other users noted the phrasing could also come from a parody account.',
         editorialState: 'published',
         publishedAt: hoursAgo(54),
       },
@@ -210,19 +200,19 @@ async function seed() {
         slug: `${day2}-vortex-ai-stealth-license-commit`,
         editionDate: day2,
         storyArcId: arcVortex.id,
-        headline: 'Developers Spot Vortex AI Quietly Force-Pushing Commercial Restrictions Over Apache-2.0 Weights',
+        headline: 'Developers Report Vortex AI Replaced Apache-2.0 License File in Force-Pushed Commit',
         category: 'tech_ai',
-        verificationStatus: 'confirmed_news',
-        heatTier: 'blowing_up',
+        verificationStatus: 'viral_discourse',
+        heatTier: 'trending',
         tldrBullets: [
-          'Researcher @marcusbuilds published a git diff showing Vortex AI rewrote commit history 36 hours after launch.',
-          'The revised LICENSE file added a revenue cap barring startups above $2M ARR from self-hosting the model.',
-          'GitHub mirrors and Hugging Face community forks surged as engineers archived the original commit SHA.',
+          'Researcher @marcusbuilds shared a git diff showing Vortex AI updated commit history 36 hours after launch.',
+          'The revised LICENSE file added a $2M ARR revenue cap on self-hosting the model.',
+          'Engineers archived the original commit SHA and created mirrors on GitHub and Hugging Face.',
         ],
         originSummary:
-          'Two days after celebrating an "unrestricted open-weights drop," Vortex AI’s repository history showed a force-push replacing the Apache-2.0 license file with a custom non-commercial clause.',
+          'Two days after announcing an open-weights release, Vortex AI’s repository history showed a force-push replacing the Apache-2.0 LICENSE file with a custom non-commercial clause.',
         discourseSummary:
-          'Open-source maintainers called the retroactive edit legally unenforceable for anyone who cloned the original commit, while enterprise founders questioned whether Vortex’s compliance team had reviewed the release.',
+          'Several open-source maintainers argued that retroactive license changes do not apply to copies cloned under the original commit, while enterprise developers questioned whether the change had undergone legal review.',
         editorialState: 'published',
         publishedAt: hoursAgo(50),
       },
@@ -231,20 +221,20 @@ async function seed() {
       {
         slug: `${day1}-airport-coffee-19-dollar-thread-ratio`,
         editionDate: day1,
-        headline: 'Founder’s Deleted "$19 Airport Espresso Network Filter" Thread Triggers Massive Quote-Tweet Ratio',
+        headline: 'Deleted Post About $19 Airport Espresso Prompts Parody Threads on X',
         category: 'memes_viral',
         verificationStatus: 'viral_discourse',
-        heatTier: 'all_timer',
+        heatTier: 'trending',
         pinOrder: 1,
         tldrBullets: [
-          'A productivity account posted a receipt for a $19 terminal double-espresso, calling the price a "serendipity tax."',
-          'The post hit 42,000 quote-tweets against 600 likes before the author deleted both the thread and the account.',
-          'Parody templates replacing the coffee with absurd everyday purchases dominated the timeline all evening.',
+          'Account @grindset_dan posted a receipt for a $19 terminal double-espresso, describing the price as a "serendipity tax."',
+          'The post received roughly 42,000 quote-posts and 600 likes before the thread and account were deleted.',
+          'Users created parody templates substituting the coffee with other everyday purchases.',
         ],
         originSummary:
-          'Posting from Concourse B, @grindset_dan shared a photo of a paper cup alongside a 7-part thread claiming high airport markups intentionally cluster "high-agency builders" at the same gate.',
+          'Posting from an airport concourse, @grindset_dan shared a photo of a paper cup and a seven-part thread arguing that high airport markups concentrate "high-agency builders" in the same area.',
         discourseSummary:
-          'Replies ranged from brutally earnest hospitality workers explaining airport lease fees to shitposters fabricating "$47 vending machine water" networking stories. By midnight ET, the phrase "high-agency beverage" had entered broader meme circulation.',
+          'Airport hospitality workers replied with explanations of terminal lease costs and concession pricing, while other users posted satirical variations using the phrase "high-agency beverage."',
         editorialState: 'published',
         publishedAt: hoursAgo(29),
       },
@@ -252,19 +242,19 @@ async function seed() {
         slug: `${day1}-nova-vance-cancels-solstice-four-words`,
         editionDate: day1,
         storyArcId: arcSolstice.id,
-        headline: 'Nova Vance Pulls Out of Solstice Festival Hours Before Doors With Four-Word Post',
+        headline: 'Nova Vance Cancels Solstice Festival Appearance Hours Before Gates Open',
         category: 'pop_culture',
-        verificationStatus: 'confirmed_news',
-        heatTier: 'blowing_up',
+        verificationStatus: 'viral_discourse',
+        heatTier: 'trending',
         tldrBullets: [
-          'At 4:12 PM ET, @novavance posted "No wire, no show." and removed Solstice Festival from her bio.',
-          'Thousands of attendees already en route to the desert venue demanded immediate partial refunds.',
-          'Solstice Festival initially replied that the set was "merely delayed," then deleted that statement 40 minutes later.',
+          'At 4:12 PM ET, @novavance posted "No wire, no show." and removed Solstice Festival from her profile bio.',
+          'Attendees traveling to the venue asked organizers on X about refund options.',
+          'Solstice Festival initially posted that the set was "delayed" before deleting that reply 40 minutes later.',
         ],
         originSummary:
-          'With gates set to open at 6 PM local time, headliner Nova Vance posted a four-word message widely read as alleging an unpaid performance guarantee.',
+          'Two hours before scheduled gates at 6 PM local time, headliner Nova Vance posted a four-word message that readers interpreted as referencing an unpaid performance fee.',
         discourseSummary:
-          'Stan accounts defended Vance for refusing to take the stage without contract settlement, while stranded ticket-holders criticized both camps for leaving fans in 95-degree traffic with zero official guidance.',
+          'Some fans supported Vance’s decision not to perform without payment settlement, while ticket-holders in traffic criticized both the artist’s team and festival organizers for the lack of an official schedule update.',
         editorialState: 'published',
         publishedAt: hoursAgo(26),
       },
@@ -272,19 +262,19 @@ async function seed() {
         slug: `${day1}-vortex-ai-community-mirrors-dmca-rumor`,
         editionDate: day1,
         storyArcId: arcVortex.id,
-        headline: 'Unverified Claims of Vortex AI DMCA Takedowns Spark Torrent Mirroring Wave',
+        headline: 'Posts Circulate Claiming DMCA Notices Targeted Vortex-70B Forks on GitHub',
         category: 'tech_ai',
-        verificationStatus: 'unverified_rumor',
+        verificationStatus: 'viral_discourse',
         heatTier: 'trending',
         tldrBullets: [
-          'Several anonymous accounts claimed GitHub removed three community forks of Vortex-70B.',
-          'No public DMCA notice appeared in GitHub’s official dmca repository as of press time.',
-          'Despite the lack of confirmation, developers seeded magnet links across X and Hacker News.',
+          'Several anonymous accounts posted screenshots claiming GitHub removed three community forks of Vortex-70B.',
+          'No corresponding filing appeared in GitHub’s public DMCA repository at the time of publication.',
+          'Users shared torrent magnet links for the original weights across X and Hacker News.',
         ],
         originSummary:
-          'Screenshots purporting to show a repository takedown email circulated rapidly across AI Twitter on Day 2 of the Vortex license controversy.',
+          'Screenshots purporting to show a repository takedown notice circulated on X during the second day of discussion around Vortex AI’s license change.',
         discourseSummary:
-          'Security engineers flagged inconsistent header fonts in the viral screenshot, urging skepticism until a verifiable filing appeared in GitHub’s public transparency log.',
+          'Several security engineers pointed to inconsistent header typography in the screenshots and noted that no matching notice was listed in GitHub’s public transparency log.',
         editorialState: 'published',
         publishedAt: hoursAgo(24),
       },
@@ -294,20 +284,20 @@ async function seed() {
         slug: `${day0}-vortex-ai-reverses-license-apology`,
         editionDate: day0,
         storyArcId: arcVortex.id,
-        headline: 'Vortex AI Reverses Retroactive License Edit, Restores Original Apache-2.0 Commit',
+        headline: 'Vortex AI Reverses License Change, Restores Original Apache-2.0 Commit',
         category: 'tech_ai',
-        verificationStatus: 'confirmed_news',
-        heatTier: 'all_timer',
+        verificationStatus: 'viral_discourse',
+        heatTier: 'trending',
         pinOrder: 1,
         tldrBullets: [
-          'Vortex AI CEO issued a public apology attributing the force-push to an "unapproved legal draft merged to main."',
-          'The repository now restores Apache-2.0 for v1 weights and adds a signed commitment against retroactive edits.',
-          'Developers remain split on whether trust in the lab’s future open-source releases is permanently damaged.',
+          'Vortex AI’s CEO posted an apology stating the force-push came from an "unapproved legal draft merged to main."',
+          'The repository now restores Apache-2.0 for v1 weights along with a signed statement against retroactive license edits.',
+          'Developers expressed mixed views on what the reversal means for future model releases.',
         ],
         originSummary:
-          'Following 48 hours of relentless developer backlash and enterprise procurement freezes, @VortexAILabs published a signed statement restoring the original Apache-2.0 license hash.',
+          'Two days after developers reported the repository license edit, @VortexAILabs published a signed statement restoring the original Apache-2.0 license commit.',
         discourseSummary:
-          'Some open-weights advocates praised the swift walk-back as proof that public accountability on X works; others noted the apology still leaves licensing terms for the upcoming v2 checkpoint ambiguous.',
+          'Some open-weights developers welcomed the restoration of the original commit hash, while others noted the statement did not specify licensing terms for the upcoming v2 release.',
         editorialState: 'published',
         correctionNote:
           'Updated 1:40 PM ET to clarify that Vortex AI restored the original commit hash rather than issuing a dual-license waiver.',
@@ -318,77 +308,77 @@ async function seed() {
         slug: `${day0}-solstice-promoters-leak-backstage-rider`,
         editionDate: day0,
         storyArcId: arcSolstice.id,
-        headline: 'Solstice Promoters Leak Tour Production Invoice After Nova Vance Walkout Escalates',
+        headline: 'Solstice Promoters and Nova Vance’s Team Share Competing Payment Records',
         category: 'creators_drama',
         verificationStatus: 'viral_discourse',
-        heatTier: 'blowing_up',
+        heatTier: 'trending',
         pinOrder: 2,
         tldrBullets: [
-          'An official Solstice statement claimed 85% of the guarantee was wired a week prior and blamed "impossible pyrotechnic add-ons."',
-          'Vance’s tour manager fired back with a redacted bank ledger screenshot showing a pending hold.',
-          'Music industry lawyers flooded quote-tweets dissecting standard festival escrow clauses.',
+          'Solstice Festival posted a statement saying 85% of the guarantee was wired a week earlier and citing added stage requests.',
+          'Vance’s tour manager replied with a redacted bank ledger screenshot showing a pending hold.',
+          'Entertainment attorneys on X commented on standard festival escrow clauses.',
         ],
         originSummary:
-          'Attempting to contain chargeback requests after last night’s cancellation, @SolsticeFest released a three-page Notes-app statement alleging the artist’s camp demanded last-minute stage redesigns.',
+          'Following the previous evening’s cancellation, @SolsticeFest posted a three-page statement asserting that the artist’s team requested last-minute pyrotechnic changes.',
         discourseSummary:
-          'Fans turned into amateur forensic accountants comparing timestamps on the competing screenshots, while independent touring crews used the thread to highlight how often mid-tier vendors go unpaid during festival disputes.',
+          'Users compared timestamps on the two sets of screenshots, while touring crew members discussed payment timelines in independent festival production.',
         editorialState: 'published',
         publishedAt: hoursAgo(4),
       },
       {
         slug: `${day0}-kestrel-dex-maintenance-joke-liquidation`,
         editionDate: day0,
-        headline: 'Kestrel Exchange Deletes Sarcastic "Funds Are Taking a Nap" Tweet After Brief 8% Token Drop',
+        headline: 'Kestrel Exchange Deletes Maintenance Reply After Brief 8% Token Drop',
         category: 'business_crypto',
-        verificationStatus: 'confirmed_news',
-        heatTier: 'blowing_up',
+        verificationStatus: 'viral_discourse',
+        heatTier: 'trending',
         tldrBullets: [
-          'Kestrel’s social media manager joked during routine RPC maintenance that "liquidity stepped out for lunch."',
-          'Automated trading bots and alarmed users triggered $400M in open-interest unwinds within 11 minutes.',
-          'The post was deleted and replaced with a formal proof-of-reserves attestation from Kestrel’s CTO.',
+          'During routine RPC maintenance, Kestrel’s account replied to a user that "liquidity stepped out for lunch."',
+          'Open interest dropped by roughly $400M over 11 minutes alongside an 8% move in the token price.',
+          'Kestrel deleted the reply and published a proof-of-reserves attestation from its CTO.',
         ],
         originSummary:
-          'During a scheduled 20-minute UI upgrade, @KestrelDEX attempted an ironic reply to a user asking why balances showed zero—prompting immediate panic across crypto timelines.',
+          'During a scheduled 20-minute interface upgrade, @KestrelDEX posted a humorous reply to a user asking why account balances displayed as zero.',
         discourseSummary:
-          'Traders blasted the exchange for letting "intern-style meme copy" near an official status handle, while risk analysts pointed out how fragile sentiment-scraping liquidation bots have become.',
+          'Traders criticized the use of informal humor on an official exchange account during maintenance, while market analysts pointed to the role of automated sentiment-driven trading bots in the brief selloff.',
         editorialState: 'published',
         publishedAt: hoursAgo(3),
       },
       {
         slug: `${day0}-northeast-rail-outage-video-debunked`,
         editionDate: day0,
-        headline: 'Viral Clip Claiming "Total Northeast Corridor Signal Collapse" Confirmed to Be 2023 Footage',
+        headline: 'Community Notes Identify Circulating Northeast Rail Tunnel Clip as 2023 Footage',
         category: 'news_politics',
-        verificationStatus: 'debunked',
+        verificationStatus: 'viral_discourse',
         heatTier: 'trending',
         tldrBullets: [
-          'A clip garnering 3.4M views claimed commuters were evacuating Penn Station tunnels this morning.',
-          'Transit reporters and Community Notes matched the platform ad posters to a minor 2023 power fault.',
-          'Actual Northeast rail service reported only 15-minute weather delays near Newark.',
+          'A post with 3.4M views stated commuters were evacuating Penn Station tunnels this morning.',
+          'Transit reporters and Community Notes matched platform signage in the video to a 2023 power fault.',
+          'Rail operators reported 15-minute weather delays near Newark and normal tunnel operations.',
         ],
         originSummary:
-          'An engagement-farming breaking news aggregator reposted shaky tunnel footage with an urgent all-caps caption, triggering widespread commuter panic during the morning rush.',
+          'A news aggregator account posted tunnel video footage claiming a system-wide Northeast Corridor signal failure during the morning commute.',
         discourseSummary:
-          'Commuter advocacy group @NECommuterWatch praised the rapid Community Note but urged X to throttle monetization payouts on accounts repeatedly caught recycling old disaster footage.',
+          'Commuter group @NECommuterWatch thanked Community Notes contributors for adding context and called on X to review monetization policies for accounts that repost older footage as breaking news.',
         editorialState: 'published',
         publishedAt: hoursAgo(2),
       },
       {
         slug: `${day0}-cat-walking-across-live-earnings-call`,
         editionDate: day0,
-        headline: 'CFO’s Cat Mutes Q4 Earnings Call Mid-Guidance, Spawning Instant Wall Street Meme Format',
+        headline: 'CFO’s Cat Mutes Q4 Earnings Webcast Mid-Guidance',
         category: 'memes_viral',
         verificationStatus: 'viral_discourse',
-        heatTier: 'simmering',
+        heatTier: 'trending',
         tldrBullets: [
-          'During a remote Q4 earnings webcast, a tabby cat stepped onto the spacebar right before margin guidance.',
-          'FinTwit clipped the 12-second pause alongside live tick-by-tick chart reactions.',
-          'Analysts jokingly asked in Q&A whether the cat had an official board observer seat.',
+          'During a remote Q4 earnings webcast, a cat stepped onto the executive’s keyboard before margin guidance.',
+          'Finance accounts on X shared clips of the 12-second pause alongside live stock ticker charts.',
+          'During Q&A, an analyst joked about whether the cat held an official board observer seat.',
         ],
         originSummary:
-          'A mid-cap software CFO broadcasting from a home office briefly lost audio as a large orange tabby walked across the laptop camera and hit mute.',
+          'A software company CFO presenting from a home office briefly lost audio when an orange tabby walked across the laptop keyboard and triggered the mute key.',
         discourseSummary:
-          'Financial Twitter embraced the wholesome break from macro doomscrolling, editing the cat onto classic Bloomberg terminal screenshots.',
+          'Users on finance-focused X accounts shared edited clips and screenshots placing the cat onto trading terminal layouts.',
         editorialState: 'published',
         publishedAt: hoursAgo(1),
       },
@@ -405,27 +395,6 @@ async function seed() {
   const evSolsticeToday = evBySlug.get(`${day0}-solstice-promoters-leak-backstage-rider`)!;
   const evKestrelToday = evBySlug.get(`${day0}-kestrel-dex-maintenance-joke-liquidation`)!;
   const evRailToday = evBySlug.get(`${day0}-northeast-rail-outage-video-debunked`)!;
-
-  // Link Main Character Events on daily_editions
-  await db
-    .update(dailyEditions)
-    .set({ mainCharacterEventId: evDevon.id })
-    .where(eq(dailyEditions.editionDate, day2));
-  await db
-    .update(dailyEditions)
-    .set({ mainCharacterEventId: evLatte.id })
-    .where(eq(dailyEditions.editionDate, day1));
-  await db
-    .update(dailyEditions)
-    .set({ mainCharacterEventId: evVortexToday.id })
-    .where(eq(dailyEditions.editionDate, day0));
-
-  // Recalculate main_character_count for crowned entities
-  await Promise.all([
-    recalculateEntityMainCharacterCount(eDevon.id),
-    recalculateEntityMainCharacterCount(eLatte.id),
-    recalculateEntityMainCharacterCount(eVortex.id),
-  ]);
 
   // 5. Event <-> Entity Links
   await db.insert(eventEntities).values([
@@ -651,8 +620,8 @@ async function seed() {
       sourceCount: 2,
       suggestedAction: 'new_event',
       llmDraft: {
-        headline: 'Side-by-Side Frame Tests Spark Backlash Over Quiet 4K Streaming Bitrate Drops',
-        slug_suggestion: 'streaming-4k-bitrate-drop-backlash',
+        headline: 'Side-by-Side Frame Tests Prompt Discussion Over 4K Streaming Bitrates',
+        slug_suggestion: 'streaming-4k-bitrate-discussion',
         category: 'tech_ai',
         verification_status: 'viral_discourse',
         heat_tier: 'trending',
@@ -758,11 +727,11 @@ async function seed() {
       sourceCount: 1,
       suggestedAction: 'new_event',
       llmDraft: {
-        headline: 'Unverified DM Screenshots Spark Creator Community Dispute',
-        slug_suggestion: 'unverified-creator-dm-dispute',
+        headline: 'Circulating DM Screenshots Draw Discussion in Creator Community',
+        slug_suggestion: 'creator-dm-screenshots-discussion',
         category: 'creators_drama',
-        verification_status: 'unverified_rumor',
-        heat_tier: 'simmering',
+        verification_status: 'viral_discourse',
+        heat_tier: 'trending',
         tldr_bullets: [
           'Anonymous accounts circulated cropped DM screenshots alleging contract breach.',
           'Neither party has confirmed authenticity; flagged for strict manual editorial review.',
@@ -807,21 +776,18 @@ async function seed() {
   await db.insert(subscribers).values([
     {
       email: 'wire-reader@example.com',
-      cadence: 'daily',
       status: 'active',
       unsubscribeToken: crypto.randomBytes(16).toString('hex'),
       confirmedAt: hoursAgo(72),
     },
     {
       email: 'culture-desk@example.com',
-      cadence: 'daily',
       status: 'active',
       unsubscribeToken: crypto.randomBytes(16).toString('hex'),
       confirmedAt: hoursAgo(48),
     },
     {
-      email: 'weekend-wrap@example.com',
-      cadence: 'weekly',
+      email: 'daily-roundup@example.com',
       status: 'active',
       unsubscribeToken: crypto.randomBytes(16).toString('hex'),
       confirmedAt: hoursAgo(24),
@@ -840,35 +806,23 @@ async function seed() {
       set: { value: appSettings.value, updatedAt: new Date() },
     });
 
-  // 12. Generate real Satori/Resvg OG PNG cards for today's edition, main character, and top event
+  // 12. Generate real Satori/Resvg OG PNG cards for today's edition and top event
   const [eventOg, editionOg] = await Promise.all([
     generateEventOgCard({
       slug: evVortexToday.slug,
       editionDate: day0,
       headline: evVortexToday.headline,
       category: evVortexToday.category,
-      heatTier: evVortexToday.heatTier,
-      verificationStatus: evVortexToday.verificationStatus,
       receiptCount: 2,
     }),
     generateEditionOgCard({
       editionDate: day0,
       storyCount: 5,
-      mainCharacterName: eVortex.name,
-      mainCharacterHandle: eVortex.xHandle,
       topHeadlines: [
         evVortexToday.headline,
         evSolsticeToday.headline,
         evKestrelToday.headline,
       ],
-    }),
-    generateMainCharacterOgCard({
-      editionDate: day0,
-      entityName: eVortex.name,
-      entityHandle: eVortex.xHandle,
-      blurb:
-        'Walked back a force-pushed open-weights license after developers turned its own changelog commit into a viral meme format.',
-      crownCount: 1,
     }),
   ]);
 

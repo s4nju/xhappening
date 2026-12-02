@@ -1,15 +1,14 @@
 ---
-import HeatStamp from '@/components/HeatStamp.astro';
+import ProfileAvatar from '@/components/ProfileAvatar.astro';
+import EventSidebar from '@/components/EventSidebar.astro';
 import ReceiptCard from '@/components/ReceiptCard.astro';
-import VerificationStamp from '@/components/VerificationStamp.astro';
 import BaseLayout from '@/layouts/BaseLayout.astro';
 import { fetchEventBySlug, getSiteUrl } from '@/lib/api';
 import {
   CATEGORY_MAP,
+  formatCompactNumber,
   formatDisplayDate,
   formatTimeET,
-  getAvatarTone,
-  getInitials,
 } from '@/lib/constants';
 
 const { slug } = Astro.params;
@@ -22,6 +21,58 @@ if (!event) {
 const categoryInfo = event
   ? (CATEGORY_MAP[event.category] ?? { label: event.category, shortLabel: event.category })
   : null;
+
+const primaryEntity = event
+  ? (event.entities.find((e) => e.role === 'primary') ?? event.entities[0] ?? null)
+  : null;
+
+const primaryHandle = primaryEntity?.x_handle
+  ? primaryEntity.x_handle.startsWith('@')
+    ? primaryEntity.x_handle
+    : `@${primaryEntity.x_handle}`
+  : null;
+
+const estimatedReadSeconds = event
+  ? Math.max(
+      25,
+      Math.round(
+        [
+          event.headline,
+          ...event.tldr_bullets,
+          event.origin_summary,
+          event.discourse_summary,
+          ...event.receipts.map((r) => r.content_snapshot),
+        ]
+          .join(' ')
+          .trim()
+          .split(/\s+/).length / 3.8,
+      ),
+    )
+  : 0;
+const readTimeLabel =
+  estimatedReadSeconds < 60
+    ? `${estimatedReadSeconds}s read`
+    : `${Math.max(1, Math.round(estimatedReadSeconds / 60))} min read`;
+
+const aggregatedMetrics = event
+  ? event.receipts.reduce(
+      (acc, r) => {
+        const m = r.engagement_snapshot;
+        if (m?.replies) acc.replies += m.replies;
+        if (m?.reposts) acc.reposts += m.reposts;
+        if (m?.likes) acc.likes += m.likes;
+        if (m?.views) acc.views += m.views;
+        return acc;
+      },
+      { replies: 0, reposts: 0, likes: 0, views: 0 },
+    )
+  : { replies: 0, reposts: 0, likes: 0, views: 0 };
+
+const hasAggregatedMetrics =
+  aggregatedMetrics.replies > 0 ||
+  aggregatedMetrics.reposts > 0 ||
+  aggregatedMetrics.likes > 0 ||
+  aggregatedMetrics.views > 0;
 
 const siteUrl = getSiteUrl();
 const jsonLd = event
@@ -47,8 +98,10 @@ const jsonLd = event
   description={event ? event.tldr_bullets[0] || event.origin_summary : 'This story could not be found.'}
   canonicalPath={event ? `/event/${event.slug}` : Astro.url.pathname}
   ogImageUrl={event?.og_image_url ?? null}
-  activeCategory={event?.category ?? null}
+  hideCategories={true}
   editionDate={event?.edition_date ?? null}
+  searchInSidebar={Boolean(event)}
+  calendarInEdition={Boolean(event)}
   jsonLd={jsonLd}
 >
   {!event ? (
@@ -60,251 +113,453 @@ const jsonLd = event
       </a>
     </section>
   ) : (
-    <article class="max-w-3xl mx-auto space-y-6">
-      {/* Clean Breadcrumb */}
-      <div class="flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm text-secondary">
-        <div class="flex items-center gap-2">
-          <a href={`/day/${event.edition_date}`} class="hover:text-ink transition-colors">
-            ← {formatDisplayDate(event.edition_date)}
-          </a>
-          <span class="text-muted">/</span>
-          <a href={`/category/${event.category}`} class="hover:text-ink transition-colors">
-            {categoryInfo?.shortLabel}
-          </a>
-        </div>
-
-        <button
-          type="button"
-          data-open-submission
-          data-submission-kind="error_report"
-          data-event-id={event.id}
-          data-event-headline={event.headline}
-          class="text-xs text-secondary hover:text-ink cursor-pointer transition-colors"
-        >
-          Report an issue
-        </button>
-      </div>
-
-      {/* Story Header */}
-      <header class="space-y-4">
-        <div class="flex flex-wrap items-center gap-2">
-          <HeatStamp tier={event.heat_tier} />
-          <VerificationStamp status={event.verification_status} />
-          {event.published_at && (
-            <time
-              datetime={event.published_at}
-              data-local-time={event.published_at}
-              class="text-xs text-secondary tabular-nums"
+    <div data-topic-layout class="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
+      {/* Main X.com Article / Story Column */}
+      <article class="story-feed lg:col-span-8 min-w-0">
+        {/* In-column X-style Back Bar */}
+        <div class="flex items-center justify-between gap-2 border-b border-line px-3.5 py-3 sm:gap-4 sm:px-4">
+          <div class="flex items-center gap-2 min-w-0">
+            <a
+              href={`/day/${event.edition_date}`}
+              aria-label={`Back to ${formatDisplayDate(event.edition_date)}`}
+              title={`Back to ${formatDisplayDate(event.edition_date)}`}
+              class="size-8 -ml-1.5 rounded-full hover:bg-surface-hover text-ink inline-flex items-center justify-center shrink-0 pressable lg:size-9"
             >
-              {formatTimeET(event.published_at)}
-            </time>
-          )}
-        </div>
+              <svg
+                class="size-4 lg:size-[18px]"
+                fill="none"
+                viewBox="0 0 24 24"
+                stroke="currentColor"
+                stroke-width="2"
+                aria-hidden="true"
+              >
+                <path stroke-linecap="round" stroke-linejoin="round" d="M10.5 19.5 3 12m0 0 7.5-7.5M3 12h18" />
+              </svg>
+            </a>
 
-        <h1 class="font-display text-2xl sm:text-4xl font-bold leading-tight text-ink">
-          {event.headline}
-        </h1>
-
-        {event.correction_note && (
-          <div class="rounded-xl p-3.5 tone-warn text-sm space-y-1">
-            <div class="font-semibold text-xs">
-              Updated
-              {event.corrected_at && (
-                <span class="font-normal opacity-80 ml-1.5">
-                  <time datetime={event.corrected_at} data-local-time={event.corrected_at}>
-                    {formatTimeET(event.corrected_at)}
-                  </time>
-                </span>
-              )}
+            <div class="min-w-0">
+              <div class="font-display text-base sm:text-lg font-bold leading-tight text-ink truncate">
+                Story
+              </div>
+              <div class="flex items-center gap-1.5 text-xs text-muted truncate">
+                <a
+                  href={`/day/${event.edition_date}`}
+                  class="hover:text-ink transition-colors tabular-nums"
+                >
+                  {formatDisplayDate(event.edition_date)}
+                </a>
+                <span aria-hidden="true">·</span>
+                <a
+                  href={`/category/${event.category}`}
+                  class="hover:text-ink transition-colors"
+                >
+                  {categoryInfo?.shortLabel}
+                </a>
+              </div>
             </div>
-            <p class="leading-relaxed">{event.correction_note}</p>
           </div>
-        )}
-      </header>
 
-      {/* Part of an Ongoing Saga */}
-      {event.story_arc && (
-        <a
-          href={`/story/${event.story_arc.slug}`}
-          class="block card-surface rounded-2xl p-4 sm:p-5 hover:border-accent/50 transition-colors"
-        >
-          <div class="flex items-center justify-between gap-2 text-xs font-semibold text-accent-text mb-1">
-            <span>Ongoing story · Day {event.story_arc.day_count}</span>
-            <span>Full timeline →</span>
-          </div>
-          <div class="font-display text-base sm:text-lg font-bold text-ink">
-            {event.story_arc.title}
-          </div>
-        </a>
-      )}
-
-      {/* Quick Summary Bullets */}
-      {event.tldr_bullets.length > 0 && (
-        <section class="card-surface rounded-2xl p-5 sm:p-6">
-          <h2 class="font-display text-sm font-semibold text-secondary mb-3">
-            Quick summary
-          </h2>
-          <ul class="space-y-2.5">
-            {event.tldr_bullets.map((bullet) => (
-              <li class="flex items-start gap-2.5 text-[15px] text-ink leading-relaxed">
-                <span class="h-1.5 w-1.5 rounded-full bg-accent mt-2.5 shrink-0" aria-hidden="true" />
-                <span>{bullet}</span>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-
-      {/* Twitter / X Posts & Thread Cards */}
-      <section id="receipts" class="space-y-3">
-        <div class="flex items-center justify-between gap-2">
-          <h2 class="font-display text-base font-bold text-ink">
-            {event.receipts.length === 1 ? 'The tweet' : `Key posts (${event.receipts.length})`}
-          </h2>
           <button
             type="button"
             data-open-submission
-            data-submission-kind="tweet_submission"
+            data-submission-kind="error_report"
             data-event-id={event.id}
             data-event-headline={event.headline}
-            class="text-xs font-medium text-accent-text hover:underline cursor-pointer"
+            class="h-8 px-2.5 rounded-full text-xs font-medium text-muted hover:text-ink hover:bg-surface-hover cursor-pointer transition-colors pressable shrink-0"
           >
-            + Add a tweet
+            Report issue
           </button>
         </div>
 
-        {event.receipts.length > 0 ? (
-          <div class="space-y-3">
-            {event.receipts.map((receipt, idx) => {
-              const nextReceipt = event.receipts[idx + 1];
-              const isThreadContinued = Boolean(
-                nextReceipt && nextReceipt.author_handle === receipt.author_handle,
-              );
-              return (
-                <ReceiptCard
-                  receipt={receipt}
-                  variant="full"
-                  showThreadLine={isThreadContinued}
+        {/* Article Header: Byline -> Bold Headline -> Hairline Stats & Actions Bar */}
+        <header class="px-4 sm:px-6 pt-4">
+          {/* Context / Primary Entity Byline Row */}
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            {primaryEntity ? (
+              <a
+                href={`/who/${primaryEntity.slug}`}
+                class="group flex items-center gap-3 min-w-0"
+              >
+                <ProfileAvatar
+                  name={primaryEntity.name}
+                  handle={primaryEntity.x_handle}
+                  src={primaryEntity.avatar_url}
+                  class="h-10 w-10"
                 />
-              );
-            })}
+
+                <div class="min-w-0">
+                  <div class="text-[15px] font-bold leading-tight text-ink group-hover:underline truncate">
+                    {primaryEntity.name}
+                  </div>
+                  <div class="flex flex-wrap items-center gap-x-1.5 text-[13px] text-muted leading-tight mt-0.5">
+                    {primaryHandle && <span class="truncate">{primaryHandle}</span>}
+                    {primaryHandle && event.published_at && <span aria-hidden="true">·</span>}
+                    {event.published_at && (
+                      <time
+                        datetime={event.published_at}
+                        data-local-time={event.published_at}
+                        class="tabular-nums whitespace-nowrap"
+                      >
+                        {formatTimeET(event.published_at)}
+                      </time>
+                    )}
+                  </div>
+                </div>
+              </a>
+            ) : (
+              <div class="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs sm:text-sm text-secondary">
+                <a
+                  href={`/category/${event.category}`}
+                  class="font-semibold text-ink hover:underline"
+                >
+                  {categoryInfo?.label}
+                </a>
+                {event.published_at && (
+                  <>
+                    <span class="text-muted" aria-hidden="true">·</span>
+                    <time
+                      datetime={event.published_at}
+                      data-local-time={event.published_at}
+                      class="text-muted tabular-nums"
+                    >
+                      {formatTimeET(event.published_at)}
+                    </time>
+                  </>
+                )}
+              </div>
+            )}
+
+            <div class="flex flex-wrap items-center gap-2 shrink-0">
+              <span class="text-xs text-muted font-mono-meta">{readTimeLabel}</span>
+            </div>
           </div>
-        ) : (
-          <div class="card-surface rounded-2xl p-6 text-center space-y-2">
-            <p class="text-sm text-secondary">No posts linked to this story yet.</p>
+
+          {/* High-Impact X Article Headline */}
+          <h1 class="event-headline mt-4 font-display text-[26px] sm:text-[32px] font-bold leading-[1.18] tracking-[-0.025em] text-ink">
+            {event.headline}
+          </h1>
+
+          {/* Full-Width Hairline Stats & Actions Strip (matches X Article action bar) */}
+          <div class="mt-4 border-y border-line py-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-xs sm:text-[13px] tabular-nums">
+            <div class="flex flex-wrap items-center gap-x-4 sm:gap-x-6 gap-y-1.5">
+              {hasAggregatedMetrics ? (
+                <>
+                  {aggregatedMetrics.replies > 0 && (
+                    <a
+                      href="#receipts"
+                      class="x-metric x-metric-reply cursor-pointer"
+                      title={`${aggregatedMetrics.replies.toLocaleString()} total replies across linked posts`}
+                    >
+                      <span class="x-metric-icon" aria-hidden="true">
+                        <svg class="h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75">
+                          <path stroke-linecap="round" stroke-linejoin="round" d="M12 20.25c4.97 0 9-3.694 9-8.25s-4.03-8.25-9-8.25S3 7.444 3 12c0 2.104.859 4.023 2.273 5.48.432.447.74 1.04.586 1.641a4.483 4.483 0 0 1-.923 1.785A5.969 5.969 0 0 0 6 21c1.282 0 2.47-.402 3.445-1.087.81.22 1.668.337 2.555.337Z" />
+                        </svg>
+                      </span>
+                      <span>{formatCompactNumber(aggregatedMetrics.replies)}</span>
+                    </a>
+                  )}
+
+                  {aggregatedMetrics.reposts > 0 && (
+                    <a
+                      href="#receipts"
+                      class="x-metric x-metric-repost cursor-pointer"
+                      title={`${aggregatedMetrics.reposts.toLocaleString()} total reposts across linked posts`}
+                    >
+                      <span class="x-metric-icon" aria-hidden="true">
+                        <svg class="h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75">
+                          <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 12c0-1.232-.046-2.453-.138-3.662a4.006 4.006 0 0 0-3.7-3.7 48.678 48.678 0 0 0-7.324 0 4.006 4.006 0 0 0-3.7 3.7c-.017.22-.032.441-.046.662M19.5 12l3-3m-3 3-3-3m-12 3c0 1.232.046 2.453.138 3.662a4.006 4.006 0 0 0 3.7 3.7 48.656 48.656 0 0 0 7.324 0 4.006 4.006 0 0 0 3.7-3.7c.017-.22.032-.441.046-.662M4.5 12l3 3m-3-3-3 3" />
+                        </svg>
+                      </span>
+                      <span>{formatCompactNumber(aggregatedMetrics.reposts)}</span>
+                    </a>
+                  )}
+
+                  {aggregatedMetrics.likes > 0 && (
+                    <a
+                      href="#receipts"
+                      class="x-metric x-metric-like cursor-pointer"
+                      title={`${aggregatedMetrics.likes.toLocaleString()} total likes across linked posts`}
+                    >
+                      <span class="x-metric-icon" aria-hidden="true">
+                        <svg class="h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75">
+                          <path stroke-linecap="round" stroke-linejoin="round" d="M21 8.25c0-2.485-2.099-4.5-4.688-4.5-1.935 0-3.597 1.126-4.312 2.733-.715-1.607-2.377-2.733-4.313-2.733C5.1 3.75 3 5.765 3 8.25c0 7.22 9 12 9 12s9-4.78 9-12Z" />
+                        </svg>
+                      </span>
+                      <span>{formatCompactNumber(aggregatedMetrics.likes)}</span>
+                    </a>
+                  )}
+
+                  {aggregatedMetrics.views > 0 && (
+                    <a
+                      href="#receipts"
+                      class="x-metric x-metric-view cursor-pointer"
+                      title={`${aggregatedMetrics.views.toLocaleString()} total views across linked posts`}
+                    >
+                      <span class="x-metric-icon" aria-hidden="true">
+                        <svg class="h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75">
+                          <path stroke-linecap="round" stroke-linejoin="round" d="M3 13.125C3 12.504 3.504 12 4.125 12h2.25c.621 0 1.125.504 1.125 1.125v6.75C7.5 20.496 6.996 21 6.375 21h-2.25A1.125 1.125 0 0 1 3 19.875v-6.75ZM9.75 8.625c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125v11.25c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 0 1-1.125-1.125V8.625ZM16.5 4.125c0-.621.504-1.125 1.125-1.125h2.25C20.496 3 21 3.504 21 4.125v15.75c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 0 1-1.125-1.125V4.125Z" />
+                        </svg>
+                      </span>
+                      <span>{formatCompactNumber(aggregatedMetrics.views)}</span>
+                    </a>
+                  )}
+                </>
+              ) : (
+                <a
+                  href="#receipts"
+                  class="text-muted hover:text-ink transition-colors"
+                >
+                  {event.receipts.length === 1
+                    ? '1 linked post'
+                    : `${event.receipts.length} linked posts`}
+                </a>
+              )}
+
+              {event.updates.length > 0 && (
+                <a
+                  href="#updates"
+                  class="inline-flex items-center gap-1.5 text-muted hover:text-ink transition-colors"
+                >
+                  <span class="h-1.5 w-1.5 rounded-full bg-[var(--x-green)]" aria-hidden="true"></span>
+                  <span>{event.updates.length} update{event.updates.length === 1 ? '' : 's'}</span>
+                </a>
+              )}
+            </div>
+
+            {/* Right: X-style Icon Actions (Bookmark & Share/Copy Link) */}
+            <div class="flex items-center gap-1">
+              <button
+                type="button"
+                data-bookmark-btn
+                data-bookmark-slug={event.slug}
+                data-bookmark-title={event.headline}
+                data-bookmark-date={event.edition_date}
+                aria-pressed="false"
+                aria-label="Save story for later"
+                title="Save for later"
+                class="h-8 w-8 rounded-full text-muted hover:text-accent-text hover:bg-accent-soft inline-flex items-center justify-center cursor-pointer pressable"
+              >
+                <svg
+                  data-bookmark-outline
+                  class="h-4 w-4"
+                  fill="none"
+                  viewBox="0 0 24 24"
+                  stroke="currentColor"
+                  stroke-width="1.8"
+                  aria-hidden="true"
+                >
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M17.593 3.322c1.1.128 1.907 1.077 1.907 2.185V21L12 17.25 4.5 21V5.507c0-1.108.806-2.057 1.907-2.185a48.507 48.507 0 0 1 11.186 0Z" />
+                </svg>
+                <svg
+                  data-bookmark-solid
+                  class="h-4 w-4 hidden text-accent"
+                  viewBox="0 0 24 24"
+                  fill="currentColor"
+                  aria-hidden="true"
+                >
+                  <path fill-rule="evenodd" d="M6.32 2.577a49.255 49.255 0 0 1 11.36 0c1.497.174 2.57 1.46 2.57 2.93V21a.75.75 0 0 1-1.085.67L12 18.089l-7.165 3.583A.75.75 0 0 1 3.75 21V5.507c0-1.47 1.073-2.756 2.57-2.93Z" clip-rule="evenodd" />
+                </svg>
+              </button>
+
+              <button
+                type="button"
+                data-copy-link={`/event/${event.slug}`}
+                aria-label="Copy story link"
+                title="Copy link"
+                class="h-8 w-8 rounded-full text-muted hover:text-ink hover:bg-surface-subtle inline-flex items-center justify-center cursor-pointer pressable"
+              >
+                <span class="relative h-4 w-4 inline-flex items-center justify-center">
+                  <svg
+                    data-copy-icon
+                    class="h-4 w-4 icon-morph"
+                    fill="none"
+                    viewBox="0 0 24 24"
+                    stroke="currentColor"
+                    stroke-width="1.8"
+                    aria-hidden="true"
+                  >
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75V16.5m-13.5-9L12 3m0 0 4.5 4.5M12 3v13.5" />
+                  </svg>
+                  <svg
+                    data-check-icon
+                    class="h-4 w-4 absolute text-[var(--x-green)] icon-morph icon-morph-hidden"
+                    fill="none"
+                    viewBox="0 0 24 24"
+                    stroke="currentColor"
+                    stroke-width="2.4"
+                    aria-hidden="true"
+                  >
+                    <path stroke-linecap="round" stroke-linejoin="round" d="m4.5 12.75 6 6 9-13.5" />
+                  </svg>
+                </span>
+              </button>
+            </div>
+          </div>
+
+          {event.correction_note && (
+            <div class="mt-4 rounded-xl p-3.5 tone-warn text-sm space-y-1">
+              <div class="font-semibold text-xs">
+                Updated
+                {event.corrected_at && (
+                  <span class="font-normal opacity-80 ml-1.5">
+                    <time datetime={event.corrected_at} data-local-time={event.corrected_at}>
+                      {formatTimeET(event.corrected_at)}
+                    </time>
+                  </span>
+                )}
+              </div>
+              <p class="leading-relaxed">{event.correction_note}</p>
+            </div>
+          )}
+
+          {event.story_arc && (
+            <a
+              href={`/story/${event.story_arc.slug}`}
+              class="group mt-4 flex items-center justify-between gap-3 rounded-xl border border-line bg-bg hover:bg-surface-hover/70 px-4 py-3 transition-colors pressable"
+            >
+              <span class="event-headline min-w-0 font-display text-sm sm:text-base font-bold text-ink">
+                {event.story_arc.title}
+              </span>
+              <span class="inline-flex items-center gap-1 text-xs font-semibold text-accent-text shrink-0">
+                <span>Timeline</span>
+                <span class="inline-block transition-transform duration-150 group-hover:translate-x-0.5" aria-hidden="true">→</span>
+              </span>
+            </a>
+          )}
+        </header>
+
+        {/* Flat X-Style Article Reading Stream on Pure #000000 */}
+        <div class="px-4 sm:px-6 py-5 space-y-7">
+          {/* Quick Summary / Key Takeaways */}
+          {event.tldr_bullets.length > 0 && (
+            <section aria-label="Quick summary" class="space-y-3">
+              <div class="text-xs font-semibold uppercase tracking-wider text-muted font-mono-meta">
+                Quick summary
+              </div>
+              <ol class="space-y-3 border-l-2 border-accent/80 pl-4">
+                {event.tldr_bullets.map((bullet, idx) => (
+                  <li class="flex items-start gap-2.5 text-[15px] sm:text-[16px] text-ink leading-[1.6]">
+                    <span class="text-sm font-mono-meta text-muted select-none mt-0.5 shrink-0">
+                      {idx + 1}.
+                    </span>
+                    <span>{bullet}</span>
+                  </li>
+                ))}
+              </ol>
+            </section>
+          )}
+
+          {/* Background / How It Started */}
+          {event.origin_summary && (
+            <section class="space-y-2.5">
+              <h2 class="font-display text-lg sm:text-[21px] font-bold leading-snug text-ink">
+                How it started
+              </h2>
+              <p class="text-[15px] sm:text-[16px] text-ink/90 leading-[1.65] whitespace-pre-line">
+                {event.origin_summary}
+              </p>
+            </section>
+          )}
+
+          {/* Public Responses */}
+          {event.discourse_summary && (
+            <section class="space-y-2.5">
+              <h2 class="font-display text-lg sm:text-[21px] font-bold leading-snug text-ink">
+                Responses
+              </h2>
+              <p class="text-[15px] sm:text-[16px] text-ink/90 leading-[1.65] whitespace-pre-line">
+                {event.discourse_summary}
+              </p>
+            </section>
+          )}
+        </div>
+
+        {/* Same-Day Updates */}
+        {event.updates.length > 0 && (
+          <section id="updates" class="border-t border-line px-4 sm:px-6 py-5">
+            <h2 class="font-display text-lg sm:text-xl font-bold text-ink mb-4">
+              Later updates
+            </h2>
+            <ol class="relative border-l-2 border-line ml-1.5 space-y-5">
+              {event.updates.map((upd) => (
+                <li class="pl-5 relative">
+                  <span
+                    class="absolute -left-[6px] top-1.5 h-2.5 w-2.5 rounded-full bg-accent border-2 border-bg"
+                    aria-hidden="true"
+                  />
+                  <div class="text-xs font-medium text-muted tabular-nums mb-1">
+                    <time datetime={upd.occurred_at} data-local-time={upd.occurred_at}>
+                      {formatTimeET(upd.occurred_at)}
+                    </time>
+                  </div>
+                  <p class="text-[15px] text-ink/90 leading-[1.6]">{upd.summary}</p>
+                </li>
+              ))}
+            </ol>
+          </section>
+        )}
+
+        {/* Native X Timeline / Thread Stream for Linked Posts */}
+        <section id="receipts" class="border-t border-line">
+          <div class="flex items-center justify-between gap-2 border-b border-line px-4 sm:px-6 py-3.5">
+            <h2 class="font-display text-base sm:text-lg font-bold text-ink">
+              {event.receipts.length === 1 ? 'The post' : `Key posts (${event.receipts.length})`}
+            </h2>
             <button
               type="button"
               data-open-submission
               data-submission-kind="tweet_submission"
               data-event-id={event.id}
               data-event-headline={event.headline}
-              class="text-sm font-medium text-accent-text hover:underline cursor-pointer"
+              class="text-xs font-semibold text-accent-text hover:underline cursor-pointer"
             >
-              Submit the original tweet →
+              + Add a post
             </button>
           </div>
-        )}
-      </section>
 
-      {/* What Happened & How People Reacted */}
-      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <section class="card-surface rounded-2xl p-5 sm:p-6">
-          <h2 class="font-display text-sm font-semibold text-secondary mb-2.5">
-            How it started
-          </h2>
-          <p class="text-[15px] text-ink/90 leading-relaxed whitespace-pre-line">
-            {event.origin_summary}
-          </p>
+          {event.receipts.length > 0 ? (
+            <div>
+              {event.receipts.map((receipt, idx) => {
+                const prevReceipt = event.receipts[idx - 1];
+                const nextReceipt = event.receipts[idx + 1];
+                const isThreadContinuation = Boolean(
+                  prevReceipt && prevReceipt.author_handle === receipt.author_handle,
+                );
+                const isThreadContinued = Boolean(
+                  nextReceipt && nextReceipt.author_handle === receipt.author_handle,
+                );
+                return (
+                  <ReceiptCard
+                    receipt={receipt}
+                    variant="feed"
+                    showThreadLine={isThreadContinued}
+                    isThreadContinuation={isThreadContinuation}
+                  />
+                );
+              })}
+            </div>
+          ) : (
+            <div class="px-6 py-8 text-center space-y-2">
+              <p class="text-sm text-secondary">No posts linked to this story yet.</p>
+              <button
+                type="button"
+                data-open-submission
+                data-submission-kind="tweet_submission"
+                data-event-id={event.id}
+                data-event-headline={event.headline}
+                class="text-sm font-medium text-accent-text hover:underline cursor-pointer"
+              >
+                Submit the original post →
+              </button>
+            </div>
+          )}
         </section>
+      </article>
 
-        <section class="card-surface rounded-2xl p-5 sm:p-6">
-          <h2 class="font-display text-sm font-semibold text-secondary mb-2.5">
-            How people reacted
-          </h2>
-          <p class="text-[15px] text-ink/90 leading-relaxed whitespace-pre-line">
-            {event.discourse_summary}
-          </p>
-        </section>
+      {/* Right Rail: Search, Relevant People, What's Happening, Saved & Recap */}
+      <div class="lg:col-span-4 lg:sticky lg:top-22 lg:mt-4">
+        <EventSidebar event={event} />
       </div>
-
-      {/* Same-Day Updates */}
-      {event.updates.length > 0 && (
-        <section class="card-surface rounded-2xl p-5 sm:p-6">
-          <h2 class="font-display text-sm font-semibold text-secondary mb-4">
-            Later updates
-          </h2>
-          <ol class="relative border-l-2 border-line ml-2 space-y-4">
-            {event.updates.map((upd) => (
-              <li class="pl-5 relative">
-                <span
-                  class="absolute -left-[6px] top-1.5 h-2.5 w-2.5 rounded-full bg-accent border-2 border-surface"
-                  aria-hidden="true"
-                />
-                <div class="text-xs font-medium text-secondary tabular-nums mb-1">
-                  <time datetime={upd.occurred_at} data-local-time={upd.occurred_at}>
-                    {formatTimeET(upd.occurred_at)}
-                  </time>
-                </div>
-                <p class="text-sm sm:text-[15px] text-ink leading-relaxed">{upd.summary}</p>
-              </li>
-            ))}
-          </ol>
-        </section>
-      )}
-
-      {/* People & Accounts Mentioned */}
-      {event.entities.length > 0 && (
-        <section class="space-y-3">
-          <h2 class="font-display text-sm font-semibold text-secondary">
-            Mentioned in this story
-          </h2>
-          <div class="flex flex-wrap gap-2.5">
-            {event.entities.map((ent) => (
-              <a
-                href={`/who/${ent.slug}`}
-                class="card-surface rounded-full pl-2 pr-4 py-1.5 inline-flex items-center gap-2.5 hover:border-accent/50 transition-colors"
-              >
-                <span
-                  class:list={[
-                    'h-7 w-7 rounded-full flex items-center justify-center text-xs font-semibold shrink-0',
-                    getAvatarTone(ent.x_handle || ent.name),
-                  ]}
-                >
-                  {getInitials(ent.name)}
-                </span>
-                <span class="text-sm font-medium text-ink">{ent.name}</span>
-                {ent.x_handle && (
-                  <span class="text-xs text-secondary">{ent.x_handle}</span>
-                )}
-              </a>
-            ))}
-          </div>
-        </section>
-      )}
-
-      {/* Related Stories */}
-      {event.related_events.length > 0 && (
-        <section class="space-y-3 pt-2">
-          <h2 class="font-display text-sm font-semibold text-secondary">
-            Related stories
-          </h2>
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            {event.related_events.map((rel) => (
-              <a
-                href={`/event/${rel.slug}`}
-                class="card-surface rounded-2xl p-4 hover:border-accent/50 transition-colors block space-y-1.5"
-              >
-                <div class="text-xs text-secondary tabular-nums">
-                  {formatDisplayDate(rel.edition_date)}
-                </div>
-                <div class="font-display font-semibold text-[15px] text-ink leading-snug">
-                  {rel.headline}
-                </div>
-              </a>
-            ))}
-          </div>
-        </section>
-      )}
-    </article>
+    </div>
   )}
 </BaseLayout>

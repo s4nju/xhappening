@@ -1,7 +1,7 @@
 ---
 ---
 
-<footer class="border-t border-line mt-16 bg-surface/50">
+<footer class="border-t border-line mt-16 bg-bg">
   <div class="max-w-5xl mx-auto px-4 sm:px-6 py-8 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-sm">
     <div class="space-y-1">
       <div class="font-display font-semibold text-ink">
@@ -13,13 +13,21 @@
     </div>
 
     <div class="flex flex-wrap items-center gap-5 text-xs sm:text-sm text-secondary">
-      <a href="/about" class="hover:text-ink transition-colors">About</a>
-      <a href="/submit" class="text-accent-text font-medium hover:underline">Submit a tweet</a>
+      <a href="/about" class="hover:text-ink transition-colors pressable">About</a>
+      <a href="/submit" class="text-accent-text font-medium hover:underline pressable">Submit a tweet</a>
+      <button
+        type="button"
+        data-open-shortcuts
+        class="hidden sm:inline-flex items-center gap-1 hover:text-ink cursor-pointer transition-colors pressable"
+      >
+        <span>Shortcuts</span>
+        <kbd class="rounded border border-line bg-surface-subtle px-1 py-0.5 font-mono-meta text-[10px] text-muted">?</kbd>
+      </button>
       <button
         type="button"
         data-open-submission
         data-submission-kind="error_report"
-        class="hover:text-ink cursor-pointer transition-colors"
+        class="hover:text-ink cursor-pointer transition-colors pressable"
       >
         Report an issue
       </button>

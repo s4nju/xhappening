@@ -1,135 +1,84 @@
 ---
-import { formatShortDate } from '@/lib/constants';
+import DateSelector from './DateSelector.astro';
+import SearchTrigger from './SearchTrigger.astro';
 
 interface Props {
   editionDate?: string | null;
-  prevDate?: string | null;
-  nextDate?: string | null;
+  searchInSidebar?: boolean;
+  calendarInEdition?: boolean;
 }
 
-const { editionDate = null, prevDate = null, nextDate = null } = Astro.props;
+const {
+  editionDate = null,
+  searchInSidebar = false,
+  calendarInEdition = false,
+} = Astro.props;
 ---
 
-<header class="sticky top-0 z-30 border-b border-line bg-surface/90 backdrop-blur-md">
+<header class="sticky top-0 z-30 border-b border-line xh-header">
   <div class="max-w-5xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
-    {/* Brand */}
-    <a href="/" class="group flex items-center gap-2.5 min-w-0">
-      <span
-        class="h-8 w-8 rounded-full bg-accent text-white flex items-center justify-center shrink-0 shadow-xs group-hover:bg-accent-hover transition-colors"
-        aria-hidden="true"
-      >
-        <svg class="h-4 w-4 fill-current" viewBox="0 0 24 24">
-          <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" />
-        </svg>
-      </span>
-      <span class="font-display text-base sm:text-lg font-bold tracking-tight text-ink truncate">
-        What Happened on Twitter
-      </span>
-    </a>
+    <div class="flex items-center gap-3 min-w-0">
+      <a href="/" class="flex items-center gap-2.5 min-w-0 pressable" aria-label="What Happened on Twitter home">
+        <img src="/favicon.svg" alt="" width="32" height="32" class="shrink-0" />
+        <span class="hidden min-[520px]:block font-display text-base sm:text-lg font-bold tracking-tight text-ink truncate">
+          What Happened on Twitter
+        </span>
+      </a>
+    </div>
 
     {/* Right Controls */}
     <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
-      {/* Compact Date Switcher */}
-      <div class="hidden md:inline-flex items-center rounded-full border border-line bg-bg text-xs font-medium tabular-nums">
-        {prevDate ? (
-          <a
-            href={`/day/${prevDate}`}
-            class="px-2.5 py-1.5 text-secondary hover:text-ink rounded-l-full hover:bg-surface-subtle transition-colors"
-            title={`Previous day: ${prevDate}`}
-            aria-label={`Previous day: ${prevDate}`}
+      {!calendarInEdition && (
+        <>
+          <div class="hidden md:flex">
+            <DateSelector editionDate={editionDate} showArrows={false} />
+          </div>
+          <button
+            type="button"
+            data-calendar-trigger
+            data-current-date={editionDate ?? ''}
+            aria-label="Pick a date"
+            aria-haspopup="dialog"
+            aria-controls="xh-calendar-popover"
+            aria-expanded="false"
+            class="md:hidden size-8 rounded-full border border-line bg-surface-subtle/60 hover:bg-surface-hover text-secondary hover:text-ink inline-flex items-center justify-center cursor-pointer pressable"
           >
-            ‹
-          </a>
-        ) : (
-          <span class="px-2.5 py-1.5 text-muted/40 select-none">‹</span>
-        )}
+            <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M6.75 3v2.25M17.25 3v2.25M3 18.75V7.5a2.25 2.25 0 0 1 2.25-2.25h13.5A2.25 2.25 0 0 1 21 7.5v11.25m-18 0A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75m-18 0v-7.5A2.25 2.25 0 0 1 5.25 9h13.5A2.25 2.25 0 0 1 21 11.25v7.5" />
+            </svg>
+          </button>
+        </>
+      )}
 
-        <button
-          type="button"
-          data-calendar-trigger
-          data-current-date={editionDate ?? ''}
-          aria-haspopup="dialog"
-          aria-expanded="false"
-          class="px-2.5 py-1.5 text-ink hover:text-accent-text cursor-pointer transition-colors inline-flex items-center gap-1"
-        >
-          <span>{editionDate ? formatShortDate(editionDate) : 'Calendar'}</span>
-          <svg class="h-3 w-3 text-muted" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
-            <path stroke-linecap="round" stroke-linejoin="round" d="m19.5 8.25-7.5 7.5-7.5-7.5" />
-          </svg>
-        </button>
-
-        {nextDate ? (
-          <a
-            href={`/day/${nextDate}`}
-            class="px-2.5 py-1.5 text-secondary hover:text-ink rounded-r-full hover:bg-surface-subtle transition-colors"
-            title={`Next day: ${nextDate}`}
-            aria-label={`Next day: ${nextDate}`}
-          >
-            ›
-          </a>
-        ) : (
-          <span class="px-2.5 py-1.5 text-muted/40 select-none">›</span>
-        )}
-      </div>
-
-      {/* Mobile Calendar Button */}
-      <button
-        type="button"
-        data-calendar-trigger
-        data-current-date={editionDate ?? ''}
-        aria-label="Pick a date"
-        aria-haspopup="dialog"
-        aria-expanded="false"
-        class="md:hidden h-9 w-9 rounded-full border border-line bg-bg hover:bg-surface-subtle text-secondary hover:text-ink inline-flex items-center justify-center cursor-pointer transition-colors"
-      >
-        <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
-          <path stroke-linecap="round" stroke-linejoin="round" d="M6.75 3v2.25M17.25 3v2.25M3 18.75V7.5a2.25 2.25 0 0 1 2.25-2.25h13.5A2.25 2.25 0 0 1 21 7.5v11.25m-18 0A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75m-18 0v-7.5A2.25 2.25 0 0 1 5.25 9h13.5A2.25 2.25 0 0 1 21 11.25v7.5" />
-        </svg>
-      </button>
-
-      {/* Search Trigger */}
-      <button
-        type="button"
-        data-search-trigger
-        aria-label="Search stories"
-        class="h-9 px-2.5 sm:px-3 rounded-full border border-line bg-bg hover:bg-surface-subtle text-secondary hover:text-ink inline-flex items-center gap-2 text-xs font-medium cursor-pointer transition-colors"
-      >
-        <svg class="h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
-          <path stroke-linecap="round" stroke-linejoin="round" d="m21 21-5.197-5.197m0 0A7.5 7.5 0 1 0 5.196 5.196a7.5 7.5 0 0 0 10.607 10.607Z" />
-        </svg>
-        <span class="hidden sm:inline">Search</span>
-      </button>
-
-      {/* Light / Dark Theme Toggle */}
-      <button
-        type="button"
-        data-theme-toggle
-        aria-label="Switch color theme"
-        title="Toggle light or dark mode"
-        class="h-9 w-9 rounded-full border border-line bg-bg hover:bg-surface-subtle text-secondary hover:text-ink inline-flex items-center justify-center cursor-pointer transition-colors"
-      >
-        {/* Sun icon (shown in dark mode to switch to light) */}
-        <svg data-theme-icon-sun class="h-4 w-4 hidden" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
-          <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v2.25m6.364.386-1.591 1.591M21 12h-2.25m-.386 6.364-1.591-1.591M12 18.75V21m-4.773-4.227-1.591 1.591M5.25 12H3m4.227-4.773L5.636 5.636M15.75 12a3.75 3.75 0 1 1-7.5 0 3.75 3.75 0 0 1 7.5 0Z" />
-        </svg>
-        {/* Moon icon (shown in light mode to switch to dark) */}
-        <svg data-theme-icon-moon class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
-          <path stroke-linecap="round" stroke-linejoin="round" d="M21.752 15.002A9.72 9.72 0 0 1 18 15.75c-5.385 0-9.75-4.365-9.75-9.75 0-1.33.266-2.597.748-3.752A9.753 9.753 0 0 0 3 11.25C3 16.635 7.365 21 12.75 21a9.753 9.753 0 0 0 9.002-5.998Z" />
-        </svg>
-      </button>
+      <SearchTrigger placement={searchInSidebar ? 'mobile-header' : 'header'} />
 
       {/* Primary CTA: Submit a tweet / thread */}
       <button
         type="button"
         data-open-submission
         data-submission-kind="tweet_submission"
-        class="h-9 px-3.5 sm:px-4 rounded-full bg-accent hover:bg-accent-hover text-white text-xs sm:text-[13px] font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors shadow-xs"
+        class="h-9 px-2 rounded-full text-accent-text hover:text-ink text-xs sm:text-[13px] font-semibold inline-flex items-center gap-1.5 cursor-pointer pressable"
       >
-        <svg class="h-3.5 w-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.4" aria-hidden="true">
+        <svg
+          class="h-3.5 w-3.5 shrink-0"
+          fill="none"
+          viewBox="0 0 24 24"
+          stroke="currentColor"
+          stroke-width="2.4"
+          aria-hidden="true"
+        >
           <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
         </svg>
         <span>Submit tweet</span>
       </button>
     </div>
+  </div>
+
+  {/* Razor-thin GPU scroll progress bar */}
+  <div class="h-[2px] w-full bg-transparent overflow-hidden pointer-events-none" aria-hidden="true">
+    <div
+      data-scroll-progress
+      class="h-full w-full bg-accent origin-left scale-x-0 will-change-transform opacity-90"
+    ></div>
   </div>
 </header>

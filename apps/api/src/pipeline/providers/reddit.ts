@@ -1,16 +1,29 @@
+import { config } from '../../config.js';
 import type { Category } from '../../lib/slug.js';
-import { extractTweetUrls, type RawSignal, type SignalProvider } from './types.js';
+import {
+  isProviderCircuitOpen,
+  recordProviderFailure,
+  recordProviderSuccess,
+} from '../state.js';
+import {
+  extractTweetUrls,
+  type RawSignal,
+  type SignalProvider,
+  type SweepProviderContext,
+} from './types.js';
 
 const SUBREDDIT_FEEDS: Array<{ sub: string; category: Category }> = [
   { sub: 'OutOfTheLoop', category: 'memes_viral' },
   { sub: 'PopCultureChat', category: 'pop_culture' },
   { sub: 'Fauxmoi', category: 'pop_culture' },
-  { sub: 'SubredditDrama', category: 'creators_drama' },
   { sub: 'LivestreamFail', category: 'creators_drama' },
+  { sub: 'SubredditDrama', category: 'creators_drama' },
   { sub: 'news', category: 'news_politics' },
   { sub: 'technology', category: 'tech_ai' },
   { sub: 'nba', category: 'sports' },
 ];
+
+const USER_AGENT = 'web:xhappening-wire-bot:v2.0 (by /u/xhappening_wire)';
 
 interface RedditListing {
   data?: {
@@ -29,26 +42,94 @@ interface RedditListing {
   };
 }
 
+let cachedToken: { accessToken: string; expiresAtMs: number } | null = null;
+
+async function getRedditOAuthToken(): Promise<string> {
+  if (cachedToken && cachedToken.expiresAtMs > Date.now() + 60_000) {
+    return cachedToken.accessToken;
+  }
+
+  const basicAuth = Buffer.from(
+    `${config.redditClientId}:${config.redditClientSecret}`,
+    'utf8',
+  ).toString('base64');
+
+  const res = await fetch('https://www.reddit.com/api/v1/access_token', {
+    method: 'POST',
+    headers: {
+      Authorization: `Basic ${basicAuth}`,
+      'User-Agent': USER_AGENT,
+      'Content-Type': 'application/x-www-form-urlencoded',
+    },
+    body: new URLSearchParams({ grant_type: 'client_credentials' }),
+    signal: AbortSignal.timeout(10_000),
+  });
+
+  if (!res.ok) {
+    throw new Error(`Reddit OAuth2 token HTTP ${res.status}: ${(await res.text()).slice(0, 180)}`);
+  }
+
+  const json = (await res.json()) as { access_token?: string; expires_in?: number };
+  if (!json.access_token) {
+    throw new Error('Reddit OAuth2 response missing access_token');
+  }
+
+  const ttlSec = typeof json.expires_in === 'number' ? json.expires_in : 3600;
+  cachedToken = {
+    accessToken: json.access_token,
+    expiresAtMs: Date.now() + ttlSec * 1000,
+  };
+  return cachedToken.accessToken;
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
 export class RedditProvider implements SignalProvider {
   public readonly name = 'reddit' as const;
 
-  async fetchSignals(since: Date): Promise<RawSignal[]> {
-    const sinceEpoch = Math.floor(since.getTime() / 1000) - 60 * 60 * 8; // 8h grace window
+  async fetchSignals(ctx: SweepProviderContext): Promise<RawSignal[]> {
+    if (!config.redditClientId || !config.redditClientSecret) {
+      // Unauthenticated reddit.com/.json gets 403-blocked on cloud datacenter IPs (e.g. Railway).
+      // Cleanly disabled until official OAuth2 credentials are configured.
+      return [];
+    }
+
+    if (await isProviderCircuitOpen('reddit')) {
+      console.warn('[pipeline:reddit] Circuit breaker OPEN; skipping.');
+      return [];
+    }
+
+    const sinceEpoch = Math.floor(ctx.since.getTime() / 1000) - 60 * 60 * 6; // 6h grace window
     const signals: RawSignal[] = [];
 
-    const results = await Promise.allSettled(
-      SUBREDDIT_FEEDS.map(async ({ sub, category }) => {
-        const res = await fetch(`https://www.reddit.com/r/${sub}/hot.json?limit=8`, {
+    try {
+      const token = await getRedditOAuthToken();
+
+      for (const [idx, { sub, category }] of SUBREDDIT_FEEDS.entries()) {
+        if (idx > 0) await sleep(250);
+
+        const res = await fetch(`https://oauth.reddit.com/r/${sub}/hot?limit=8`, {
           headers: {
-            'User-Agent': 'xhappening-wire-bot/1.0 (+https://xhappening.com)',
+            Authorization: `Bearer ${token}`,
+            'User-Agent': USER_AGENT,
             Accept: 'application/json',
           },
           signal: AbortSignal.timeout(10_000),
         });
-        if (!res.ok) return [];
+
+        if (res.status === 401) {
+          cachedToken = null;
+          throw new Error('Reddit OAuth2 bearer token rejected (401)');
+        }
+        if (res.status === 429 || res.status >= 500) {
+          throw new Error(`Reddit OAuth2 HTTP ${res.status} on r/${sub}`);
+        }
+        if (!res.ok) continue;
+
         const json = (await res.json()) as RedditListing;
         const posts = json.data?.children ?? [];
-        const matched: RawSignal[] = [];
 
         for (const child of posts) {
           const post = child.data;
@@ -58,12 +139,13 @@ export class RedditProvider implements SignalProvider {
 
           const bodyText = `${post.title} ${post.selftext ?? ''} ${post.url ?? ''}`;
           const tweetUrls = extractTweetUrls(bodyText);
-          matched.push({
+          signals.push({
             provider: 'reddit',
+            platformFamily: 'reddit',
             externalId: `reddit-${post.id}`,
             categoryHint: category,
             title: post.title.slice(0, 220),
-            summary: (post.selftext || post.title).slice(0, 400),
+            summary: (post.selftext || post.title).slice(0, 320),
             url: post.permalink ? `https://www.reddit.com${post.permalink}` : (post.url ?? ''),
             candidateTweetUrls: tweetUrls,
             engagementMetric: post.score ?? 0,
@@ -72,16 +154,15 @@ export class RedditProvider implements SignalProvider {
               : new Date().toISOString(),
           });
         }
-        return matched;
-      }),
-    );
-
-    for (const r of results) {
-      if (r.status === 'fulfilled') {
-        signals.push(...r.value);
       }
-    }
 
-    return signals;
+      await recordProviderSuccess('reddit');
+      return signals;
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      await recordProviderFailure('reddit', msg);
+      console.warn('[pipeline:reddit] Fetch failed:', msg);
+      return signals;
+    }
   }
 }

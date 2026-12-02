@@ -11,7 +11,7 @@ import {
   storyArcs,
   type EngagementSnapshot,
 } from '../db/schema.js';
-import { HEAT_TIER_RANK, type Category, type HeatTier, type VerificationStatus } from '../lib/slug.js';
+import { type Category, type HeatTier, type VerificationStatus } from '../lib/slug.js';
 import { resolveCdnUrl } from './r2.js';
 
 export function serializeEntity(
@@ -81,6 +81,18 @@ export async function getAutopilotSetting(): Promise<boolean> {
   return Boolean(row?.value?.enabled);
 }
 
+export function serializeStoryArc(row: typeof storyArcs.$inferSelect) {
+  return {
+    id: row.id,
+    slug: row.slug,
+    title: row.title,
+    current_summary: row.currentSummary,
+    status: row.status,
+    first_seen_date: row.firstSeenDate,
+    last_updated_at: row.lastUpdatedAt.toISOString(),
+  };
+}
+
 export async function hydrateStoryArcSummaries(arcIds?: string[]) {
   const arcRows =
     arcIds && arcIds.length > 0
@@ -115,21 +127,25 @@ export async function hydrateStoryArcSummaries(arcIds?: string[]) {
   return arcRows.map((a) => {
     const stats = countMap.get(a.id) ?? { eventCount: 0, dayCount: 0 };
     return {
-      id: a.id,
-      slug: a.slug,
-      title: a.title,
-      current_summary: a.currentSummary,
-      status: a.status,
-      first_seen_date: a.firstSeenDate,
-      last_updated_at: a.lastUpdatedAt.toISOString(),
+      ...serializeStoryArc(a),
       event_count: stats.eventCount,
       day_count: Math.max(stats.dayCount, stats.eventCount > 0 ? 1 : 0),
     };
   });
 }
 
+export async function getStoryArcLink(storyArcId: string | null) {
+  if (!storyArcId) return null;
+
+  const storyArc = await db.query.storyArcs.findFirst({
+    columns: { slug: true, title: true },
+    where: eq(storyArcs.id, storyArcId),
+  });
+  return storyArc ?? null;
+}
+
 export function sortEventsForWire<
-  T extends { pinOrder: number | null; heatTier: HeatTier; publishedAt: Date | null; createdAt: Date },
+  T extends { pinOrder: number | null; publishedAt: Date | null; createdAt: Date },
 >(rows: T[]): T[] {
   return [...rows].sort((a, b) => {
     // 1. Pinned items first (1..N ascending)
@@ -139,11 +155,7 @@ export function sortEventsForWire<
     if (a.pinOrder !== null && b.pinOrder === null) return -1;
     if (a.pinOrder === null && b.pinOrder !== null) return 1;
 
-    // 2. Heat tier descending (all_timer > blowing_up > trending > simmering)
-    const heatDiff = HEAT_TIER_RANK[b.heatTier] - HEAT_TIER_RANK[a.heatTier];
-    if (heatDiff !== 0) return heatDiff;
-
-    // 3. Published timestamp descending
+    // 2. Chronological order (most recently published first)
     const timeA = (a.publishedAt ?? a.createdAt).getTime();
     const timeB = (b.publishedAt ?? b.createdAt).getTime();
     return timeB - timeA;
@@ -154,11 +166,8 @@ export async function hydrateEventListItems(eventRows: Array<typeof events.$infe
   if (eventRows.length === 0) return [];
 
   const eventIds = eventRows.map((e) => e.id);
-  const storyArcIds = Array.from(
-    new Set(eventRows.map((e) => e.storyArcId).filter((id): id is string => Boolean(id))),
-  );
 
-  const [receiptRows, updateStats, entityLinks, storySummaries] = await Promise.all([
+  const [receiptRows, updateStats, entityLinks] = await Promise.all([
     db
       .select()
       .from(receipts)
@@ -182,7 +191,6 @@ export async function hydrateEventListItems(eventRows: Array<typeof events.$infe
       .from(eventEntities)
       .innerJoin(entities, eq(eventEntities.entityId, entities.id))
       .where(inArray(eventEntities.eventId, eventIds)),
-    storyArcIds.length > 0 ? hydrateStoryArcSummaries(storyArcIds) : Promise.resolve([]),
   ]);
 
   const receiptCountMap = new Map<string, number>();
@@ -202,7 +210,6 @@ export async function hydrateEventListItems(eventRows: Array<typeof events.$infe
       },
     ]),
   );
-  const storyMap = new Map(storySummaries.map((s) => [s.id, s]));
 
   const entityMap = new Map<string, Array<ReturnType<typeof serializeEntity>>>();
   for (const link of entityLinks) {
@@ -226,7 +233,6 @@ export async function hydrateEventListItems(eventRows: Array<typeof events.$infe
       slug: row.slug,
       edition_date: row.editionDate,
       story_arc_id: row.storyArcId,
-      story_arc: row.storyArcId ? (storyMap.get(row.storyArcId) ?? null) : null,
       headline: row.headline,
       category: row.category as Category,
       verification_status: row.verificationStatus as VerificationStatus,
@@ -251,7 +257,11 @@ export async function hydrateEventListItems(eventRows: Array<typeof events.$infe
   });
 }
 
-export async function buildDailyEditionPayload(editionDate: string) {
+export async function buildDailyEditionPayload(editionDate: string, category?: Category) {
+  const publishedFilter = and(
+    eq(events.editorialState, 'published'),
+    category ? eq(events.category, category) : undefined,
+  );
   const [editionRow, publishedEventRows, allPublishedDates, activeArcs, lastSweepAt] =
     await Promise.all([
       db.query.dailyEditions.findFirst({
@@ -260,11 +270,11 @@ export async function buildDailyEditionPayload(editionDate: string) {
       db
         .select()
         .from(events)
-        .where(and(eq(events.editionDate, editionDate), eq(events.editorialState, 'published'))),
+        .where(and(eq(events.editionDate, editionDate), publishedFilter)),
       db
         .selectDistinct({ editionDate: events.editionDate })
         .from(events)
-        .where(eq(events.editorialState, 'published'))
+        .where(publishedFilter)
         .orderBy(asc(events.editionDate)),
       hydrateStoryArcSummaries(),
       getLastSweepAt(),
@@ -273,29 +283,8 @@ export async function buildDailyEditionPayload(editionDate: string) {
   const sortedEvents = sortEventsForWire(publishedEventRows);
   const hydratedEvents = await hydrateEventListItems(sortedEvents);
 
-  // Main character spotlight
-  let mainCharacter = null;
-  if (editionRow?.mainCharacterEntityId) {
-    const mcEntity = await db.query.entities.findFirst({
-      where: eq(entities.id, editionRow.mainCharacterEntityId),
-    });
-    if (mcEntity) {
-      const mcEvent = editionRow.mainCharacterEventId
-        ? hydratedEvents.find((e) => e.id === editionRow.mainCharacterEventId) ?? null
-        : hydratedEvents[0] ?? null;
-
-      mainCharacter = {
-        entity: serializeEntity(mcEntity),
-        event_id: mcEvent?.id ?? editionRow.mainCharacterEventId ?? null,
-        event_slug: mcEvent?.slug ?? null,
-        event_headline: mcEvent?.headline ?? null,
-        event_heat_tier: mcEvent?.heat_tier ?? null,
-        event_verification_status: mcEvent?.verification_status ?? null,
-        event_receipt_count: mcEvent?.receipt_count ?? null,
-        blurb: editionRow.mainCharacterBlurb,
-      };
-    }
-  }
+  // Main character spotlight intentionally disabled for neutral editorial framing
+  const mainCharacter = null;
 
   // Prev / next available edition dates
   const dateList = allPublishedDates.map((d) => d.editionDate);
@@ -317,7 +306,6 @@ export async function buildDailyEditionPayload(editionDate: string) {
     og_image_url: resolveCdnUrl(editionRow?.ogImageR2Key),
     digest_sent_at: editionRow?.digestSentAt ? editionRow.digestSentAt.toISOString() : null,
     main_character: mainCharacter,
-    story_count: hydratedEvents.length,
     events: hydratedEvents,
     prev_date: prevDate,
     next_date: nextDate,

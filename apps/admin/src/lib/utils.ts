@@ -9,24 +9,10 @@ export const CATEGORIES = [
   { value: 'news_politics', label: 'News & Politics' },
   { value: 'pop_culture', label: 'Pop Culture' },
   { value: 'tech_ai', label: 'Tech & AI' },
-  { value: 'creators_drama', label: 'Creators & Drama' },
+  { value: 'creators_drama', label: 'Creators & Media' },
   { value: 'sports', label: 'Sports' },
   { value: 'business_crypto', label: 'Business & Crypto' },
-  { value: 'memes_viral', label: 'Memes & Viral' },
-] as const;
-
-export const HEAT_TIERS = [
-  { value: 'all_timer', label: 'ALL-TIMER' },
-  { value: 'blowing_up', label: 'BLOWING UP' },
-  { value: 'trending', label: 'TRENDING' },
-  { value: 'simmering', label: 'SIMMERING' },
-] as const;
-
-export const VERIFICATION_STATUSES = [
-  { value: 'confirmed_news', label: 'CONFIRMED NEWS' },
-  { value: 'viral_discourse', label: 'VIRAL DISCOURSE' },
-  { value: 'unverified_rumor', label: 'UNVERIFIED RUMOR' },
-  { value: 'debunked', label: 'DEBUNKED' },
+  { value: 'memes_viral', label: 'Internet Culture' },
 ] as const;
 
 export const ENTITY_TYPES = [

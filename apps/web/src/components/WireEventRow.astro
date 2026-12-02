@@ -1,40 +1,37 @@
 ---
 import type { EventListItem } from '@/lib/api';
-import {
-  CATEGORY_MAP,
-  formatShortDate,
-  HEAT_META,
-  VERIFICATION_META,
-} from '@/lib/constants';
-import HeatStamp from './HeatStamp.astro';
+import { CATEGORY_MAP, formatShortDate, getEditionHref } from '@/lib/constants';
 import ReceiptCard from './ReceiptCard.astro';
-import VerificationStamp from './VerificationStamp.astro';
 
 interface Props {
-  event: EventListItem;
-  index?: number;
+  event: Omit<EventListItem, 'receipt_count'> & Pick<Partial<EventListItem>, 'receipt_count'>;
+  categoryDate?: string;
   showDate?: boolean;
 }
 
-const { event, showDate = false } = Astro.props;
+const { event, categoryDate, showDate = false } = Astro.props;
 const categoryInfo = CATEGORY_MAP[event.category] ?? {
   label: event.category,
   shortLabel: event.category,
 };
-const heatMeta = event.heat_tier ? HEAT_META[event.heat_tier] : undefined;
-const verificationMeta = event.verification_status
-  ? VERIFICATION_META[event.verification_status]
-  : undefined;
 const summaryLine = event.tldr_bullets[0] || event.origin_summary;
+const extraBullets = event.tldr_bullets.length > 1 ? event.tldr_bullets.slice(1) : [];
 const leadReceipt = event.lead_receipt ?? null;
+const receiptCount = event.receipt_count ?? 0;
+const briefId = `brief-${event.slug}`;
 ---
 
-<article class="card-surface rounded-2xl p-5 sm:p-6 transition-colors hover:border-line">
-  {/* Lightweight Meta Row — at most 2 quiet pills */}
-  <div class="flex flex-wrap items-center justify-between gap-2 mb-2.5">
-    <div class="flex flex-wrap items-center gap-2 text-xs">
+<article
+  class="story-card story-feed-row px-3.5 py-3 sm:px-4"
+  data-story-card
+  data-story-title={event.headline}
+  data-story-date={event.edition_date}
+  data-story-category={categoryInfo.shortLabel}
+>
+  <div class="min-w-0">
+    <div class="mb-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
       <a
-        href={`/category/${event.category}`}
+        href={getEditionHref(categoryDate, event.category)}
         class="font-medium text-secondary hover:text-ink transition-colors"
       >
         {categoryInfo.shortLabel}
@@ -51,58 +48,178 @@ const leadReceipt = event.lead_receipt ?? null;
           </a>
         </>
       )}
-
-      {heatMeta?.showOnFeed && <HeatStamp tier={event.heat_tier} />}
-      {verificationMeta?.showOnFeed && <VerificationStamp status={event.verification_status} />}
     </div>
 
-    {event.story_arc && (
+    {/* Clean Headline */}
+    <h2 class="event-headline font-display text-base sm:text-lg font-bold leading-snug text-ink mb-1">
       <a
-        href={`/story/${event.story_arc.slug}`}
-        class="text-xs font-medium text-accent-text hover:underline"
+        href={`/event/${event.slug}`}
+        data-story-link
+        class="hover:text-accent-text transition-colors"
       >
-        Day {event.story_arc.day_count} of saga
+        {event.headline}
       </a>
+    </h2>
+
+    {/* Concise 1-line summary */}
+    <p class="text-sm sm:text-[15px] text-secondary leading-normal line-clamp-2">
+      {summaryLine}
+    </p>
+
+    {/* Expandable Quick Brief (in-card TL;DR bullets) */}
+    {extraBullets.length > 0 && (
+      <div
+        id={briefId}
+        data-quick-brief-panel
+        data-open="false"
+        class="quick-brief-panel"
+        aria-hidden="true"
+      >
+        <div class="quick-brief-inner">
+          <div class="border-t border-line mt-2 py-2 space-y-2">
+            <div class="text-[11px] font-semibold uppercase tracking-wider text-muted font-mono-meta">
+              Quick brief
+            </div>
+            <ul class="space-y-1.5">
+              {extraBullets.map((bullet) => (
+                <li class="flex items-start gap-2 text-[13.5px] text-ink/90 leading-relaxed">
+                  <span class="h-1.5 w-1.5 rounded-full bg-accent mt-2 shrink-0" aria-hidden="true" />
+                  <span>{bullet}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </div>
+      </div>
     )}
-  </div>
 
-  {/* Clean Headline */}
-  <h2 class="font-display text-lg sm:text-[21px] font-bold leading-snug text-ink mb-2">
-    <a href={`/event/${event.slug}`} class="hover:text-accent-text transition-colors">
-      {event.headline}
-    </a>
-  </h2>
+    {/* Embedded Twitter/X Card for immediate familiarity */}
+    {leadReceipt && (
+      <div class="mt-2.5">
+        <ReceiptCard receipt={leadReceipt} variant="compact" />
+      </div>
+    )}
 
-  {/* Concise 1-line summary */}
-  <p class="text-sm sm:text-[15px] text-secondary leading-relaxed line-clamp-2 mb-4">
-    {summaryLine}
-  </p>
+    {/* Interactive Footer Action Row */}
+    <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 mt-1.5 text-xs sm:text-[13px]">
+      <div class="flex flex-wrap items-center gap-3">
+        <a
+          href={`/event/${event.slug}`}
+          class="group/read font-medium text-accent-text hover:underline inline-flex items-center gap-1 pressable"
+        >
+          <span>
+            {receiptCount > 1
+              ? `Read story & ${receiptCount} posts`
+              : 'Read full story'}
+          </span>
+          <span
+            class="inline-block transition-transform duration-150 group-hover/read:translate-x-1"
+            aria-hidden="true"
+          >
+            →
+          </span>
+        </a>
 
-  {/* Embedded Twitter/X Card for immediate familiarity */}
-  {leadReceipt && (
-    <div class="mb-3.5">
-      <ReceiptCard receipt={leadReceipt} variant="compact" />
+        {extraBullets.length > 0 && (
+          <button
+            type="button"
+            data-quick-brief-toggle
+            aria-expanded="false"
+            aria-controls={briefId}
+            class="inline-flex items-center gap-1 py-1 text-xs font-medium text-secondary hover:text-ink cursor-pointer pressable"
+          >
+            <span data-brief-label>Quick brief (+{extraBullets.length})</span>
+            <svg
+              data-brief-chevron
+              class="h-3 w-3 transition-transform duration-200"
+              fill="none"
+              viewBox="0 0 24 24"
+              stroke="currentColor"
+              stroke-width="2.2"
+              aria-hidden="true"
+            >
+              <path stroke-linecap="round" stroke-linejoin="round" d="m19.5 8.25-7.5 7.5-7.5-7.5" />
+            </svg>
+          </button>
+        )}
+      </div>
+
+      <div class="flex items-center gap-1.5">
+        {event.update_count > 0 && (
+          <span class="inline-flex items-center gap-1.5 text-xs text-secondary tabular-nums">
+            <span class="h-1.5 w-1.5 rounded-full bg-[var(--x-green)]" aria-hidden="true"></span>
+            {event.update_count} update{event.update_count === 1 ? '' : 's'}
+          </span>
+        )}
+
+        {/* Save / Bookmark micro-interaction */}
+        <button
+          type="button"
+          data-bookmark-btn
+          data-bookmark-slug={event.slug}
+          data-bookmark-title={event.headline}
+          data-bookmark-date={event.edition_date}
+          aria-pressed="false"
+          aria-label="Save story for later"
+          title="Save for later (B)"
+          class="h-8 w-8 rounded-full text-muted hover:text-accent-text hover:bg-accent-soft inline-flex items-center justify-center cursor-pointer pressable"
+        >
+          <svg
+            data-bookmark-outline
+            class="h-4 w-4"
+            fill="none"
+            viewBox="0 0 24 24"
+            stroke="currentColor"
+            stroke-width="1.8"
+            aria-hidden="true"
+          >
+            <path stroke-linecap="round" stroke-linejoin="round" d="M17.593 3.322c1.1.128 1.907 1.077 1.907 2.185V21L12 17.25 4.5 21V5.507c0-1.108.806-2.057 1.907-2.185a48.507 48.507 0 0 1 11.186 0Z" />
+          </svg>
+          <svg
+            data-bookmark-solid
+            class="h-4 w-4 hidden text-accent"
+            viewBox="0 0 24 24"
+            fill="currentColor"
+            aria-hidden="true"
+          >
+            <path fill-rule="evenodd" d="M6.32 2.577a49.255 49.255 0 0 1 11.36 0c1.497.174 2.57 1.46 2.57 2.93V21a.75.75 0 0 1-1.085.67L12 18.089l-7.165 3.583A.75.75 0 0 1 3.75 21V5.507c0-1.47 1.073-2.756 2.57-2.93Z" clip-rule="evenodd" />
+          </svg>
+        </button>
+
+        {/* Copy Link micro-interaction */}
+        <button
+          type="button"
+          data-copy-link={`/event/${event.slug}`}
+          aria-label="Copy story link"
+          title="Copy link (C)"
+          class="h-8 w-8 rounded-full text-muted hover:text-ink hover:bg-surface-subtle inline-flex items-center justify-center cursor-pointer pressable"
+        >
+          <span class="relative h-4 w-4 inline-flex items-center justify-center">
+            <svg
+              data-copy-icon
+              class="h-4 w-4 icon-morph"
+              fill="none"
+              viewBox="0 0 24 24"
+              stroke="currentColor"
+              stroke-width="1.8"
+              aria-hidden="true"
+            >
+              <path stroke-linecap="round" stroke-linejoin="round" d="M13.19 8.688a4.5 4.5 0 0 1 1.242 7.244l-4.5 4.5a4.5 4.5 0 0 1-6.364-6.364l1.757-1.757m13.35-.622 1.757-1.757a4.5 4.5 0 0 0-6.364-6.364l-4.5 4.5a4.5 4.5 0 0 0 1.242 7.244" />
+            </svg>
+            <svg
+              data-check-icon
+              class="h-4 w-4 absolute text-[var(--x-green)] icon-morph icon-morph-hidden"
+              fill="none"
+              viewBox="0 0 24 24"
+              stroke="currentColor"
+              stroke-width="2.4"
+              aria-hidden="true"
+            >
+              <path stroke-linecap="round" stroke-linejoin="round" d="m4.5 12.75 6 6 9-13.5" />
+            </svg>
+          </span>
+        </button>
+      </div>
     </div>
-  )}
-
-  {/* Clean Footer Action Row */}
-  <div class="flex items-center justify-between gap-3 pt-1 text-xs sm:text-[13px]">
-    <a
-      href={`/event/${event.slug}`}
-      class="font-medium text-accent-text hover:underline inline-flex items-center gap-1"
-    >
-      <span>
-        {event.receipt_count > 1
-          ? `Read story & ${event.receipt_count} posts`
-          : 'Read full story'}
-      </span>
-      <span aria-hidden="true">→</span>
-    </a>
-
-    {event.update_count > 0 && (
-      <span class="text-secondary tabular-nums">
-        {event.update_count} update{event.update_count === 1 ? '' : 's'}
-      </span>
-    )}
   </div>
 </article>

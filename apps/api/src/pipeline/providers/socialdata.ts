@@ -1,0 +1,254 @@
+import { config } from '../../config.js';
+import type { HydratedReceiptDraft } from '../../db/schema.js';
+import { normalizeHandle, type Category } from '../../lib/slug.js';
+import {
+  canSpendProviderBudget,
+  isProviderCircuitOpen,
+  recordProviderFailure,
+  recordProviderSuccess,
+  recordProviderUsage,
+} from '../state.js';
+import {
+  extractTweetUrls,
+  type RawSignal,
+  type SignalProvider,
+  type SweepProviderContext,
+} from './types.js';
+
+const SOCIALDATA_BASE = 'https://api.socialdata.tools';
+const COST_PER_TWEET_USD = 0.0002; // $0.20 per 1,000 tweets
+
+interface SocialDataTweet {
+  id_str?: string;
+  id?: string | number;
+  full_text?: string;
+  text?: string;
+  tweet_created_at?: string;
+  created_at?: string;
+  favorite_count?: number;
+  retweet_count?: number;
+  reply_count?: number;
+  views_count?: number;
+  bookmark_count?: number;
+  user?: {
+    screen_name?: string;
+    name?: string;
+  };
+  quoted_status?: SocialDataTweet | null;
+  entities?: {
+    media?: Array<{ media_url_https?: string }>;
+  };
+  extended_entities?: {
+    media?: Array<{ media_url_https?: string }>;
+  };
+}
+
+interface SocialDataSearchResponse {
+  tweets?: SocialDataTweet[];
+}
+
+const FAILOVER_QUERIES: Array<{ query: string; categoryHint?: Category }> = [
+  { query: 'lang:en min_faves:2500 -is:retweet within_time:3h' },
+  { query: 'lang:en (min_replies:400 OR min_retweets:600) -is:retweet within_time:3h' },
+  {
+    categoryHint: 'pop_culture',
+    query:
+      '(from:PopBase OR from:CultureCrave OR from:DiscussingFilm OR from:Dexerto OR from:ShamsCharania OR from:FabrizioRomano) min_faves:1000 -is:retweet within_time:3h',
+  },
+  {
+    categoryHint: 'news_politics',
+    query:
+      '(from:AP OR from:Reuters OR from:BNOFeed OR from:unusual_whales OR from:WatcherGuru) min_faves:1000 -is:retweet within_time:3h',
+  },
+];
+
+function parseIsoOrNull(raw?: string): string | null {
+  if (!raw) return null;
+  const ts = Date.parse(raw);
+  return Number.isNaN(ts) ? null : new Date(ts).toISOString();
+}
+
+export function normalizeSocialDataTweet(tweet: SocialDataTweet): HydratedReceiptDraft | null {
+  const id = tweet.id_str ?? (tweet.id !== undefined ? String(tweet.id) : null);
+  const text = tweet.full_text ?? tweet.text;
+  if (!id || !text) return null;
+
+  const screenName = tweet.user?.screen_name?.replace(/^@/, '') || 'i';
+  const handle = normalizeHandle(screenName) ?? `@${screenName}`;
+  const quotedHandle = tweet.quoted_status?.user?.screen_name
+    ? normalizeHandle(tweet.quoted_status.user.screen_name)
+    : null;
+  const mediaUrl =
+    tweet.extended_entities?.media?.[0]?.media_url_https ??
+    tweet.entities?.media?.[0]?.media_url_https ??
+    null;
+
+  return {
+    platform: 'x',
+    external_post_id: id,
+    author_handle: handle,
+    author_name: tweet.user?.name || screenName,
+    content_snapshot: text,
+    quoted_handle: quotedHandle,
+    quoted_snapshot: tweet.quoted_status?.full_text ?? tweet.quoted_status?.text ?? null,
+    media_url: mediaUrl,
+    source_url: `https://x.com/${screenName}/status/${id}`,
+    engagement_snapshot: {
+      likes: tweet.favorite_count,
+      reposts: tweet.retweet_count,
+      replies: tweet.reply_count,
+      views: tweet.views_count,
+      bookmarks: tweet.bookmark_count,
+    },
+    is_deleted: false,
+    posted_at: parseIsoOrNull(tweet.tweet_created_at ?? tweet.created_at),
+  };
+}
+
+export class SocialDataProvider implements SignalProvider {
+  public readonly name = 'socialdata' as const;
+
+  async fetchSignals(ctx: SweepProviderContext): Promise<RawSignal[]> {
+    if (!config.socialDataApiKey) return [];
+    if (await isProviderCircuitOpen('socialdata')) {
+      throw new Error('SocialData circuit breaker open');
+    }
+
+    const budget = await canSpendProviderBudget('socialdata', { usageDate: ctx.editionDate });
+    if (!budget.allowed) {
+      console.warn(
+        `[pipeline:socialdata] Daily cap reached ($${budget.spentUsd.toFixed(4)}/$${budget.capUsd.toFixed(2)}).`,
+      );
+      return [];
+    }
+
+    const byTweetId = new Map<string, RawSignal>();
+
+    try {
+      for (const item of FAILOVER_QUERIES) {
+        const check = await canSpendProviderBudget('socialdata', { usageDate: ctx.editionDate });
+        if (!check.allowed) break;
+
+        const params = new URLSearchParams({
+          query: item.query,
+          type: 'Top',
+        });
+
+        const res = await fetch(`${SOCIALDATA_BASE}/twitter/search?${params.toString()}`, {
+          headers: {
+            Authorization: `Bearer ${config.socialDataApiKey}`,
+            Accept: 'application/json',
+          },
+          signal: AbortSignal.timeout(15_000),
+        });
+
+        if (!res.ok) {
+          const errText = (await res.text()).slice(0, 200);
+          throw new Error(`SocialData HTTP ${res.status}: ${errText}`);
+        }
+
+        const data = (await res.json()) as SocialDataSearchResponse;
+        const tweets = Array.isArray(data.tweets) ? data.tweets : [];
+        if (tweets.length > 0) {
+          await recordProviderUsage({
+            provider: 'socialdata',
+            usageDate: ctx.editionDate,
+            requests: 1,
+            itemsBilled: tweets.length,
+            estimatedCostUsd: tweets.length * COST_PER_TWEET_USD,
+          });
+        }
+
+        for (const t of tweets) {
+          const receipt = normalizeSocialDataTweet(t);
+          if (!receipt?.external_post_id || byTweetId.has(receipt.external_post_id)) continue;
+
+          const likes = receipt.engagement_snapshot?.likes ?? 0;
+          const reposts = receipt.engagement_snapshot?.reposts ?? 0;
+          const replies = receipt.engagement_snapshot?.replies ?? 0;
+          const cleanText = receipt.content_snapshot.replace(/\s+/g, ' ').trim();
+          const quotedPart = receipt.quoted_snapshot
+            ? ` [Quoting ${receipt.quoted_handle ?? 'post'}: ${receipt.quoted_snapshot.replace(/\s+/g, ' ').slice(0, 180)}]`
+            : '';
+
+          byTweetId.set(receipt.external_post_id, {
+            provider: 'socialdata',
+            platformFamily: 'x',
+            externalId: `sd-${receipt.external_post_id}`,
+            categoryHint: item.categoryHint,
+            title: `${receipt.author_handle}: ${cleanText.slice(0, 140)}`,
+            summary: `${cleanText.slice(0, 260)}${quotedPart} (likes=${likes}, reposts=${reposts}, replies=${replies})`,
+            url: receipt.source_url,
+            candidateTweetUrls: Array.from(
+              new Set([receipt.source_url, ...extractTweetUrls(receipt.content_snapshot)]),
+            ),
+            preHydratedReceipts: [receipt],
+            engagementMetric: likes + reposts * 3 + replies * 4,
+            detectedAt: receipt.posted_at ?? new Date().toISOString(),
+          });
+        }
+      }
+
+      await recordProviderSuccess('socialdata');
+      return Array.from(byTweetId.values());
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      await recordProviderFailure('socialdata', msg);
+      throw err;
+    }
+  }
+}
+
+/**
+ * Tier 2 Hydration via SocialData.tools ($0.0002/tweet, failed fetches cost $0).
+ */
+export async function fetchSocialDataTweetsByIds(
+  ids: string[],
+  usageDate?: string,
+): Promise<Map<string, HydratedReceiptDraft>> {
+  const result = new Map<string, HydratedReceiptDraft>();
+  if (!config.socialDataApiKey || ids.length === 0) return result;
+  if (await isProviderCircuitOpen('socialdata')) return result;
+
+  for (const id of ids) {
+    const budget = await canSpendProviderBudget('socialdata', { usageDate });
+    if (!budget.allowed) break;
+
+    try {
+      const res = await fetch(`${SOCIALDATA_BASE}/twitter/tweets/${encodeURIComponent(id)}`, {
+        headers: {
+          Authorization: `Bearer ${config.socialDataApiKey}`,
+          Accept: 'application/json',
+        },
+        signal: AbortSignal.timeout(10_000),
+      });
+
+      if (!res.ok) {
+        if (res.status >= 500 || res.status === 429) {
+          await recordProviderFailure('socialdata', `Hydrate HTTP ${res.status}`);
+          break;
+        }
+        continue;
+      }
+
+      const tweet = (await res.json()) as SocialDataTweet;
+      const normalized = normalizeSocialDataTweet(tweet);
+      if (normalized?.external_post_id) {
+        result.set(normalized.external_post_id, normalized);
+        await recordProviderUsage({
+          provider: 'socialdata',
+          usageDate,
+          requests: 1,
+          itemsBilled: 1,
+          estimatedCostUsd: COST_PER_TWEET_USD,
+        });
+        await recordProviderSuccess('socialdata');
+      }
+    } catch (err) {
+      await recordProviderFailure('socialdata', err instanceof Error ? err.message : String(err));
+      break;
+    }
+  }
+
+  return result;
+}

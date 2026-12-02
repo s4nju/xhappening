@@ -1,61 +1,152 @@
 ---
+import ActiveSagasSidebar from '@/components/ActiveSagasSidebar.astro';
 import BaseLayout from '@/layouts/BaseLayout.astro';
+import { fetchStories } from '@/lib/api';
+
+const allStories = await fetchStories();
+const activeSagas = allStories
+  .filter((s) => s.status !== 'resolved' && s.event_count > 0)
+  .slice(0, 5);
+
+const principles = [
+  {
+    index: '01',
+    title: 'Neutral, source-attributed summaries',
+    body: 'Every story outlines what was posted, who said what, and how people responded—sticking to observable facts and direct attribution without taking sides or adding commentary.',
+  },
+  {
+    index: '02',
+    title: 'Posts saved before deletion',
+    body: 'Posts on X are often deleted after they gain attention. We save the original post text, quote context, and archive links so you can review the primary source directly.',
+  },
+  {
+    index: '03',
+    title: 'Built for a 60-second catch-up',
+    body: 'Each day is organized into concise briefs with expandable quick summaries and multi-day timelines, so you get the full context without scrolling through hours of replies.',
+  },
+];
 ---
 
 <BaseLayout
   title="About"
-  description="How What Happened on Twitter Today? summarizes viral moments and saves original posts."
+  description="How What Happened on Twitter Today? summarizes daily stories and archives original posts."
   canonicalPath="/about"
+  hideCategories={true}
+  searchInSidebar={true}
+  calendarInEdition={true}
 >
-  <article class="max-w-2xl mx-auto space-y-5">
-    <header class="space-y-2">
-      <h1 class="font-display text-2xl sm:text-3xl font-bold text-ink">
-        About What Happened on Twitter Today?
-      </h1>
-      <p class="text-[15px] text-secondary leading-relaxed">
-        A fast, readable daily roundup so you can catch up on what everyone is talking about on
-        Twitter/X in under a minute—without doomscrolling.
-      </p>
-    </header>
+  <div data-topic-layout class="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
+    {/* Main Editorial Colophon Column */}
+    <article class="story-feed lg:col-span-8 min-w-0">
+      {/* In-column X-style Back Bar */}
+      <div class="flex items-center justify-between gap-2 border-b border-line px-3.5 py-3 sm:gap-4 sm:px-4">
+        <div class="flex items-center gap-2 min-w-0">
+          <a
+            href="/"
+            aria-label="Back to today’s roundup"
+            title="Back to today’s roundup"
+            class="size-8 -ml-1.5 rounded-full hover:bg-surface-hover text-ink inline-flex items-center justify-center shrink-0 pressable lg:size-9"
+          >
+            <svg
+              class="size-4 lg:size-[18px]"
+              fill="none"
+              viewBox="0 0 24 24"
+              stroke="currentColor"
+              stroke-width="2"
+              aria-hidden="true"
+            >
+              <path stroke-linecap="round" stroke-linejoin="round" d="M10.5 19.5 3 12m0 0 7.5-7.5M3 12h18" />
+            </svg>
+          </a>
 
-    <section class="card-surface rounded-2xl p-6 space-y-2.5">
-      <h2 class="font-display text-base font-bold text-ink">Fair, clear summaries</h2>
-      <p class="text-sm sm:text-[15px] text-secondary leading-relaxed">
-        Every story explains how it started and how people reacted, with clear labels when a claim
-        is confirmed, unverified, or debunked.
-      </p>
-    </section>
+          <div class="font-display text-base sm:text-lg font-bold leading-tight text-ink truncate">
+            About
+          </div>
+        </div>
+      </div>
 
-    <section class="card-surface rounded-2xl p-6 space-y-2.5">
-      <h2 class="font-display text-base font-bold text-ink">Posts saved before deletion</h2>
-      <p class="text-sm sm:text-[15px] text-secondary leading-relaxed">
-        Viral tweets get deleted all the time. We save the original post text, quote context, and
-        archive links so you can always see what kicked things off.
-      </p>
-    </section>
+      {/* Masthead Intro */}
+      <header class="story-arc-dossier border-b border-line px-4 sm:px-6 py-6 space-y-4">
+        <div class="flex items-center gap-3">
+          <img src="/favicon.svg" alt="" width="36" height="36" class="shrink-0" />
+          <div class="text-xs font-mono-meta uppercase tracking-wider text-accent-text font-semibold">
+            Editorial Guide
+          </div>
+        </div>
 
-    <section class="card-surface rounded-2xl p-6 space-y-2.5">
-      <h2 class="font-display text-base font-bold text-ink">Submit a tweet or report an issue</h2>
-      <p class="text-sm sm:text-[15px] text-secondary leading-relaxed">
-        Spotted a viral thread we missed or noticed something that needs an update?{' '}
-        <a href="/submit" class="text-accent-text font-medium hover:underline">
-          Submit a tweet or thread
-        </a>{' '}
-        or{' '}
-        <button
-          type="button"
-          data-open-submission
-          data-submission-kind="error_report"
-          class="text-accent-text font-medium hover:underline cursor-pointer"
-        >
-          report an issue
-        </button>
-        .
-      </p>
-    </section>
+        <h1 class="font-display text-[26px] sm:text-[32px] font-bold leading-[1.18] tracking-[-0.025em] text-ink">
+          What Happened on Twitter Today?
+        </h1>
 
-    <p class="text-xs text-muted pt-2">
-      Independent internet-culture roundup. Not affiliated with, endorsed by, or sponsored by X Corp.
-    </p>
-  </article>
+        <p class="text-[15px] sm:text-[16px] text-ink/90 leading-[1.65]">
+          A fast, readable daily roundup so you can catch up on what everyone is talking about on
+          Twitter/X in under a minute—without doomscrolling.
+        </p>
+      </header>
+
+      {/* Numbered Editorial Principles */}
+      <div class="divide-y divide-line">
+        {principles.map((item) => (
+          <section class="px-4 sm:px-6 py-5 flex items-start gap-4">
+            <span class="font-mono-meta text-xs font-semibold text-accent-text pt-1 shrink-0 select-none">
+              {item.index}
+            </span>
+            <div class="min-w-0 space-y-1.5">
+              <h2 class="font-display text-base sm:text-lg font-bold leading-snug text-ink">
+                {item.title}
+              </h2>
+              <p class="text-sm sm:text-[15px] text-secondary leading-relaxed">
+                {item.body}
+              </p>
+            </div>
+          </section>
+        ))}
+
+        {/* Contribute / Corrections Section */}
+        <section class="px-4 sm:px-6 py-5 flex items-start gap-4">
+          <span class="font-mono-meta text-xs font-semibold text-accent-text pt-1 shrink-0 select-none">
+            04
+          </span>
+          <div class="min-w-0 space-y-3">
+            <div class="space-y-1.5">
+              <h2 class="font-display text-base sm:text-lg font-bold leading-snug text-ink">
+                Submit a tweet or report an issue
+              </h2>
+              <p class="text-sm sm:text-[15px] text-secondary leading-relaxed">
+                Spotted a post or thread we missed, or noticed something that needs a correction or
+                update? Send it directly to the desk.
+              </p>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2.5 pt-1">
+              <a
+                href="/submit"
+                class="inline-flex items-center gap-1.5 rounded-full bg-accent-text text-white dark:bg-accent dark:text-black hover:opacity-90 px-4 py-2 text-xs sm:text-sm font-bold transition-opacity pressable"
+              >
+                Submit a tweet or thread
+              </a>
+              <button
+                type="button"
+                data-open-submission
+                data-submission-kind="error_report"
+                class="inline-flex items-center gap-1.5 rounded-full border border-line bg-bg hover:bg-surface-hover hover:border-[var(--border-hover)] px-4 py-2 text-xs sm:text-sm font-semibold text-ink cursor-pointer transition-colors pressable"
+              >
+                Report an issue
+              </button>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      {/* Colophon Disclaimer */}
+      <footer class="border-t border-line px-4 sm:px-6 py-4 text-xs text-muted">
+        Independent internet-culture roundup. Not affiliated with, endorsed by, or sponsored by X Corp.
+      </footer>
+    </article>
+
+    {/* Right Rail: Search, Ongoing Stories, Saved & Daily Recap */}
+    <div class="lg:col-span-4 lg:sticky lg:top-22 lg:mt-4">
+      <ActiveSagasSidebar activeSagas={activeSagas} />
+    </div>
+  </div>
 </BaseLayout>

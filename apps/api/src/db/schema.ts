@@ -69,8 +69,23 @@ export interface EngagementSnapshot {
   bookmarks?: number;
 }
 
+export type SignalProviderName =
+  | 'twitterapi_io'
+  | 'socialdata'
+  | 'grok_x_search'
+  | 'reddit'
+  | 'google_trends'
+  | 'rss';
+
+export type PipelineBudgetProvider =
+  | 'twitterapi_io'
+  | 'socialdata'
+  | 'grok_x_search'
+  | 'x_api_v2'
+  | 'openrouter';
+
 export interface SignalSourceItem {
-  provider: 'grok_x_search' | 'reddit' | 'google_trends' | 'rss';
+  provider: SignalProviderName;
   url: string;
   title: string;
   score?: number;
@@ -84,6 +99,8 @@ export interface HydratedReceiptDraft {
   content_snapshot: string;
   quoted_handle?: string | null;
   quoted_snapshot?: string | null;
+  media_url?: string | null;
+  media_r2_key?: string | null;
   source_url: string;
   engagement_snapshot?: EngagementSnapshot;
   is_deleted?: boolean;
@@ -311,8 +328,9 @@ export const ingestionCandidates = pgTable(
 // --- 9. Reader Submissions (Turnstile-Protected Tips & Error Reports) ---
 export const submissions = pgTable('submissions', {
   id: uuid('id').defaultRandom().primaryKey(),
-  kind: text('kind').notNull(), // tip | error_report
+  kind: text('kind').notNull(), // tip | error_report | tweet_submission
   eventId: uuid('event_id').references(() => events.id, { onDelete: 'set null' }),
+  storyArcId: uuid('story_arc_id').references(() => storyArcs.id, { onDelete: 'set null' }),
   sourceUrl: text('source_url'),
   message: text('message').notNull(),
   reporterEmail: text('reporter_email'),
@@ -324,7 +342,6 @@ export const submissions = pgTable('submissions', {
 export const subscribers = pgTable('subscribers', {
   id: uuid('id').defaultRandom().primaryKey(),
   email: text('email').notNull().unique(),
-  cadence: text('cadence').notNull().default('daily'), // daily | weekly
   status: text('status').notNull().default('pending'), // pending | active | unsubscribed
   confirmToken: text('confirm_token').unique(),
   unsubscribeToken: text('unsubscribe_token').notNull().unique(),
@@ -332,9 +349,45 @@ export const subscribers = pgTable('subscribers', {
   confirmedAt: timestamp('confirmed_at', { withTimezone: true }),
 });
 
-// --- 11. Runtime Settings (Autopilot Toggle, Sweep Cursors) ---
+// --- 11. Runtime Settings (Autopilot Toggle, Grok Audit Schedule, Sweep Cursors) ---
 export const appSettings = pgTable('app_settings', {
   key: text('key').primaryKey(),
   value: jsonb('value').$type<Record<string, unknown>>().notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+// --- 12. Pipeline Distributed Lease Locks (PgBouncer/Neon-safe) ---
+export const pipelineLocks = pgTable('pipeline_locks', {
+  lockKey: text('lock_key').primaryKey(),
+  ownerId: text('owner_id').notNull(),
+  lockedUntil: timestamp('locked_until', { withTimezone: true }).notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+// --- 13. Pipeline Daily Atomic Spend Ledger ---
+export const pipelineUsageDaily = pgTable(
+  'pipeline_usage_daily',
+  {
+    usageDate: date('usage_date', { mode: 'string' }).notNull(),
+    provider: text('provider').notNull(),
+    requests: integer('requests').notNull().default(0),
+    itemsBilled: integer('items_billed').notNull().default(0),
+    inputTokens: integer('input_tokens').notNull().default(0),
+    outputTokens: integer('output_tokens').notNull().default(0),
+    estimatedCostUsd: real('estimated_cost_usd').notNull().default(0),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [primaryKey({ columns: [table.usageDate, table.provider] })],
+);
+
+// --- 14. Persistent Provider Circuit-Breaker & Cooldown State ---
+export const pipelineProviderState = pgTable('pipeline_provider_state', {
+  provider: text('provider').primaryKey(),
+  consecutiveFailures: integer('consecutive_failures').notNull().default(0),
+  circuitOpenUntil: timestamp('circuit_open_until', { withTimezone: true }),
+  lastFailoverAt: timestamp('last_failover_at', { withTimezone: true }),
+  lastManualRunAt: timestamp('last_manual_run_at', { withTimezone: true }),
+  lastSuccessAt: timestamp('last_success_at', { withTimezone: true }),
+  lastError: text('last_error'),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 });
