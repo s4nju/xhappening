@@ -8,7 +8,7 @@ const { slug } = Astro.params;
 const validCategory = CATEGORIES.find((c) => c.slug === slug);
 
 if (!validCategory) {
-  return new Response('Unknown category beat', { status: 404 });
+  return new Response('Unknown topic', { status: 404 });
 }
 
 const pageParam = Number.parseInt(Astro.url.searchParams.get('page') ?? '1', 10);
@@ -24,58 +24,55 @@ const catInfo = CATEGORY_MAP[validCategory.slug]!;
 ---
 
 <BaseLayout
-  title={`${catInfo.label} — Twitter Wire`}
-  description={`Latest ${catInfo.label} stories, viral moments, and controversies from English Twitter/X with deletion-proof receipts.`}
+  title={catInfo.label}
+  description={`Latest ${catInfo.label} stories and viral tweets from Twitter/X.`}
   canonicalPath={`/category/${validCategory.slug}`}
   activeCategory={validCategory.slug}
 >
-  <div class="space-y-5">
-    <header class="border border-[#26262C] bg-[#111114] p-5 sm:p-6 rounded-[2px] flex flex-wrap items-end justify-between gap-4">
-      <div>
-        <div class="wire-mono text-[11px] uppercase tracking-widest text-[#FF3B1D] mb-1">
-          BEAT ARCHIVE // {catInfo.shortLabel}
-        </div>
-        <h1 class="font-display text-2xl sm:text-3xl font-bold text-[#F4F4F5]">
-          {catInfo.label}
-        </h1>
-      </div>
-      <div class="wire-mono text-xs text-[#9CA3AF]">
-        {total} PUBLISHED ENTR{total === 1 ? 'Y' : 'IES'} · PAGE {page} / {totalPages}
-      </div>
+  <div class="max-w-3xl mx-auto space-y-6">
+    <header class="flex flex-wrap items-baseline justify-between gap-2">
+      <h1 class="font-display text-2xl sm:text-3xl font-bold text-ink">
+        {catInfo.label}
+      </h1>
+      <span class="text-sm text-secondary tabular-nums">
+        {total} {total === 1 ? 'story' : 'stories'}
+      </span>
     </header>
 
-    <div class="border border-[#26262C] rounded-[2px] overflow-hidden">
+    <div class="space-y-4">
       {events.length > 0 ? (
         events.map((ev, idx) => <WireEventRow event={ev} index={offset + idx} showDate={true} />)
       ) : (
-        <div class="p-8 text-center bg-[#111114] wire-mono text-xs text-[#9CA3AF]">
-          NO STORIES FILED UNDER {catInfo.shortLabel} YET.
+        <div class="card-surface rounded-2xl p-8 text-center text-sm text-secondary">
+          No stories in {catInfo.label} yet.
         </div>
       )}
     </div>
 
     {totalPages > 1 && (
-      <nav aria-label="Pagination" class="flex items-center justify-between wire-mono text-xs">
+      <nav aria-label="Pagination" class="flex items-center justify-between text-sm">
         {page > 1 ? (
           <a
             href={`/category/${validCategory.slug}?page=${page - 1}`}
-            class="border border-[#26262C] bg-[#111114] hover:border-[#D9FF00] px-3.5 py-2 rounded-[2px] text-[#F4F4F5]"
+            class="px-4 py-2 rounded-full border border-line bg-surface hover:bg-surface-subtle text-ink font-medium transition-colors"
           >
-            ← NEWER
+            ← Newer
           </a>
         ) : (
-          <span class="border border-[#26262C] px-3.5 py-2 text-[#52525B] rounded-[2px]">← NEWER</span>
+          <span class="px-4 py-2 rounded-full border border-line-subtle text-muted">← Newer</span>
         )}
-        <span class="text-[#9CA3AF]">PAGE {page} OF {totalPages}</span>
+        <span class="text-xs text-secondary tabular-nums">
+          Page {page} of {totalPages}
+        </span>
         {page < totalPages ? (
           <a
             href={`/category/${validCategory.slug}?page=${page + 1}`}
-            class="border border-[#26262C] bg-[#111114] hover:border-[#D9FF00] px-3.5 py-2 rounded-[2px] text-[#F4F4F5]"
+            class="px-4 py-2 rounded-full border border-line bg-surface hover:bg-surface-subtle text-ink font-medium transition-colors"
           >
-            OLDER →
+            Older →
           </a>
         ) : (
-          <span class="border border-[#26262C] px-3.5 py-2 text-[#52525B] rounded-[2px]">OLDER →</span>
+          <span class="px-4 py-2 rounded-full border border-line-subtle text-muted">Older →</span>
         )}
       </nav>
     )}

@@ -9,85 +9,88 @@ const { activeSagas } = Astro.props;
 const sagas = activeSagas.filter((s): s is NonNullable<StoryArcSummary> => Boolean(s));
 ---
 
-<aside class="bg-[#0A0A0B] flex flex-col divide-y divide-[#26262C]">
-  {/* Active Multi-Day Sagas */}
-  <div class="p-4 sm:p-5 flex-1">
-    <div class="flex items-center justify-between gap-2 mb-3">
-      <span class="wire-mono text-[11px] uppercase tracking-widest text-[#9CA3AF]">
-        [ ACTIVE SAGAS ]
-      </span>
-      <span class="wire-mono text-[10px] text-[#FF3B1D] uppercase">MULTI-DAY</span>
-    </div>
-
-    {sagas.length > 0 ? (
-      <ol class="space-y-2.5">
-        {sagas.map((saga, idx) => (
+<aside class="space-y-4">
+  {/* Ongoing Multi-Day Stories */}
+  {sagas.length > 0 && (
+    <section class="card-surface rounded-2xl p-5">
+      <h2 class="font-display text-sm font-semibold text-ink mb-3">
+        Ongoing stories
+      </h2>
+      <ul class="space-y-3">
+        {sagas.map((saga) => (
           <li>
             <a
               href={`/story/${saga.slug}`}
-              class="group flex items-baseline justify-between gap-2 text-sm hover:text-[#D9FF00] transition-colors"
+              class="group flex items-start justify-between gap-3 text-sm"
             >
-              <span class="flex items-baseline gap-2 min-w-0">
-                <span class="wire-mono text-[11px] text-[#71717A] shrink-0">
-                  {String(idx + 1).padStart(2, '0')}.
-                </span>
-                <span class="font-medium text-[#E4E4E7] group-hover:text-[#D9FF00] truncate">
-                  {saga.title}
-                </span>
+              <span class="font-medium text-ink group-hover:text-accent-text transition-colors leading-snug">
+                {saga.title}
               </span>
-              <span class="wire-mono text-[11px] text-[#9CA3AF] shrink-0">
-                DAY {saga.day_count}
+              <span class="text-xs text-secondary shrink-0 tabular-nums mt-0.5">
+                Day {saga.day_count}
               </span>
             </a>
           </li>
         ))}
-      </ol>
-    ) : (
-      <p class="wire-mono text-xs text-[#71717A]">No multi-day sagas active.</p>
-    )}
-  </div>
+      </ul>
+    </section>
+  )}
 
-  {/* 8:30 PM ET Newsletter Wrap Signup */}
-  <div id="digest-signup" class="p-4 sm:p-5 bg-[#111114]">
-    <div class="flex items-center justify-between mb-1.5">
-      <span class="wire-mono text-[11px] uppercase tracking-widest text-[#D9FF00]">
-        [ GET THE 8:30 PM ET WRAP ]
-      </span>
-    </div>
-    <p class="text-xs text-[#9CA3AF] mb-3 leading-relaxed">
-      The sharp 90-second rundown of Twitter’s day—straight to your inbox. Zero ragebait.
+  {/* Submit a Tweet / Thread Card */}
+  <section class="card-surface rounded-2xl p-5">
+    <h2 class="font-display text-sm font-semibold text-ink mb-1.5">
+      Spotted a viral tweet?
+    </h2>
+    <p class="text-xs sm:text-[13px] text-secondary leading-relaxed mb-3.5">
+      Share a tweet or thread everyone’s talking about and we’ll add it to today’s roundup.
+    </p>
+    <button
+      type="button"
+      data-open-submission
+      data-submission-kind="tweet_submission"
+      class="w-full py-2 px-4 rounded-full border border-line bg-surface-subtle hover:bg-accent hover:border-accent hover:text-white text-ink text-xs sm:text-[13px] font-semibold cursor-pointer transition-colors"
+    >
+      Submit a tweet or thread
+    </button>
+  </section>
+
+  {/* Compact Daily Email Recap */}
+  <section id="digest-signup" class="card-surface rounded-2xl p-5">
+    <h2 class="font-display text-sm font-semibold text-ink mb-1">
+      Daily recap
+    </h2>
+    <p class="text-xs sm:text-[13px] text-secondary leading-relaxed mb-3.5">
+      Get the top stories from X in an email.
     </p>
 
-    <form data-newsletter-form class="space-y-2">
-      <div class="flex gap-1.5">
+    <form data-newsletter-form class="space-y-2.5">
+      <div class="flex gap-2">
         <input
           type="email"
           name="email"
           required
-          placeholder="you@domain.com"
-          aria-label="Email address for daily digest"
-          class="flex-1 min-w-0 bg-[#0A0A0B] border border-[#26262C] px-2.5 py-2 text-xs text-[#F4F4F5] placeholder:text-[#71717A] rounded-[2px] focus:border-[#FF3B1D] focus:outline-none"
+          placeholder="you@email.com"
+          aria-label="Email address for daily recap"
+          class="flex-1 min-w-0 bg-bg border border-line px-3.5 py-2 text-sm text-ink placeholder:text-muted rounded-full focus:border-accent focus:outline-none"
         />
         <button
           type="submit"
-          class="wire-mono text-xs font-semibold uppercase tracking-wider bg-[#FF3B1D] hover:bg-[#e5351a] text-white px-3 py-2 rounded-[2px] cursor-pointer transition-colors shrink-0"
+          class="text-xs sm:text-[13px] font-semibold bg-ink hover:opacity-90 text-bg px-4 py-2 rounded-full cursor-pointer transition-opacity shrink-0"
         >
-          GO
+          Join
         </button>
       </div>
-      <div class="flex items-center justify-between gap-2 wire-mono text-[10px] text-[#9CA3AF]">
-        <div class="flex items-center gap-3">
-          <label class="inline-flex items-center gap-1 cursor-pointer">
-            <input type="radio" name="cadence" value="daily" checked class="accent-[#FF3B1D]" />
-            <span>DAILY (8:30 PM ET)</span>
-          </label>
-          <label class="inline-flex items-center gap-1 cursor-pointer">
-            <input type="radio" name="cadence" value="weekly" class="accent-[#FF3B1D]" />
-            <span>WEEKLY</span>
-          </label>
-        </div>
+      <div class="flex items-center gap-4 text-xs text-secondary pl-1">
+        <label class="inline-flex items-center gap-1.5 cursor-pointer">
+          <input type="radio" name="cadence" value="daily" checked class="accent-[var(--accent)]" />
+          <span>Daily</span>
+        </label>
+        <label class="inline-flex items-center gap-1.5 cursor-pointer">
+          <input type="radio" name="cadence" value="weekly" class="accent-[var(--accent)]" />
+          <span>Weekly</span>
+        </label>
       </div>
-      <p data-newsletter-status class="wire-mono text-[11px] hidden"></p>
+      <p data-newsletter-status class="text-xs hidden"></p>
     </form>
-  </div>
+  </section>
 </aside>

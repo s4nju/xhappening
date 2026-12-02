@@ -1,0 +1,59 @@
+---
+import type { DailyEditionPayload } from '@/lib/api';
+import { formatDisplayDate } from '@/lib/constants';
+import MainCharacterHero from './MainCharacterHero.astro';
+import WireEventRow from './WireEventRow.astro';
+
+interface Props {
+  edition: DailyEditionPayload;
+  sectionLabel?: string;
+  jumpRange?: string;
+  showBackToTop?: boolean;
+}
+
+const { edition, sectionLabel, jumpRange, showBackToTop = false } = Astro.props;
+---
+
+<div
+  class="border-t border-line pt-8 mt-8 space-y-5 scroll-mt-20"
+  data-edition-block={edition.edition_date}
+  data-prev-date={edition.prev_date ?? ''}
+  data-jump-range={jumpRange ?? undefined}
+>
+  <div class="flex flex-wrap items-end justify-between gap-3">
+    <div>
+      {sectionLabel && (
+        <div class="text-xs font-semibold text-accent-text mb-1">
+          {sectionLabel}
+        </div>
+      )}
+      <h2 class="font-display text-xl sm:text-2xl font-bold text-ink">
+        <a
+          href={`/day/${edition.edition_date}`}
+          class="hover:text-accent-text transition-colors"
+        >
+          {formatDisplayDate(edition.edition_date)}
+        </a>
+      </h2>
+    </div>
+
+    {showBackToTop && (
+      <button
+        type="button"
+        data-scroll-top
+        class="inline-flex items-center gap-1 rounded-full border border-line bg-surface px-3 py-1 text-xs font-medium text-secondary hover:text-ink hover:bg-surface-subtle transition-colors cursor-pointer shrink-0"
+      >
+        <span>Back to top</span>
+        <span aria-hidden="true">↑</span>
+      </button>
+    )}
+  </div>
+
+  <MainCharacterHero edition={edition} />
+
+  <section aria-label={`Stories for ${edition.edition_date}`} class="space-y-4">
+    {edition.events.map((event, idx) => (
+      <WireEventRow event={event} index={idx} />
+    ))}
+  </section>
+</div>

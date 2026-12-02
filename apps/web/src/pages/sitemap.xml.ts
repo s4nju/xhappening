@@ -8,7 +8,6 @@ export const GET: APIRoute = async () => {
 
   const urls: string[] = [
     `${siteUrl}/`,
-    `${siteUrl}/archive`,
     `${siteUrl}/about`,
     ...CATEGORIES.map((c) => `${siteUrl}/category/${c.slug}`),
     ...dates.filter((d) => d.story_count > 0).map((d) => `${siteUrl}/day/${d.edition_date}`),

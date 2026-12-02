@@ -9,24 +9,24 @@ const { activeCategory = null } = Astro.props;
 ---
 
 <nav
-  aria-label="Story Beats"
+  aria-label="Topics"
   data-category-tabs
-  class="border-b border-[#26262C] bg-[#0A0A0B] overflow-x-auto wire-scroll"
+  class="border-b border-line-subtle bg-surface/60 overflow-x-auto clean-scroll"
 >
-  <div class="max-w-6xl mx-auto px-4 flex items-center gap-0.5" role="tablist">
+  <div class="max-w-5xl mx-auto px-4 sm:px-6 py-2.5 flex items-center gap-1.5" role="tablist">
     <a
       href="/"
       role="tab"
       aria-selected={activeCategory === null ? 'true' : 'false'}
       data-tab-item
       class:list={[
-        'wire-mono text-[11px] tracking-wider uppercase px-3 py-3 border-b-2 transition-colors whitespace-nowrap',
+        'text-[13px] px-3.5 py-1.5 rounded-full font-medium transition-colors whitespace-nowrap',
         activeCategory === null
-          ? 'border-[#FF3B1D] text-[#F4F4F5] font-semibold'
-          : 'border-transparent text-[#9CA3AF] hover:text-[#F4F4F5]',
+          ? 'bg-ink text-bg'
+          : 'text-secondary hover:text-ink hover:bg-surface-subtle',
       ]}
     >
-      ALL BEATS
+      All
     </a>
     {CATEGORIES.map((cat) => {
       const isActive = activeCategory === cat.slug;
@@ -37,10 +37,10 @@ const { activeCategory = null } = Astro.props;
           aria-selected={isActive ? 'true' : 'false'}
           data-tab-item
           class:list={[
-            'wire-mono text-[11px] tracking-wider uppercase px-3 py-3 border-b-2 transition-colors whitespace-nowrap',
+            'text-[13px] px-3.5 py-1.5 rounded-full font-medium transition-colors whitespace-nowrap',
             isActive
-              ? 'border-[#FF3B1D] text-[#F4F4F5] font-semibold'
-              : 'border-transparent text-[#9CA3AF] hover:text-[#F4F4F5]',
+              ? 'bg-ink text-bg'
+              : 'text-secondary hover:text-ink hover:bg-surface-subtle',
           ]}
         >
           {cat.shortLabel}

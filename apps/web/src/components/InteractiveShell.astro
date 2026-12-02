@@ -14,103 +14,101 @@ const turnstileSiteKey = getTurnstileSiteKey();
 ></div>
 
 {/* ==========================================================================
-    1. CMD+K SEARCH DIALOG (backed by @ui-sdk/core shortcuts + bindLayer)
+    1. SEARCH DIALOG (Cmd/Ctrl+K)
    ========================================================================== */}
 <div
   id="xh-search-backdrop"
-  class="fixed inset-0 z-50 hidden bg-black/75 backdrop-blur-[2px] p-4 sm:pt-20 flex items-start justify-center"
+  class="fixed inset-0 z-50 hidden bg-black/45 backdrop-blur-xs p-4 sm:pt-20 flex items-start justify-center"
   aria-hidden="true"
 >
   <div
     id="xh-search-dialog"
     role="dialog"
     aria-modal="true"
-    aria-label="Search What Happened on Twitter Today"
-    class="w-full max-w-2xl border border-[#26262C] bg-[#141418] rounded-[2px] shadow-2xl overflow-hidden"
+    aria-label="Search stories"
+    class="w-full max-w-xl rounded-2xl border border-line bg-surface overflow-hidden"
+    style="box-shadow: var(--popover-shadow);"
   >
-    <div class="flex items-center gap-3 px-4 py-3 border-b border-[#26262C] bg-[#0A0A0B]">
-      <span class="wire-mono text-xs text-[#FF3B1D] font-semibold">SEARCH //</span>
+    <div class="flex items-center gap-3 px-4 py-3.5 border-b border-line">
+      <svg class="h-4 w-4 text-muted shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
+        <path stroke-linecap="round" stroke-linejoin="round" d="m21 21-5.197-5.197m0 0A7.5 7.5 0 1 0 5.196 5.196a7.5 7.5 0 0 0 10.607 10.607Z" />
+      </svg>
       <input
         id="xh-search-input"
         type="search"
         autocomplete="off"
         spellcheck="false"
-        placeholder="Search events, @handles, sagas, or deleted receipts..."
-        class="flex-1 bg-transparent text-sm text-[#F4F4F5] placeholder:text-[#71717A] focus:outline-none"
+        placeholder="Search stories, @handles, or tweets..."
+        class="flex-1 bg-transparent text-sm sm:text-[15px] text-ink placeholder:text-muted focus:outline-none"
       />
       <button
         type="button"
         data-search-close
-        class="wire-mono text-[10px] uppercase text-[#9CA3AF] hover:text-[#F4F4F5] border border-[#26262C] px-1.5 py-0.5 rounded-[2px] cursor-pointer"
+        class="text-xs text-secondary hover:text-ink px-2 py-1 rounded-full hover:bg-surface-subtle cursor-pointer transition-colors"
       >
-        ESC
+        Esc
       </button>
     </div>
 
-    <div id="xh-search-results" class="max-h-[65vh] overflow-y-auto wire-scroll divide-y divide-[#26262C]">
-      <div class="p-6 text-center wire-mono text-xs text-[#71717A]">
-        TYPE TO SEARCH FULL-TEXT ARCHIVE (EVENTS · SAGAS · ENTITIES · RECEIPTS)
+    <div id="xh-search-results" class="max-h-[60vh] overflow-y-auto divide-y divide-line-subtle">
+      <div class="p-8 text-center text-sm text-muted">
+        Type a topic, person, or @handle to search.
       </div>
-    </div>
-
-    <div class="px-4 py-2 border-t border-[#26262C] bg-[#0A0A0B] flex items-center justify-between wire-mono text-[10px] text-[#71717A]">
-      <span>↑↓ NAVIGATE · ↵ OPEN · ESC CLOSE</span>
-      <span>POSTGRES FTS + TRIGRAM</span>
     </div>
   </div>
 </div>
 
 {/* ==========================================================================
-    2. CALENDAR DATE PICKER POPOVER (backed by @ui-sdk/core bindLayer)
+    2. CALENDAR DATE PICKER POPOVER
    ========================================================================== */}
 <div
   id="xh-calendar-popover"
   role="dialog"
-  aria-label="Edition Archive Calendar"
-  class="fixed z-40 hidden w-[320px] border border-[#26262C] bg-[#141418] rounded-[2px] shadow-2xl p-4"
+  aria-label="Pick a date"
+  class="fixed z-40 hidden w-[312px] rounded-2xl border border-line bg-surface p-4"
+  style="box-shadow: var(--popover-shadow);"
 >
-  <div class="flex items-center justify-between gap-2 pb-3 mb-3 border-b border-[#26262C]">
+  <div class="flex items-center justify-between gap-2 pb-3 mb-3 border-b border-line-subtle">
     <button
       type="button"
       id="xh-cal-prev"
-      class="wire-mono text-xs px-2 py-1 border border-[#26262C] hover:border-[#F4F4F5]/40 text-[#E4E4E7] rounded-[2px] cursor-pointer"
+      class="h-8 w-8 rounded-full hover:bg-surface-subtle text-secondary hover:text-ink inline-flex items-center justify-center cursor-pointer transition-colors"
       aria-label="Previous month"
     >
       ‹
     </button>
-    <div id="xh-cal-month-label" class="wire-mono text-xs font-semibold uppercase tracking-wider text-[#F4F4F5]">
-      LOADING...
+    <div id="xh-cal-month-label" class="font-display text-sm font-semibold text-ink">
+      Loading...
     </div>
     <button
       type="button"
       id="xh-cal-next"
-      class="wire-mono text-xs px-2 py-1 border border-[#26262C] hover:border-[#F4F4F5]/40 text-[#E4E4E7] rounded-[2px] cursor-pointer"
+      class="h-8 w-8 rounded-full hover:bg-surface-subtle text-secondary hover:text-ink inline-flex items-center justify-center cursor-pointer transition-colors"
       aria-label="Next month"
     >
       ›
     </button>
   </div>
 
-  <div class="grid grid-cols-7 gap-1 mb-1.5 text-center wire-mono text-[10px] text-[#71717A]">
-    <span>SU</span><span>MO</span><span>TU</span><span>WE</span><span>TH</span><span>FR</span><span>SA</span>
+  <div class="grid grid-cols-7 gap-1 mb-1.5 text-center text-[11px] font-medium text-muted">
+    <span>Su</span><span>Mo</span><span>Tu</span><span>We</span><span>Th</span><span>Fr</span><span>Sa</span>
   </div>
   <div id="xh-cal-grid" class="grid grid-cols-7 gap-1 mb-3"></div>
 
-  <div class="pt-2.5 border-t border-[#26262C] flex items-center justify-between wire-mono text-[10px] text-[#9CA3AF]">
+  <div class="pt-2.5 border-t border-line-subtle flex items-center justify-between text-xs text-secondary">
     <span class="inline-flex items-center gap-1.5">
-      <span class="h-1.5 w-1.5 rounded-full bg-[#D9FF00]"></span>
-      PUBLISHED EDITION
+      <span class="h-1.5 w-1.5 rounded-full bg-accent"></span>
+      Has stories
     </span>
-    <a href="/archive" class="text-[#FF3B1D] hover:underline uppercase">ALL DATES →</a>
   </div>
 </div>
 
 {/* ==========================================================================
-    3. TURNSTILE TIP / ERROR REPORT DIALOG (backed by @ui-sdk/core bindLayer)
+    3. SUBMIT A TWEET / THREAD (OR REPORT ISSUE) MODAL
    ========================================================================== */}
 <div
   id="xh-submission-backdrop"
-  class="fixed inset-0 z-50 hidden bg-black/75 backdrop-blur-[2px] p-4 flex items-center justify-center"
+  class="fixed inset-0 z-50 hidden bg-black/45 backdrop-blur-xs p-4 flex items-center justify-center"
   aria-hidden="true"
 >
   <div
@@ -118,117 +116,157 @@ const turnstileSiteKey = getTurnstileSiteKey();
     role="dialog"
     aria-modal="true"
     aria-labelledby="xh-submission-title"
-    class="w-full max-w-lg border border-[#26262C] bg-[#141418] rounded-[2px] shadow-2xl overflow-hidden"
+    class="w-full max-w-lg rounded-2xl border border-line bg-surface overflow-hidden max-h-[90dvh] flex flex-col"
+    style="box-shadow: var(--popover-shadow);"
   >
-    <div class="flex items-center justify-between px-5 py-3.5 border-b border-[#26262C] bg-[#0A0A0B]">
-      <div>
-        <div class="wire-mono text-[10px] uppercase tracking-widest text-[#FF3B1D]">
-          EDITORIAL DESK INTAKE
-        </div>
-        <h3 id="xh-submission-title" class="font-display text-lg font-bold text-[#F4F4F5]">
-          Submit a Tip or Report an Error
+    <div class="flex items-center justify-between px-5 py-4 border-b border-line-subtle">
+      <div class="flex items-center gap-2.5">
+        <span class="h-8 w-8 rounded-full bg-accent-soft text-accent-text flex items-center justify-center shrink-0">
+          <svg class="h-4 w-4 fill-current" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" />
+          </svg>
+        </span>
+        <h3 id="xh-submission-title" class="font-display text-lg font-bold text-ink">
+          Submit a tweet or thread
         </h3>
       </div>
       <button
         type="button"
         data-submission-close
-        class="wire-mono text-xs text-[#9CA3AF] hover:text-[#F4F4F5] border border-[#26262C] px-2 py-1 rounded-[2px] cursor-pointer"
+        aria-label="Close dialog"
+        class="h-8 w-8 rounded-full hover:bg-surface-subtle text-secondary hover:text-ink inline-flex items-center justify-center cursor-pointer transition-colors"
       >
         ✕
       </button>
     </div>
 
-    <form id="xh-submission-form" class="p-5 space-y-4">
+    <form id="xh-submission-form" class="p-5 space-y-4 overflow-y-auto">
       <input type="hidden" name="event_id" id="xh-sub-event-id" value="" />
 
-      <div id="xh-sub-event-context" class="hidden border border-[#26262C] bg-[#0A0A0B] p-2.5 wire-mono text-[11px] text-[#D4D4D8]">
-        REGARDING: <span id="xh-sub-event-label" class="text-[#D9FF00]"></span>
+      <div
+        id="xh-sub-event-context"
+        class="hidden rounded-xl bg-surface-subtle px-3.5 py-2.5 text-xs text-secondary"
+      >
+        About: <span id="xh-sub-event-label" class="font-medium text-ink"></span>
       </div>
 
-      <div class="grid grid-cols-2 gap-2">
+      {/* Mode Switcher */}
+      <div class="grid grid-cols-2 gap-1.5 p-1 rounded-full bg-surface-subtle">
         <label class="cursor-pointer">
-          <input type="radio" name="kind" value="tip" checked class="peer sr-only" />
-          <div class="wire-mono text-xs text-center py-2 border border-[#26262C] bg-[#0A0A0B] text-[#9CA3AF] peer-checked:border-[#D9FF00] peer-checked:text-[#D9FF00] rounded-[2px] transition-colors">
-            SUBMIT A TIP
+          <input type="radio" name="kind" value="tweet_submission" checked class="peer sr-only" />
+          <div class="text-xs sm:text-[13px] font-medium text-center py-2 rounded-full text-secondary peer-checked:bg-surface peer-checked:text-ink peer-checked:shadow-xs transition-all">
+            Tweet or thread
           </div>
         </label>
         <label class="cursor-pointer">
           <input type="radio" name="kind" value="error_report" class="peer sr-only" />
-          <div class="wire-mono text-xs text-center py-2 border border-[#26262C] bg-[#0A0A0B] text-[#9CA3AF] peer-checked:border-[#FF3B1D] peer-checked:text-[#FF3B1D] rounded-[2px] transition-colors">
-            REPORT AN ERROR
+          <div class="text-xs sm:text-[13px] font-medium text-center py-2 rounded-full text-secondary peer-checked:bg-surface peer-checked:text-ink peer-checked:shadow-xs transition-all">
+            Report an issue
           </div>
         </label>
       </div>
 
-      <div>
-        <label for="xh-sub-url" class="block wire-mono text-[11px] uppercase text-[#9CA3AF] mb-1">
-          Source Post / Receipt URL (Optional)
+      {/* Primary Tweet / Thread Link */}
+      <div class="space-y-1.5">
+        <label for="xh-sub-url" id="xh-sub-url-label" class="block text-xs font-medium text-ink">
+          Tweet or thread link
         </label>
         <input
           id="xh-sub-url"
           name="source_url"
           type="url"
-          placeholder="https://x.com/handle/status/..."
-          class="w-full bg-[#0A0A0B] border border-[#26262C] px-3 py-2 text-sm text-[#F4F4F5] placeholder:text-[#71717A] rounded-[2px] focus:border-[#FF3B1D] focus:outline-none"
+          required
+          placeholder="https://x.com/username/status/..."
+          class="w-full bg-bg border border-line px-3.5 py-2.5 text-sm text-ink placeholder:text-muted rounded-xl focus:border-accent focus:outline-none"
         />
+        <div id="xh-sub-url-preview" class="hidden text-xs text-accent-text font-medium flex items-center gap-1.5 pl-1">
+          <span>✓</span>
+          <span id="xh-sub-url-preview-text"></span>
+        </div>
       </div>
 
-      <div>
-        <label for="xh-sub-message" class="block wire-mono text-[11px] uppercase text-[#9CA3AF] mb-1">
-          Details (Required)
+      {/* Thread Options (visible for tweet_submission) */}
+      <div id="xh-sub-thread-section" class="space-y-2.5">
+        <div class="flex items-center justify-between">
+          <label class="inline-flex items-center gap-2 text-xs sm:text-[13px] text-secondary cursor-pointer select-none">
+            <input
+              id="xh-sub-is-thread"
+              name="is_thread"
+              type="checkbox"
+              class="rounded accent-[var(--accent)] h-4 w-4"
+            />
+            <span>This is a multi-tweet thread</span>
+          </label>
+
+          <button
+            type="button"
+            id="xh-sub-add-thread-url"
+            class="text-xs font-medium text-accent-text hover:underline cursor-pointer"
+          >
+            + Add another link
+          </button>
+        </div>
+
+        <div id="xh-sub-extra-urls" class="space-y-2"></div>
+      </div>
+
+      {/* Short Context Note */}
+      <div class="space-y-1.5">
+        <label for="xh-sub-message" id="xh-sub-message-label" class="block text-xs font-medium text-ink">
+          Quick note <span class="text-muted font-normal">(optional)</span>
         </label>
         <textarea
           id="xh-sub-message"
           name="message"
-          required
-          minlength="10"
           maxlength="2000"
-          rows="4"
-          placeholder="Share the context, missing receipt, or factual correction needed..."
-          class="w-full bg-[#0A0A0B] border border-[#26262C] px-3 py-2 text-sm text-[#F4F4F5] placeholder:text-[#71717A] rounded-[2px] focus:border-[#FF3B1D] focus:outline-none"
+          rows="3"
+          placeholder="Why is this blowing up? Add quick context if helpful..."
+          class="w-full bg-bg border border-line px-3.5 py-2.5 text-sm text-ink placeholder:text-muted rounded-xl focus:border-accent focus:outline-none resize-none"
         ></textarea>
       </div>
 
-      <div>
-        <label for="xh-sub-email" class="block wire-mono text-[11px] uppercase text-[#9CA3AF] mb-1">
-          Your Email (Optional — only if you want a correction reply)
+      {/* Optional Email */}
+      <div class="space-y-1.5">
+        <label for="xh-sub-email" class="block text-xs font-medium text-ink">
+          Your email <span class="text-muted font-normal">(optional)</span>
         </label>
         <input
           id="xh-sub-email"
           name="reporter_email"
           type="email"
-          placeholder="you@domain.com"
-          class="w-full bg-[#0A0A0B] border border-[#26262C] px-3 py-2 text-sm text-[#F4F4F5] placeholder:text-[#71717A] rounded-[2px] focus:border-[#FF3B1D] focus:outline-none"
+          placeholder="you@email.com"
+          class="w-full bg-bg border border-line px-3.5 py-2.5 text-sm text-ink placeholder:text-muted rounded-xl focus:border-accent focus:outline-none"
         />
       </div>
 
-      {/* Cloudflare Turnstile Container */}
-      <div id="xh-turnstile-box" class="pt-1">
-        {turnstileSiteKey ? (
-          <div id="xh-turnstile-widget" class="cf-turnstile" data-sitekey={turnstileSiteKey} data-theme="dark"></div>
-        ) : (
-          <div class="wire-mono text-[10px] text-[#71717A] border border-dashed border-[#26262C] px-2.5 py-1.5 rounded-[2px]">
-            TURNSTILE DEV MODE — SET PUBLIC_TURNSTILE_SITE_KEY IN PRODUCTION
-          </div>
-        )}
-      </div>
+      {/* Cloudflare Turnstile (rendered only when configured) */}
+      {turnstileSiteKey && (
+        <div id="xh-turnstile-box" class="pt-1">
+          <div
+            id="xh-turnstile-widget"
+            class="cf-turnstile"
+            data-sitekey={turnstileSiteKey}
+            data-theme="auto"
+          ></div>
+        </div>
+      )}
 
-      <p id="xh-sub-status" class="wire-mono text-xs hidden"></p>
+      <p id="xh-sub-status" class="text-xs font-medium hidden"></p>
 
-      <div class="flex items-center justify-end gap-2 pt-2 border-t border-[#26262C]">
+      <div class="flex items-center justify-end gap-2 pt-3 border-t border-line-subtle">
         <button
           type="button"
           data-submission-close
-          class="wire-mono text-xs uppercase px-3 py-2 border border-[#26262C] text-[#9CA3AF] hover:text-[#F4F4F5] rounded-[2px] cursor-pointer"
+          class="text-sm font-medium px-4 py-2 rounded-full text-secondary hover:text-ink hover:bg-surface-subtle cursor-pointer transition-colors"
         >
-          CANCEL
+          Cancel
         </button>
         <button
           type="submit"
           id="xh-sub-submit"
-          class="wire-mono text-xs uppercase font-semibold px-4 py-2 bg-[#FF3B1D] hover:bg-[#e5351a] text-white rounded-[2px] cursor-pointer transition-colors"
+          class="text-sm font-semibold px-5 py-2 rounded-full bg-accent hover:bg-accent-hover text-white cursor-pointer transition-colors"
         >
-          SEND TO DESK →
+          Submit tweet
         </button>
       </div>
     </form>
@@ -241,13 +279,58 @@ const turnstileSiteKey = getTurnstileSiteKey();
 
 <script>
   import { announce, bindLayer } from '@ui-sdk/core';
-  import { formatShortcut, registerShortcut } from '@ui-sdk/core/shortcuts';
+  import { registerShortcut } from '@ui-sdk/core/shortcuts';
 
   const configEl = document.getElementById('xh-client-config');
   const API_URL = configEl?.dataset.apiUrl || 'http://localhost:8787';
 
   // ---------------------------------------------------------------------------
-  // 0. Local Timezone Conversion for Receipt Cards & Same-Day Updates
+  // 0. Theme Toggle (Light / Dark Mode)
+  // ---------------------------------------------------------------------------
+  function syncThemeIcons(theme: 'light' | 'dark') {
+    document.querySelectorAll('[data-theme-icon-sun]').forEach((el) => {
+      el.classList.toggle('hidden', theme !== 'dark');
+    });
+    document.querySelectorAll('[data-theme-icon-moon]').forEach((el) => {
+      el.classList.toggle('hidden', theme === 'dark');
+    });
+    document.querySelectorAll<HTMLButtonElement>('[data-theme-toggle]').forEach((btn) => {
+      btn.setAttribute(
+        'aria-label',
+        theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode',
+      );
+      btn.setAttribute(
+        'title',
+        theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode',
+      );
+    });
+  }
+
+  function applyTheme(theme: 'light' | 'dark') {
+    document.documentElement.dataset.theme = theme;
+    document.documentElement.classList.toggle('dark', theme === 'dark');
+    try {
+      localStorage.setItem('xh-theme', theme);
+    } catch {
+      // Ignore storage errors
+    }
+    syncThemeIcons(theme);
+  }
+
+  const initialTheme = document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';
+  syncThemeIcons(initialTheme);
+
+  document.querySelectorAll<HTMLButtonElement>('[data-theme-toggle]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const current = document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';
+      const next = current === 'dark' ? 'light' : 'dark';
+      applyTheme(next);
+      announce(`Switched to ${next} mode`);
+    });
+  });
+
+  // ---------------------------------------------------------------------------
+  // 1. Local Timezone Conversion for Timestamps
   // ---------------------------------------------------------------------------
   function hydrateLocalTimestamps() {
     const els = document.querySelectorAll<HTMLTimeElement>('time[data-local-time]');
@@ -256,7 +339,6 @@ const turnstileSiteKey = getTurnstileSiteKey();
       day: 'numeric',
       hour: 'numeric',
       minute: '2-digit',
-      timeZoneName: 'short',
     });
     els.forEach((el) => {
       const iso = el.dataset.localTime;
@@ -268,14 +350,8 @@ const turnstileSiteKey = getTurnstileSiteKey();
   }
   hydrateLocalTimestamps();
 
-  // Update shortcut hint to match OS (⌘K on Mac, Ctrl+K elsewhere)
-  const shortcutLabel = document.querySelector<HTMLElement>('[data-shortcut-label]');
-  if (shortcutLabel) {
-    shortcutLabel.textContent = formatShortcut('mod+k');
-  }
-
   // ---------------------------------------------------------------------------
-  // 1. Category Bar Horizontal Keyboard Roving Focus
+  // 2. Category Bar Keyboard Navigation
   // ---------------------------------------------------------------------------
   const tabNav = document.querySelector<HTMLElement>('[data-category-tabs]');
   if (tabNav) {
@@ -296,7 +372,7 @@ const turnstileSiteKey = getTurnstileSiteKey();
   }
 
   // ---------------------------------------------------------------------------
-  // 2. Cmd+K Search Dialog (@ui-sdk/core registerShortcut + bindLayer + announce)
+  // 3. Search Dialog (Cmd/Ctrl+K)
   // ---------------------------------------------------------------------------
   const searchBackdrop = document.getElementById('xh-search-backdrop');
   const searchDialog = document.getElementById('xh-search-dialog');
@@ -358,10 +434,10 @@ const turnstileSiteKey = getTurnstileSiteKey();
     const links = Array.from(searchResults.querySelectorAll<HTMLAnchorElement>('[data-search-item]'));
     links.forEach((link, i) => {
       if (i === searchActiveIdx) {
-        link.classList.add('bg-[#1A1A1F]', 'border-l-2', 'border-l-[#FF3B1D]');
+        link.classList.add('bg-surface-subtle');
         link.scrollIntoView({ block: 'nearest' });
       } else {
-        link.classList.remove('bg-[#1A1A1F]', 'border-l-2', 'border-l-[#FF3B1D]');
+        link.classList.remove('bg-surface-subtle');
       }
     });
   }
@@ -390,7 +466,7 @@ const turnstileSiteKey = getTurnstileSiteKey();
     if (!q) {
       if (searchResults) {
         searchResults.innerHTML =
-          '<div class="p-6 text-center wire-mono text-xs text-[#71717A]">TYPE TO SEARCH FULL-TEXT ARCHIVE (EVENTS · SAGAS · ENTITIES · RECEIPTS)</div>';
+          '<div class="p-8 text-center text-sm text-muted">Type a topic, person, or @handle to search.</div>';
       }
       searchActiveIdx = -1;
       return;
@@ -398,16 +474,15 @@ const turnstileSiteKey = getTurnstileSiteKey();
 
     searchTimer = window.setTimeout(async () => {
       if (!searchResults) return;
-      searchResults.innerHTML =
-        '<div class="p-5 wire-mono text-xs text-[#9CA3AF]">SEARCHING WIRE ARCHIVE...</div>';
+      searchResults.innerHTML = '<div class="p-6 text-center text-sm text-secondary">Searching...</div>';
       try {
         const res = await fetch(`${API_URL}/v1/search?q=${encodeURIComponent(q)}`);
         if (!res.ok) throw new Error('Search request failed');
         const data = (await res.json()) as {
-          events: Array<{ slug: string; edition_date: string; headline: string; heat_tier: string }>;
-          stories: Array<{ slug: string; title: string; day_count: number; status: string }>;
-          entities: Array<{ slug: string; name: string; x_handle: string | null; entity_type: string }>;
-          receipts: Array<{ event_slug: string; author_handle: string; content_snapshot: string; is_deleted: boolean }>;
+          events: Array<{ slug: string; edition_date: string; headline: string }>;
+          stories: Array<{ slug: string; title: string; day_count: number }>;
+          entities: Array<{ slug: string; name: string; x_handle: string | null }>;
+          receipts: Array<{ event_slug: string; author_handle: string; content_snapshot: string }>;
         };
 
         const sections: string[] = [];
@@ -417,13 +492,13 @@ const turnstileSiteKey = getTurnstileSiteKey();
         if (data.events.length > 0) {
           sections.push(`
             <div class="p-2">
-              <div class="px-2 py-1 wire-mono text-[10px] text-[#71717A] uppercase tracking-wider">EVENTS (${data.events.length})</div>
+              <div class="px-3 py-1.5 text-xs font-semibold text-secondary">Stories</div>
               ${data.events
                 .map(
                   (ev) => `
-                <a data-search-item href="/event/${encodeURIComponent(ev.slug)}" class="block px-3 py-2 hover:bg-[#1A1A1F] rounded-[2px]">
-                  <div class="wire-mono text-[10px] text-[#9CA3AF] mb-0.5">${escapeHtml(ev.edition_date)} · ${escapeHtml(ev.heat_tier.replace('_', ' ').toUpperCase())}</div>
-                  <div class="text-sm font-medium text-[#F4F4F5]">${escapeHtml(ev.headline)}</div>
+                <a data-search-item href="/event/${encodeURIComponent(ev.slug)}" class="block px-3 py-2.5 hover:bg-surface-subtle rounded-xl transition-colors">
+                  <div class="text-xs text-muted mb-0.5 tabular-nums">${escapeHtml(ev.edition_date)}</div>
+                  <div class="text-sm font-medium text-ink">${escapeHtml(ev.headline)}</div>
                 </a>`,
                 )
                 .join('')}
@@ -433,13 +508,13 @@ const turnstileSiteKey = getTurnstileSiteKey();
         if (data.entities.length > 0) {
           sections.push(`
             <div class="p-2">
-              <div class="px-2 py-1 wire-mono text-[10px] text-[#71717A] uppercase tracking-wider">ENTITIES &amp; MAIN CHARACTERS (${data.entities.length})</div>
+              <div class="px-3 py-1.5 text-xs font-semibold text-secondary">People &amp; accounts</div>
               ${data.entities
                 .map(
                   (ent) => `
-                <a data-search-item href="/who/${encodeURIComponent(ent.slug)}" class="flex items-center justify-between px-3 py-2 hover:bg-[#1A1A1F] rounded-[2px]">
-                  <span class="text-sm text-[#F4F4F5] font-medium">${escapeHtml(ent.name)} ${ent.x_handle ? `<span class="wire-mono text-xs text-[#D9FF00] ml-1">${escapeHtml(ent.x_handle)}</span>` : ''}</span>
-                  <span class="wire-mono text-[10px] text-[#9CA3AF] uppercase">${escapeHtml(ent.entity_type)}</span>
+                <a data-search-item href="/who/${encodeURIComponent(ent.slug)}" class="flex items-center justify-between px-3 py-2.5 hover:bg-surface-subtle rounded-xl transition-colors">
+                  <span class="text-sm font-medium text-ink">${escapeHtml(ent.name)}</span>
+                  ${ent.x_handle ? `<span class="text-xs text-accent-text">${escapeHtml(ent.x_handle)}</span>` : ''}
                 </a>`,
                 )
                 .join('')}
@@ -449,13 +524,13 @@ const turnstileSiteKey = getTurnstileSiteKey();
         if (data.stories.length > 0) {
           sections.push(`
             <div class="p-2">
-              <div class="px-2 py-1 wire-mono text-[10px] text-[#71717A] uppercase tracking-wider">MULTI-DAY SAGAS (${data.stories.length})</div>
+              <div class="px-3 py-1.5 text-xs font-semibold text-secondary">Ongoing stories</div>
               ${data.stories
                 .map(
                   (st) => `
-                <a data-search-item href="/story/${encodeURIComponent(st.slug)}" class="flex items-center justify-between px-3 py-2 hover:bg-[#1A1A1F] rounded-[2px]">
-                  <span class="text-sm text-[#F4F4F5]">${escapeHtml(st.title)}</span>
-                  <span class="wire-mono text-[10px] text-[#FF3B1D]">DAY ${st.day_count}</span>
+                <a data-search-item href="/story/${encodeURIComponent(st.slug)}" class="flex items-center justify-between px-3 py-2.5 hover:bg-surface-subtle rounded-xl transition-colors">
+                  <span class="text-sm font-medium text-ink">${escapeHtml(st.title)}</span>
+                  <span class="text-xs text-secondary">Day ${st.day_count}</span>
                 </a>`,
                 )
                 .join('')}
@@ -465,16 +540,13 @@ const turnstileSiteKey = getTurnstileSiteKey();
         if (data.receipts.length > 0) {
           sections.push(`
             <div class="p-2">
-              <div class="px-2 py-1 wire-mono text-[10px] text-[#71717A] uppercase tracking-wider">ARCHIVED RECEIPTS (${data.receipts.length})</div>
+              <div class="px-3 py-1.5 text-xs font-semibold text-secondary">Posts</div>
               ${data.receipts
                 .map(
                   (rec) => `
-                <a data-search-item href="/event/${encodeURIComponent(rec.event_slug)}#receipts" class="block px-3 py-2 hover:bg-[#1A1A1F] rounded-[2px]">
-                  <div class="wire-mono text-[10px] mb-0.5 flex items-center gap-2">
-                    <span class="text-[#D9FF00]">${escapeHtml(rec.author_handle)}</span>
-                    ${rec.is_deleted ? '<span class="text-[#EF4444]">DELETED — ARCHIVED</span>' : ''}
-                  </div>
-                  <div class="text-xs text-[#A1A1AA] line-clamp-2">“${escapeHtml(rec.content_snapshot)}”</div>
+                <a data-search-item href="/event/${encodeURIComponent(rec.event_slug)}#receipts" class="block px-3 py-2.5 hover:bg-surface-subtle rounded-xl transition-colors">
+                  <div class="text-xs font-medium text-accent-text mb-0.5">${escapeHtml(rec.author_handle)}</div>
+                  <div class="text-xs text-secondary line-clamp-2">“${escapeHtml(rec.content_snapshot)}”</div>
                 </a>`,
                 )
                 .join('')}
@@ -484,21 +556,23 @@ const turnstileSiteKey = getTurnstileSiteKey();
         searchResults.innerHTML =
           sections.length > 0
             ? sections.join('')
-            : `<div class="p-6 text-center wire-mono text-xs text-[#71717A]">NO WIRE MATCHES FOR “${escapeHtml(q.toUpperCase())}”</div>`;
+            : `<div class="p-8 text-center text-sm text-muted">No matches for “${escapeHtml(q)}”.</div>`;
         searchActiveIdx = total > 0 ? 0 : -1;
         updateSearchHighlight();
         announce(`${total} results found for ${q}`);
       } catch {
         searchResults.innerHTML =
-          '<div class="p-5 wire-mono text-xs text-[#EF4444]">SEARCH UNAVAILABLE — CHECK API CONNECTION</div>';
+          '<div class="p-6 text-center text-sm text-[var(--danger-text)]">Search is temporarily unavailable.</div>';
       }
     }, 180);
   });
 
   // ---------------------------------------------------------------------------
-  // 3. Calendar Date Picker Popover (@ui-sdk/core bindLayer + announce)
+  // 4. Calendar Date Picker Popover
   // ---------------------------------------------------------------------------
-  const calTrigger = document.querySelector<HTMLButtonElement>('[data-calendar-trigger]');
+  const calTriggers = Array.from(
+    document.querySelectorAll<HTMLButtonElement>('[data-calendar-trigger]'),
+  );
   const calPopover = document.getElementById('xh-calendar-popover');
   const calGrid = document.getElementById('xh-cal-grid');
   const calMonthLabel = document.getElementById('xh-cal-month-label');
@@ -508,9 +582,9 @@ const turnstileSiteKey = getTurnstileSiteKey();
   let calCleanup: (() => void) | null = null;
   let archiveDateMap: Map<string, number> | null = null;
   let calYear = new Date().getFullYear();
-  let calMonth = new Date().getMonth(); // 0-indexed
+  let calMonth = new Date().getMonth();
 
-  const initialDateStr = calTrigger?.dataset.currentDate;
+  const initialDateStr = calTriggers[0]?.dataset.currentDate;
   if (initialDateStr && /^\d{4}-\d{2}-\d{2}$/.test(initialDateStr)) {
     const [y, m] = initialDateStr.split('-').map(Number);
     if (y && m) {
@@ -522,7 +596,7 @@ const turnstileSiteKey = getTurnstileSiteKey();
   function closeCalendar() {
     if (!calPopover) return;
     calPopover.classList.add('hidden');
-    calTrigger?.setAttribute('aria-expanded', 'false');
+    calTriggers.forEach((t) => t.setAttribute('aria-expanded', 'false'));
     calCleanup?.();
     calCleanup = null;
   }
@@ -555,9 +629,7 @@ const turnstileSiteKey = getTurnstileSiteKey();
       timeZone: 'UTC',
       month: 'long',
       year: 'numeric',
-    })
-      .format(monthDate)
-      .toUpperCase();
+    }).format(monthDate);
 
     const firstWeekday = new Date(Date.UTC(calYear, calMonth, 1)).getUTCDay();
     const daysInMonth = new Date(Date.UTC(calYear, calMonth + 1, 0)).getUTCDate();
@@ -577,18 +649,18 @@ const turnstileSiteKey = getTurnstileSiteKey();
           <a
             href="/day/${iso}"
             title="${iso}: ${count} stories"
-            class="h-9 flex flex-col items-center justify-center rounded-[2px] wire-mono text-xs border transition-colors ${
+            class="h-9 flex flex-col items-center justify-center rounded-xl text-xs tabular-nums transition-colors ${
               isSelected
-                ? 'bg-[#FF3B1D] border-[#FF3B1D] text-white font-bold'
-                : 'bg-[#0A0A0B] border-[#26262C] text-[#F4F4F5] hover:border-[#D9FF00] hover:text-[#D9FF00]'
+                ? 'bg-accent text-white font-semibold'
+                : 'text-ink hover:bg-surface-subtle font-medium'
             }"
           >
             <span>${day}</span>
-            <span class="h-1 w-1 rounded-full ${isSelected ? 'bg-white' : 'bg-[#D9FF00]'}"></span>
+            <span class="h-1 w-1 rounded-full ${isSelected ? 'bg-white' : 'bg-accent'}"></span>
           </a>`);
       } else {
         cells.push(`
-          <span class="h-9 flex items-center justify-center wire-mono text-xs text-[#52525B] select-none">
+          <span class="h-9 flex items-center justify-center text-xs text-muted/45 tabular-nums select-none">
             ${day}
           </span>`);
       }
@@ -597,32 +669,34 @@ const turnstileSiteKey = getTurnstileSiteKey();
     calGrid.innerHTML = cells.join('');
   }
 
-  async function openCalendar() {
-    if (!calPopover || !calTrigger) return;
+  async function openCalendar(anchor: HTMLButtonElement) {
+    if (!calPopover) return;
     closeSearch();
     closeSubmission();
-    const rect = calTrigger.getBoundingClientRect();
-    const left = Math.min(window.innerWidth - 336, Math.max(12, rect.left - 80));
+    const rect = anchor.getBoundingClientRect();
+    const left = Math.min(window.innerWidth - 324, Math.max(12, rect.left - 100));
     const top = Math.min(window.innerHeight - 360, rect.bottom + 8);
     calPopover.style.left = `${left}px`;
     calPopover.style.top = `${top}px`;
     calPopover.classList.remove('hidden');
-    calTrigger.setAttribute('aria-expanded', 'true');
+    anchor.setAttribute('aria-expanded', 'true');
 
     calCleanup?.();
     calCleanup = bindLayer(calPopover, {
-      contains: (node) => calTrigger.contains(node),
+      contains: (node) => calTriggers.some((t) => t.contains(node)),
       onDismiss: () => closeCalendar(),
     });
 
     await ensureArchiveDates();
     renderCalendarGrid();
-    announce('Archive calendar opened');
+    announce('Calendar opened');
   }
 
-  calTrigger?.addEventListener('click', () => {
-    if (calPopover?.classList.contains('hidden')) void openCalendar();
-    else closeCalendar();
+  calTriggers.forEach((trigger) => {
+    trigger.addEventListener('click', () => {
+      if (calPopover?.classList.contains('hidden')) void openCalendar(trigger);
+      else closeCalendar();
+    });
   });
 
   calPrev?.addEventListener('click', () => {
@@ -644,18 +718,128 @@ const turnstileSiteKey = getTurnstileSiteKey();
   });
 
   // ---------------------------------------------------------------------------
-  // 4. Turnstile Tip / Error Report Dialog (@ui-sdk/core bindLayer)
+  // 5. Submit a Tweet / Thread (or Report Issue) Modal
   // ---------------------------------------------------------------------------
   const subBackdrop = document.getElementById('xh-submission-backdrop');
   const subDialog = document.getElementById('xh-submission-dialog');
+  const subTitle = document.getElementById('xh-submission-title');
   const subForm = document.getElementById('xh-submission-form') as HTMLFormElement | null;
   const subEventId = document.getElementById('xh-sub-event-id') as HTMLInputElement | null;
   const subEventCtx = document.getElementById('xh-sub-event-context');
   const subEventLabel = document.getElementById('xh-sub-event-label');
+  const subUrlInput = document.getElementById('xh-sub-url') as HTMLInputElement | null;
+  const subUrlLabel = document.getElementById('xh-sub-url-label');
+  const subUrlPreview = document.getElementById('xh-sub-url-preview');
+  const subUrlPreviewText = document.getElementById('xh-sub-url-preview-text');
+  const subThreadSection = document.getElementById('xh-sub-thread-section');
+  const subIsThread = document.getElementById('xh-sub-is-thread') as HTMLInputElement | null;
+  const subAddThreadBtn = document.getElementById('xh-sub-add-thread-url');
+  const subExtraUrls = document.getElementById('xh-sub-extra-urls');
+  const subMessageInput = document.getElementById('xh-sub-message') as HTMLTextAreaElement | null;
+  const subMessageLabel = document.getElementById('xh-sub-message-label');
   const subStatus = document.getElementById('xh-sub-status');
   const subSubmitBtn = document.getElementById('xh-sub-submit') as HTMLButtonElement | null;
 
   let subCleanup: (() => void) | null = null;
+
+  function parseXUrl(raw: string): { handle: string; statusId: string } | null {
+    const m = raw.trim().match(/^https?:\/\/(?:www\.|mobile\.)?(?:x\.com|twitter\.com)\/([A-Za-z0-9_]{1,30})\/status\/(\d+)/i);
+    if (!m || !m[1] || !m[2]) return null;
+    return { handle: `@${m[1]}`, statusId: m[2] };
+  }
+
+  function syncUrlPreview() {
+    if (!subUrlInput || !subUrlPreview || !subUrlPreviewText) return;
+    const parsed = parseXUrl(subUrlInput.value);
+    if (parsed) {
+      subUrlPreviewText.textContent = `Detected X post from ${parsed.handle}`;
+      subUrlPreview.classList.remove('hidden');
+    } else {
+      subUrlPreview.classList.add('hidden');
+    }
+  }
+
+  function syncSubmissionKindUi() {
+    if (!subForm) return;
+    const kind =
+      subForm.querySelector<HTMLInputElement>('input[name="kind"]:checked')?.value ??
+      'tweet_submission';
+    const isTweet = kind === 'tweet_submission';
+
+    if (subTitle) {
+      subTitle.textContent = isTweet ? 'Submit a tweet or thread' : 'Report an issue';
+    }
+    if (subUrlInput) {
+      subUrlInput.required = isTweet;
+    }
+    if (subUrlLabel) {
+      subUrlLabel.innerHTML = isTweet
+        ? 'Tweet or thread link'
+        : 'Link to tweet or source <span class="text-muted font-normal">(optional)</span>';
+    }
+    if (subThreadSection) {
+      subThreadSection.classList.toggle('hidden', !isTweet);
+    }
+    if (subMessageInput) {
+      subMessageInput.required = !isTweet;
+      subMessageInput.placeholder = isTweet
+        ? 'Why is this blowing up? Add quick context if helpful...'
+        : 'Tell us what needs to be fixed or updated...';
+    }
+    if (subMessageLabel) {
+      subMessageLabel.innerHTML = isTweet
+        ? 'Quick note <span class="text-muted font-normal">(optional)</span>'
+        : 'What needs fixing?';
+    }
+    if (subSubmitBtn) {
+      const hasExtra = Boolean(subExtraUrls && subExtraUrls.children.length > 0);
+      subSubmitBtn.textContent = isTweet
+        ? subIsThread?.checked || hasExtra
+          ? 'Submit thread'
+          : 'Submit tweet'
+        : 'Send report';
+    }
+  }
+
+  function addExtraThreadUrlRow() {
+    if (!subExtraUrls) return;
+    if (subExtraUrls.children.length >= 8) return;
+    if (subIsThread) subIsThread.checked = true;
+
+    const idx = subExtraUrls.children.length + 2;
+    const row = document.createElement('div');
+    row.className = 'flex items-center gap-2';
+    row.innerHTML = `
+      <input
+        type="url"
+        name="thread_urls"
+        placeholder="Tweet #${idx} link (https://x.com/...)"
+        class="flex-1 bg-bg border border-line px-3.5 py-2 text-sm text-ink placeholder:text-muted rounded-xl focus:border-accent focus:outline-none"
+      />
+      <button
+        type="button"
+        aria-label="Remove link"
+        class="h-8 w-8 rounded-full hover:bg-surface-subtle text-secondary hover:text-ink inline-flex items-center justify-center cursor-pointer shrink-0"
+      >
+        ✕
+      </button>
+    `;
+    const removeBtn = row.querySelector('button');
+    removeBtn?.addEventListener('click', () => {
+      row.remove();
+      syncSubmissionKindUi();
+    });
+    subExtraUrls.appendChild(row);
+    syncSubmissionKindUi();
+    row.querySelector('input')?.focus();
+  }
+
+  subUrlInput?.addEventListener('input', syncUrlPreview);
+  subIsThread?.addEventListener('change', syncSubmissionKindUi);
+  subAddThreadBtn?.addEventListener('click', addExtraThreadUrlRow);
+  subForm?.querySelectorAll('input[name="kind"]').forEach((r) => {
+    r.addEventListener('change', syncSubmissionKindUi);
+  });
 
   function closeSubmission() {
     if (!subBackdrop) return;
@@ -665,13 +849,17 @@ const turnstileSiteKey = getTurnstileSiteKey();
     subCleanup = null;
   }
 
-  function openSubmission(opts?: { kind?: 'tip' | 'error_report'; eventId?: string; eventLabel?: string }) {
+  function openSubmission(opts?: {
+    kind?: 'tweet_submission' | 'tip' | 'error_report';
+    eventId?: string;
+    eventLabel?: string;
+  }) {
     if (!subBackdrop || !subDialog || !subForm) return;
     closeSearch();
     closeCalendar();
     subStatus?.classList.add('hidden');
 
-    const kindVal = opts?.kind ?? 'tip';
+    const kindVal = opts?.kind === 'error_report' ? 'error_report' : 'tweet_submission';
     const radio = subForm.querySelector<HTMLInputElement>(`input[name="kind"][value="${kindVal}"]`);
     if (radio) radio.checked = true;
 
@@ -686,6 +874,9 @@ const turnstileSiteKey = getTurnstileSiteKey();
       }
     }
 
+    syncSubmissionKindUi();
+    syncUrlPreview();
+
     subBackdrop.classList.remove('hidden');
     subBackdrop.setAttribute('aria-hidden', 'false');
     subCleanup?.();
@@ -693,12 +884,18 @@ const turnstileSiteKey = getTurnstileSiteKey();
       modal: true,
       onDismiss: () => closeSubmission(),
     });
+
+    setTimeout(() => {
+      if (kindVal === 'tweet_submission') subUrlInput?.focus();
+      else subMessageInput?.focus();
+    }, 10);
   }
 
   document.querySelectorAll<HTMLElement>('[data-open-submission]').forEach((btn) => {
     btn.addEventListener('click', () => {
+      const rawKind = btn.dataset.submissionKind;
       openSubmission({
-        kind: btn.dataset.submissionKind === 'error_report' ? 'error_report' : 'tip',
+        kind: rawKind === 'error_report' ? 'error_report' : 'tweet_submission',
         eventId: btn.dataset.eventId || undefined,
         eventLabel: btn.dataset.eventHeadline || undefined,
       });
@@ -714,23 +911,35 @@ const turnstileSiteKey = getTurnstileSiteKey();
     if (!subStatus || !subSubmitBtn) return;
 
     const formData = new FormData(subForm);
-    const turnstileInput = subForm.querySelector<HTMLInputElement>('input[name="cf-turnstile-response"]');
+    const turnstileInput = subForm.querySelector<HTMLInputElement>(
+      'input[name="cf-turnstile-response"]',
+    );
+
+    const kind =
+      formData.get('kind') === 'error_report' ? 'error_report' : 'tweet_submission';
+    const sourceUrl = String(formData.get('source_url') ?? '').trim();
+    const message = String(formData.get('message') ?? '').trim();
+    const eventId = String(formData.get('event_id') ?? '').trim();
+    const reporterEmail = String(formData.get('reporter_email') ?? '').trim();
+    const threadUrls = formData
+      .getAll('thread_urls')
+      .map((v) => String(v).trim())
+      .filter(Boolean);
 
     const payload: Record<string, unknown> = {
-      kind: formData.get('kind') === 'error_report' ? 'error_report' : 'tip',
-      message: String(formData.get('message') ?? '').trim(),
+      kind,
+      message,
+      is_thread: Boolean(subIsThread?.checked) || threadUrls.length > 0,
     };
-    const eventId = String(formData.get('event_id') ?? '').trim();
-    const sourceUrl = String(formData.get('source_url') ?? '').trim();
-    const reporterEmail = String(formData.get('reporter_email') ?? '').trim();
     if (eventId) payload.event_id = eventId;
     if (sourceUrl) payload.source_url = sourceUrl;
+    if (threadUrls.length > 0) payload.thread_urls = threadUrls;
     if (reporterEmail) payload.reporter_email = reporterEmail;
     if (turnstileInput?.value) payload.turnstile_token = turnstileInput.value;
 
     subSubmitBtn.disabled = true;
-    subStatus.className = 'wire-mono text-xs text-[#9CA3AF]';
-    subStatus.textContent = 'TRANSMITTING TO DESK...';
+    subStatus.className = 'text-xs font-medium text-secondary';
+    subStatus.textContent = 'Submitting...';
 
     try {
       const res = await fetch(`${API_URL}/v1/submissions`, {
@@ -740,24 +949,27 @@ const turnstileSiteKey = getTurnstileSiteKey();
       });
       const json = (await res.json()) as { message?: string; error?: string };
       if (!res.ok) {
-        subStatus.className = 'wire-mono text-xs text-[#EF4444]';
-        subStatus.textContent = json.error || 'Submission failed. Check your fields and try again.';
+        subStatus.className = 'text-xs font-medium text-[var(--danger-text)]';
+        subStatus.textContent = json.error || 'Could not submit. Please check your link and try again.';
       } else {
-        subStatus.className = 'wire-mono text-xs text-[#10B981]';
-        subStatus.textContent = json.message || 'Received by editorial desk.';
+        subStatus.className = 'text-xs font-medium text-[var(--verified-text)]';
+        subStatus.textContent = json.message || 'Thanks! Your submission was received.';
         subForm.reset();
+        if (subExtraUrls) subExtraUrls.innerHTML = '';
+        syncUrlPreview();
+        syncSubmissionKindUi();
         setTimeout(closeSubmission, 1400);
       }
     } catch {
-      subStatus.className = 'wire-mono text-xs text-[#EF4444]';
-      subStatus.textContent = 'Network error. Please retry shortly.';
+      subStatus.className = 'text-xs font-medium text-[var(--danger-text)]';
+      subStatus.textContent = 'Network error. Please try again.';
     } finally {
       subSubmitBtn.disabled = false;
     }
   });
 
   // ---------------------------------------------------------------------------
-  // 5. Newsletter Subscribe Forms (POST /v1/subscribers)
+  // 6. Newsletter Subscribe Forms (POST /v1/subscribers)
   // ---------------------------------------------------------------------------
   document.querySelectorAll<HTMLFormElement>('[data-newsletter-form]').forEach((form) => {
     form.addEventListener('submit', async (e) => {
@@ -770,8 +982,8 @@ const turnstileSiteKey = getTurnstileSiteKey();
       if (!email || !statusEl) return;
 
       if (btn) btn.disabled = true;
-      statusEl.className = 'wire-mono text-[11px] text-[#9CA3AF]';
-      statusEl.textContent = 'SUBSCRIBING...';
+      statusEl.className = 'text-xs text-secondary';
+      statusEl.textContent = 'Joining...';
 
       try {
         const res = await fetch(`${API_URL}/v1/subscribers`, {
@@ -781,15 +993,15 @@ const turnstileSiteKey = getTurnstileSiteKey();
         });
         const json = (await res.json()) as { message?: string; error?: string };
         if (!res.ok) {
-          statusEl.className = 'wire-mono text-[11px] text-[#EF4444]';
+          statusEl.className = 'text-xs text-[var(--danger-text)]';
           statusEl.textContent = json.error || 'Could not subscribe.';
         } else {
-          statusEl.className = 'wire-mono text-[11px] text-[#10B981]';
+          statusEl.className = 'text-xs text-[var(--verified-text)]';
           statusEl.textContent = json.message || 'Check your inbox to confirm.';
           form.reset();
         }
       } catch {
-        statusEl.className = 'wire-mono text-[11px] text-[#EF4444]';
+        statusEl.className = 'text-xs text-[var(--danger-text)]';
         statusEl.textContent = 'Connection error. Please try again.';
       } finally {
         if (btn) btn.disabled = false;

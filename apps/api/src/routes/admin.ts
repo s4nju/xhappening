@@ -1927,7 +1927,7 @@ adminRoutes.openapi(listSubmissionsRoute, async (c) => {
     {
       submissions: rows.map((r) => ({
         id: r.submission.id,
-        kind: r.submission.kind as 'tip' | 'error_report',
+        kind: r.submission.kind as 'tip' | 'error_report' | 'tweet_submission',
         event_id: r.submission.eventId,
         event_slug: r.eventSlug,
         event_headline: r.eventHeadline,
@@ -1984,7 +1984,7 @@ adminRoutes.openapi(updateSubmissionRoute, async (c) => {
   return c.json(
     {
       id: s.id,
-      kind: s.kind as 'tip' | 'error_report',
+      kind: s.kind as 'tip' | 'error_report' | 'tweet_submission',
       event_id: s.eventId,
       source_url: s.sourceUrl,
       message: s.message,

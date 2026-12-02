@@ -616,21 +616,23 @@ publicRoutes.openapi(searchRoute, async (c) => {
   );
 });
 
-// 9. POST /v1/submissions (Turnstile-verified Tip / Error Report)
+// 9. POST /v1/submissions (Turnstile-verified Tweet/Thread Submission, Tip, or Error Report)
 const createSubmissionRoute = createRoute({
   method: 'post',
   path: '/submissions',
   tags: ['Public'],
-  summary: 'Submit a reader Tip or Error Report (Cloudflare Turnstile verified)',
+  summary: 'Submit a tweet/thread, reader tip, or error report (Cloudflare Turnstile verified)',
   request: {
     body: {
       content: {
         'application/json': {
           schema: z.object({
-            kind: z.enum(['tip', 'error_report']),
+            kind: z.enum(['tweet_submission', 'tip', 'error_report']),
             event_id: z.string().uuid().optional().nullable(),
             source_url: z.string().url().max(500).optional().nullable(),
-            message: z.string().trim().min(10).max(2000),
+            thread_urls: z.array(z.string().url().max(500)).max(10).optional(),
+            is_thread: z.boolean().optional(),
+            message: z.string().trim().max(2000).optional().default(''),
             reporter_email: z.string().email().max(200).optional().nullable(),
             turnstile_token: z.string().optional(),
           }),
@@ -652,7 +654,7 @@ const createSubmissionRoute = createRoute({
       },
     },
     400: {
-      description: 'Turnstile verification failed',
+      description: 'Validation or Turnstile verification failed',
       content: { 'application/json': { schema: ErrorResponseSchema } },
     },
   },
@@ -663,15 +665,34 @@ publicRoutes.openapi(createSubmissionRoute, async (c) => {
   const remoteIp =
     c.req.header('cf-connecting-ip') ?? c.req.header('x-forwarded-for')?.split(',')[0]?.trim();
 
+  if (body.kind === 'tweet_submission' && !body.source_url) {
+    return c.json({ error: 'Please paste a tweet or thread link.' }, 400);
+  }
+  if (body.kind !== 'tweet_submission' && body.message.length < 5) {
+    return c.json({ error: 'Please include a brief note (at least 5 characters).' }, 400);
+  }
+
   const verification = await verifyTurnstileToken(body.turnstile_token, remoteIp);
   if (!verification.success) {
     return c.json(
       {
-        error: 'Bot verification failed. Please retry the Turnstile challenge.',
+        error: 'Verification failed. Please retry the challenge.',
         details: verification.errorCodes,
       },
       400,
     );
+  }
+
+  const extraUrls = (body.thread_urls ?? []).filter((u) => u && u !== body.source_url);
+  const parts: string[] = [];
+  if (body.kind === 'tweet_submission') {
+    const label = body.is_thread || extraUrls.length > 0 ? 'Thread submission' : 'Tweet submission';
+    parts.push(body.message ? `${label}: ${body.message}` : label);
+    if (extraUrls.length > 0) {
+      parts.push(`Additional thread links:\n${extraUrls.map((u, i) => `${i + 2}. ${u}`).join('\n')}`);
+    }
+  } else {
+    parts.push(body.message);
   }
 
   const inserted = await db
@@ -680,7 +701,7 @@ publicRoutes.openapi(createSubmissionRoute, async (c) => {
       kind: body.kind,
       eventId: body.event_id ?? null,
       sourceUrl: body.source_url ?? null,
-      message: body.message,
+      message: parts.join('\n\n'),
       reporterEmail: body.reporter_email ?? null,
     })
     .returning({ id: submissions.id, status: submissions.status });
@@ -690,7 +711,10 @@ publicRoutes.openapi(createSubmissionRoute, async (c) => {
     {
       id: row.id,
       status: row.status,
-      message: 'Received. The editorial desk reviews every tip and correction.',
+      message:
+        body.kind === 'tweet_submission'
+          ? 'Thanks! Your tweet has been submitted for review.'
+          : 'Thanks! We received your submission.',
     },
     201,
   );

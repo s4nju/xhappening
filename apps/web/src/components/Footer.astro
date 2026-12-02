@@ -1,27 +1,27 @@
 ---
 ---
 
-<footer class="border-t border-[#26262C] bg-[#0A0A0B] mt-16">
-  <div class="max-w-6xl mx-auto px-4 py-8 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-    <div class="space-y-1.5">
-      <div class="wire-mono text-xs font-semibold uppercase tracking-wider text-[#F4F4F5]">
-        What Happened on Twitter Today? <span class="text-[#71717A]">· xhappening.com</span>
+<footer class="border-t border-line mt-16 bg-surface/50">
+  <div class="max-w-5xl mx-auto px-4 sm:px-6 py-8 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-sm">
+    <div class="space-y-1">
+      <div class="font-display font-semibold text-ink">
+        What Happened on Twitter Today?
       </div>
-      <p class="wire-mono text-[11px] text-[#71717A] max-w-2xl leading-relaxed">
-        Independent internet-culture archive. Not affiliated with, endorsed by, or sponsored by X Corp.
+      <p class="text-xs text-secondary">
+        Independent internet-culture roundup. Not affiliated with X Corp.
       </p>
     </div>
 
-    <div class="flex flex-wrap items-center gap-4 wire-mono text-[11px] uppercase tracking-wider text-[#9CA3AF]">
-      <a href="/archive" class="hover:text-[#F4F4F5] transition-colors">ARCHIVE</a>
-      <a href="/about" class="hover:text-[#F4F4F5] transition-colors">ABOUT &amp; STANDARDS</a>
+    <div class="flex flex-wrap items-center gap-5 text-xs sm:text-sm text-secondary">
+      <a href="/about" class="hover:text-ink transition-colors">About</a>
+      <a href="/submit" class="text-accent-text font-medium hover:underline">Submit a tweet</a>
       <button
         type="button"
         data-open-submission
-        data-submission-kind="tip"
-        class="text-[#D9FF00] hover:underline uppercase cursor-pointer"
+        data-submission-kind="error_report"
+        class="hover:text-ink cursor-pointer transition-colors"
       >
-        [TIP / REPORT ERROR]
+        Report an issue
       </button>
     </div>
   </div>

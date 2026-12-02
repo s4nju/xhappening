@@ -11,6 +11,6 @@ const { status, class: className } = Astro.props;
 const meta = VERIFICATION_META[status ?? 'viral_discourse'] ?? VERIFICATION_META.viral_discourse!;
 ---
 
-<span class={cn('wire-stamp', meta.badgeClass, className)}>
+<span class={cn('pill-badge', meta.badgeClass, className)}>
   {meta.label}
 </span>

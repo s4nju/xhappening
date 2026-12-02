@@ -21,34 +21,31 @@ interface Props {
   nextDate?: string | null;
   isAutopilotEdition?: boolean;
   jsonLd?: Record<string, unknown> | null;
+  hideCategories?: boolean;
 }
 
 const {
   title,
-  description = 'A fast, neutral, searchable daily directory of every major news story, viral moment, meme, and controversy on Twitter/X — with deletion-proof receipts.',
+  description = 'Catch up on what everyone is talking about on Twitter/X today—clean summaries and original posts in under a minute.',
   canonicalPath = Astro.url.pathname,
   ogImageUrl = null,
   activeCategory = null,
   editionDate = null,
-  storyCount = null,
-  mainCharacterHandle = null,
-  mainCharacterName = null,
-  lastSweepAt = null,
   prevDate = null,
   nextDate = null,
-  isAutopilotEdition = false,
   jsonLd = null,
+  hideCategories = false,
 } = Astro.props;
 
 const siteUrl = getSiteUrl();
 const canonicalUrl = `${siteUrl}${canonicalPath.startsWith('/') ? canonicalPath : `/${canonicalPath}`}`;
-const fullTitle = title.includes('What Happened on Twitter Today?')
+const fullTitle = title.includes('What Happened on Twitter')
   ? title
   : `${title} — What Happened on Twitter Today?`;
 ---
 
 <!doctype html>
-<html lang="en" class="dark">
+<html lang="en" data-theme="light">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -56,6 +53,18 @@ const fullTitle = title.includes('What Happened on Twitter Today?')
     <title>{fullTitle}</title>
     <meta name="description" content={description} />
     <link rel="canonical" href={canonicalUrl} />
+
+    {/* Prevent flash of wrong theme before first paint */}
+    <script is:inline>
+      (() => {
+        try {
+          const saved = localStorage.getItem('xh-theme');
+          const theme = saved === 'dark' || saved === 'light' ? saved : 'light';
+          document.documentElement.dataset.theme = theme;
+          document.documentElement.classList.toggle('dark', theme === 'dark');
+        } catch {}
+      })();
+    </script>
 
     {/* Open Graph */}
     <meta property="og:type" content="website" />
@@ -75,21 +84,23 @@ const fullTitle = title.includes('What Happened on Twitter Today?')
       <script is:inline type="application/ld+json" set:html={JSON.stringify(jsonLd)} />
     )}
   </head>
-  <body class="bg-[#0A0A0B] text-[#F4F4F5] min-h-screen flex flex-col">
+  <body class="bg-bg text-ink min-h-dvh flex flex-col">
+    <a
+      href="#main-content"
+      class="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:px-4 focus:py-2 focus:rounded-full focus:bg-accent focus:text-white focus:text-sm focus:font-medium"
+    >
+      Skip to content
+    </a>
+
     <TickerHeader
       editionDate={editionDate}
-      storyCount={storyCount}
-      mainCharacterHandle={mainCharacterHandle}
-      mainCharacterName={mainCharacterName}
-      lastSweepAt={lastSweepAt}
       prevDate={prevDate}
       nextDate={nextDate}
-      isAutopilotEdition={isAutopilotEdition}
     />
 
-    <CategoryBar activeCategory={activeCategory} />
+    {!hideCategories && <CategoryBar activeCategory={activeCategory} />}
 
-    <main class="flex-1 w-full max-w-6xl mx-auto px-4 pt-6">
+    <main id="main-content" class="flex-1 w-full max-w-5xl mx-auto px-4 sm:px-6 pt-6 sm:pt-8">
       <slot />
     </main>
 

@@ -74,7 +74,11 @@ export function SubmissionsTab({
               <div className="space-y-2 min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
                   <Badge variant={sub.kind === 'error_report' ? 'danger' : 'lime'}>
-                    {sub.kind === 'error_report' ? 'ERROR REPORT' : 'READER TIP'}
+                    {sub.kind === 'error_report'
+                      ? 'ERROR REPORT'
+                      : sub.kind === 'tweet_submission'
+                        ? 'TWEET / THREAD'
+                        : 'READER TIP'}
                   </Badge>
                   <Badge variant={sub.status === 'open' ? 'warn' : 'emerald'}>{sub.status}</Badge>
                   <span className="wire-mono text-[11px] text-[#71717A]">

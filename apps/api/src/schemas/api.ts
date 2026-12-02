@@ -135,6 +135,7 @@ export const EventListItemSchema = z
     published_at: z.string().nullable(),
     updated_at: z.string(),
     receipt_count: z.number().int(),
+    lead_receipt: ReceiptSchema.optional(),
     update_count: z.number().int(),
     latest_update_at: z.string().nullable(),
     entities: z.array(EntitySummarySchema),
@@ -281,7 +282,7 @@ export const IngestionCandidateSchema = z
 export const SubmissionSchema = z
   .object({
     id: z.string().uuid(),
-    kind: z.enum(['tip', 'error_report']),
+    kind: z.enum(['tip', 'error_report', 'tweet_submission']),
     event_id: z.string().uuid().nullable(),
     event_slug: z.string().nullable().optional(),
     event_headline: z.string().nullable().optional(),

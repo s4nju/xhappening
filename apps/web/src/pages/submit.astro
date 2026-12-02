@@ -1,0 +1,243 @@
+---
+import BaseLayout from '@/layouts/BaseLayout.astro';
+import { getTurnstileSiteKey } from '@/lib/api';
+
+const turnstileSiteKey = getTurnstileSiteKey();
+---
+
+<BaseLayout
+  title="Submit a Tweet or Thread"
+  description="Share a viral tweet or Twitter thread to be featured in today's roundup."
+  canonicalPath="/submit"
+  hideCategories={true}
+>
+  <div class="max-w-xl mx-auto space-y-6">
+    <div class="space-y-1.5">
+      <a href="/" class="text-xs sm:text-sm text-secondary hover:text-ink transition-colors">
+        ← Back to today’s roundup
+      </a>
+      <h1 class="font-display text-2xl sm:text-3xl font-bold text-ink">
+        Submit a tweet or thread
+      </h1>
+      <p class="text-sm sm:text-[15px] text-secondary">
+        Paste a link to a post or thread everyone on X is talking about.
+      </p>
+    </div>
+
+    <form id="xh-page-submit-form" class="card-surface rounded-2xl p-6 space-y-5">
+      {/* Primary Tweet / Thread Link */}
+      <div class="space-y-1.5">
+        <label for="page-sub-url" class="block text-sm font-medium text-ink">
+          Tweet or thread link
+        </label>
+        <input
+          id="page-sub-url"
+          name="source_url"
+          type="url"
+          required
+          placeholder="https://x.com/username/status/..."
+          class="w-full bg-bg border border-line px-3.5 py-2.5 text-sm text-ink placeholder:text-muted rounded-xl focus:border-accent focus:outline-none"
+        />
+        <div id="page-sub-preview" class="hidden text-xs text-accent-text font-medium flex items-center gap-1.5 pl-1">
+          <span>✓</span>
+          <span id="page-sub-preview-text"></span>
+        </div>
+      </div>
+
+      {/* Thread Checkbox + Extra Links */}
+      <div class="space-y-2.5">
+        <div class="flex items-center justify-between">
+          <label class="inline-flex items-center gap-2 text-sm text-secondary cursor-pointer select-none">
+            <input
+              id="page-sub-is-thread"
+              name="is_thread"
+              type="checkbox"
+              class="rounded accent-[var(--accent)] h-4 w-4"
+            />
+            <span>This is a multi-tweet thread</span>
+          </label>
+
+          <button
+            type="button"
+            id="page-sub-add-link"
+            class="text-xs sm:text-sm font-medium text-accent-text hover:underline cursor-pointer"
+          >
+            + Add another link
+          </button>
+        </div>
+
+        <div id="page-sub-extra-urls" class="space-y-2"></div>
+      </div>
+
+      {/* Optional Context */}
+      <div class="space-y-1.5">
+        <label for="page-sub-message" class="block text-sm font-medium text-ink">
+          Quick note <span class="text-muted font-normal">(optional)</span>
+        </label>
+        <textarea
+          id="page-sub-message"
+          name="message"
+          maxlength="2000"
+          rows="3"
+          placeholder="Why is this blowing up? Add quick context if helpful..."
+          class="w-full bg-bg border border-line px-3.5 py-2.5 text-sm text-ink placeholder:text-muted rounded-xl focus:border-accent focus:outline-none resize-none"
+        ></textarea>
+      </div>
+
+      {/* Optional Email */}
+      <div class="space-y-1.5">
+        <label for="page-sub-email" class="block text-sm font-medium text-ink">
+          Your email <span class="text-muted font-normal">(optional)</span>
+        </label>
+        <input
+          id="page-sub-email"
+          name="reporter_email"
+          type="email"
+          placeholder="you@email.com"
+          class="w-full bg-bg border border-line px-3.5 py-2.5 text-sm text-ink placeholder:text-muted rounded-xl focus:border-accent focus:outline-none"
+        />
+      </div>
+
+      {turnstileSiteKey && (
+        <div class="cf-turnstile" data-sitekey={turnstileSiteKey} data-theme="auto"></div>
+      )}
+
+      <p id="page-sub-status" class="text-sm font-medium hidden"></p>
+
+      <div class="flex items-center justify-end gap-3 pt-2">
+        <a
+          href="/"
+          class="text-sm font-medium px-4 py-2 rounded-full text-secondary hover:text-ink hover:bg-surface-subtle transition-colors"
+        >
+          Cancel
+        </a>
+        <button
+          type="submit"
+          id="page-sub-btn"
+          class="text-sm font-semibold px-6 py-2.5 rounded-full bg-accent hover:bg-accent-hover text-white cursor-pointer transition-colors"
+        >
+          Submit tweet
+        </button>
+      </div>
+    </form>
+  </div>
+
+  <script>
+    const configEl = document.getElementById('xh-client-config');
+    const API_URL = configEl?.dataset.apiUrl || 'http://localhost:8787';
+
+    const form = document.getElementById('xh-page-submit-form') as HTMLFormElement | null;
+    const urlInput = document.getElementById('page-sub-url') as HTMLInputElement | null;
+    const preview = document.getElementById('page-sub-preview');
+    const previewText = document.getElementById('page-sub-preview-text');
+    const isThread = document.getElementById('page-sub-is-thread') as HTMLInputElement | null;
+    const addLinkBtn = document.getElementById('page-sub-add-link');
+    const extraUrls = document.getElementById('page-sub-extra-urls');
+    const statusEl = document.getElementById('page-sub-status');
+    const submitBtn = document.getElementById('page-sub-btn') as HTMLButtonElement | null;
+
+    function syncBtnLabel() {
+      if (!submitBtn) return;
+      const hasExtra = Boolean(extraUrls && extraUrls.children.length > 0);
+      submitBtn.textContent = isThread?.checked || hasExtra ? 'Submit thread' : 'Submit tweet';
+    }
+
+    urlInput?.addEventListener('input', () => {
+      if (!preview || !previewText) return;
+      const m = urlInput.value
+        .trim()
+        .match(/^https?:\/\/(?:www\.|mobile\.)?(?:x\.com|twitter\.com)\/([A-Za-z0-9_]{1,30})\/status\/(\d+)/i);
+      if (m?.[1]) {
+        previewText.textContent = `Detected X post from @${m[1]}`;
+        preview.classList.remove('hidden');
+      } else {
+        preview.classList.add('hidden');
+      }
+    });
+
+    isThread?.addEventListener('change', syncBtnLabel);
+
+    addLinkBtn?.addEventListener('click', () => {
+      if (!extraUrls || extraUrls.children.length >= 8) return;
+      if (isThread) isThread.checked = true;
+      const idx = extraUrls.children.length + 2;
+      const row = document.createElement('div');
+      row.className = 'flex items-center gap-2';
+      row.innerHTML = `
+        <input
+          type="url"
+          name="thread_urls"
+          placeholder="Tweet #${idx} link (https://x.com/...)"
+          class="flex-1 bg-bg border border-line px-3.5 py-2 text-sm text-ink placeholder:text-muted rounded-xl focus:border-accent focus:outline-none"
+        />
+        <button
+          type="button"
+          aria-label="Remove link"
+          class="h-8 w-8 rounded-full hover:bg-surface-subtle text-secondary hover:text-ink inline-flex items-center justify-center cursor-pointer shrink-0"
+        >
+          ✕
+        </button>
+      `;
+      row.querySelector('button')?.addEventListener('click', () => {
+        row.remove();
+        syncBtnLabel();
+      });
+      extraUrls.appendChild(row);
+      syncBtnLabel();
+      row.querySelector('input')?.focus();
+    });
+
+    form?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (!statusEl || !submitBtn) return;
+      const fd = new FormData(form);
+      const turnstile = form.querySelector<HTMLInputElement>('input[name="cf-turnstile-response"]');
+      const sourceUrl = String(fd.get('source_url') ?? '').trim();
+      const message = String(fd.get('message') ?? '').trim();
+      const email = String(fd.get('reporter_email') ?? '').trim();
+      const threadUrls = fd
+        .getAll('thread_urls')
+        .map((v) => String(v).trim())
+        .filter(Boolean);
+
+      const payload: Record<string, unknown> = {
+        kind: 'tweet_submission',
+        source_url: sourceUrl,
+        message,
+        is_thread: Boolean(isThread?.checked) || threadUrls.length > 0,
+      };
+      if (threadUrls.length > 0) payload.thread_urls = threadUrls;
+      if (email) payload.reporter_email = email;
+      if (turnstile?.value) payload.turnstile_token = turnstile.value;
+
+      submitBtn.disabled = true;
+      statusEl.className = 'text-sm font-medium text-secondary';
+      statusEl.textContent = 'Submitting...';
+
+      try {
+        const res = await fetch(`${API_URL}/v1/submissions`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        const json = (await res.json()) as { message?: string; error?: string };
+        if (!res.ok) {
+          statusEl.className = 'text-sm font-medium text-[var(--danger-text)]';
+          statusEl.textContent = json.error || 'Could not submit. Please check your link.';
+        } else {
+          statusEl.className = 'text-sm font-medium text-[var(--verified-text)]';
+          statusEl.textContent = json.message || 'Thanks! Your tweet has been submitted.';
+          form.reset();
+          if (extraUrls) extraUrls.innerHTML = '';
+          preview?.classList.add('hidden');
+          syncBtnLabel();
+        }
+      } catch {
+        statusEl.className = 'text-sm font-medium text-[var(--danger-text)]';
+        statusEl.textContent = 'Network error. Please try again.';
+      } finally {
+        submitBtn.disabled = false;
+      }
+    });
+  </script>
+</BaseLayout>

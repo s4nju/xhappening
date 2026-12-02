@@ -158,15 +158,12 @@ export async function hydrateEventListItems(eventRows: Array<typeof events.$infe
     new Set(eventRows.map((e) => e.storyArcId).filter((id): id is string => Boolean(id))),
   );
 
-  const [receiptCounts, updateStats, entityLinks, storySummaries] = await Promise.all([
+  const [receiptRows, updateStats, entityLinks, storySummaries] = await Promise.all([
     db
-      .select({
-        eventId: receipts.eventId,
-        count: sql<number>`count(*)::int`,
-      })
+      .select()
       .from(receipts)
       .where(inArray(receipts.eventId, eventIds))
-      .groupBy(receipts.eventId),
+      .orderBy(asc(receipts.sortOrder), asc(receipts.createdAt)),
     db
       .select({
         eventId: eventUpdates.eventId,
@@ -188,7 +185,14 @@ export async function hydrateEventListItems(eventRows: Array<typeof events.$infe
     storyArcIds.length > 0 ? hydrateStoryArcSummaries(storyArcIds) : Promise.resolve([]),
   ]);
 
-  const receiptCountMap = new Map(receiptCounts.map((r) => [r.eventId, r.count]));
+  const receiptCountMap = new Map<string, number>();
+  const leadReceiptMap = new Map<string, ReturnType<typeof serializeReceipt>>();
+  for (const r of receiptRows) {
+    receiptCountMap.set(r.eventId, (receiptCountMap.get(r.eventId) ?? 0) + 1);
+    if (!leadReceiptMap.has(r.eventId)) {
+      leadReceiptMap.set(r.eventId, serializeReceipt(r));
+    }
+  }
   const updateStatMap = new Map(
     updateStats.map((u) => [
       u.eventId,
@@ -239,6 +243,7 @@ export async function hydrateEventListItems(eventRows: Array<typeof events.$infe
       published_at: row.publishedAt ? row.publishedAt.toISOString() : null,
       updated_at: row.updatedAt.toISOString(),
       receipt_count: receiptCountMap.get(row.id) ?? 0,
+      ...(leadReceiptMap.has(row.id) ? { lead_receipt: leadReceiptMap.get(row.id) } : {}),
       update_count: upd?.count ?? 0,
       latest_update_at: upd?.latestAt ?? null,
       entities: entityMap.get(row.id) ?? [],
@@ -257,9 +262,10 @@ export async function buildDailyEditionPayload(editionDate: string) {
         .from(events)
         .where(and(eq(events.editionDate, editionDate), eq(events.editorialState, 'published'))),
       db
-        .select({ editionDate: dailyEditions.editionDate })
-        .from(dailyEditions)
-        .orderBy(asc(dailyEditions.editionDate)),
+        .selectDistinct({ editionDate: events.editionDate })
+        .from(events)
+        .where(eq(events.editorialState, 'published'))
+        .orderBy(asc(events.editionDate)),
       hydrateStoryArcSummaries(),
       getLastSweepAt(),
     ]);

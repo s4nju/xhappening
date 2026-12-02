@@ -1,0 +1,191 @@
+---
+import EditionDayBlock from '@/components/EditionDayBlock.astro';
+import {
+  fetchArchiveDates,
+  fetchEditionByDate,
+  type DailyEditionPayload,
+} from '@/lib/api';
+import { formatDisplayDate } from '@/lib/constants';
+import {
+  isTimeJumpRange,
+  isValidIsoDate,
+  pickBestArchiveDate,
+  resolveTargetDateForRange,
+  TIME_JUMP_PRESETS,
+  type TimeJumpRange,
+} from '@/lib/dates';
+
+export const partial = true;
+
+const url = Astro.url;
+const directDateParam = url.searchParams.get('date');
+const anchorParam = url.searchParams.get('anchor');
+const rangeParam = url.searchParams.get('range');
+const customLabelParam = url.searchParams.get('label')?.trim() || null;
+const customLoadingLabelParam = url.searchParams.get('loading_label')?.trim() || null;
+
+let edition: DailyEditionPayload | null = null;
+let sectionLabel: string | undefined = undefined;
+let jumpRange: TimeJumpRange | undefined = undefined;
+let emptyTitle = '';
+let emptyDetail = '';
+let emptyEyebrow = '';
+let fallbackDate: string | null = null;
+let fallbackButtonLabel = '';
+let targetDateForEmpty = '';
+
+if (directDateParam) {
+  if (!isValidIsoDate(directDateParam)) {
+    return new Response('Invalid date format. Expected YYYY-MM-DD.', { status: 400 });
+  }
+
+  const fetched = await fetchEditionByDate(directDateParam);
+  if (fetched && fetched.story_count > 0 && fetched.events.length > 0) {
+    edition = fetched;
+    sectionLabel = customLabelParam ?? undefined;
+  } else {
+    targetDateForEmpty = directDateParam;
+    emptyEyebrow = customLabelParam ?? formatDisplayDate(directDateParam);
+    emptyTitle = `No stories archived for ${formatDisplayDate(directDateParam)}`;
+    emptyDetail = 'Try choosing a highlighted date from the calendar.';
+  }
+} else {
+  if (!isValidIsoDate(anchorParam) || !isTimeJumpRange(rangeParam)) {
+    return new Response('Invalid jump parameters. Expected anchor (YYYY-MM-DD) and range.', {
+      status: 400,
+    });
+  }
+
+  jumpRange = rangeParam;
+  const preset = TIME_JUMP_PRESETS.find((p) => p.key === rangeParam)!;
+  const displayLabel = customLabelParam || preset.label;
+  const targetDate = resolveTargetDateForRange(anchorParam, rangeParam);
+  targetDateForEmpty = targetDate;
+
+  // Fast path for "yesterday": try the exact edition directly first (1 API roundtrip)
+  if (rangeParam === 'yesterday') {
+    const direct = await fetchEditionByDate(targetDate);
+    if (direct && direct.story_count > 0 && direct.events.length > 0) {
+      edition = direct;
+      sectionLabel = displayLabel;
+    }
+  }
+
+  // Resolve against archive dates if not already found
+  if (!edition) {
+    const archiveItems = await fetchArchiveDates();
+    const publishedDates = archiveItems
+      .filter((item) => item.story_count > 0)
+      .map((item) => item.edition_date);
+
+    const resolution = pickBestArchiveDate(anchorParam, rangeParam, publishedDates);
+
+    if (resolution.matchedDate) {
+      const fetched = await fetchEditionByDate(resolution.matchedDate);
+      if (fetched && fetched.story_count > 0 && fetched.events.length > 0) {
+        edition = fetched;
+        sectionLabel = resolution.isExact
+          ? displayLabel
+          : `${displayLabel} · Closest edition`;
+      }
+    }
+
+    if (!edition) {
+      const loadingPhrase = customLoadingLabelParam || preset.loadingLabel;
+      emptyEyebrow = `${displayLabel} · ${formatDisplayDate(resolution.targetDate)}`;
+      emptyTitle = `No stories archived from ${loadingPhrase} yet`;
+
+      if (rangeParam === 'yesterday' && resolution.latestEarlierDate) {
+        emptyDetail = `The most recent earlier roundup is ${formatDisplayDate(resolution.latestEarlierDate)}.`;
+        fallbackDate = resolution.latestEarlierDate;
+        fallbackButtonLabel = `Load ${formatDisplayDate(resolution.latestEarlierDate)}`;
+      } else if (resolution.earliestDate) {
+        emptyDetail = `Our archive currently goes back to ${formatDisplayDate(resolution.earliestDate)}.`;
+        fallbackDate = resolution.earliestDate;
+        fallbackButtonLabel = `Load ${formatDisplayDate(resolution.earliestDate)}`;
+      } else {
+        emptyDetail = 'Earlier editions will appear here as more days are archived.';
+      }
+    }
+  }
+}
+
+if (edition) {
+  Astro.response.headers.set('X-Jump-Status', 'found');
+  Astro.response.headers.set('X-Matched-Date', edition.edition_date);
+  Astro.response.headers.set('X-Prev-Date', edition.prev_date ?? '');
+  Astro.response.headers.set('Cache-Control', 'public, max-age=60, stale-while-revalidate=300');
+} else {
+  Astro.response.headers.set('X-Jump-Status', 'empty');
+  Astro.response.headers.set('X-Matched-Date', '');
+  Astro.response.headers.set('X-Prev-Date', '');
+  Astro.response.headers.set('Cache-Control', 'public, max-age=30');
+}
+---
+
+{edition ? (
+  <EditionDayBlock
+    edition={edition}
+    sectionLabel={sectionLabel}
+    jumpRange={jumpRange}
+    showBackToTop={true}
+  />
+) : (
+  <div
+    class="border-t border-line pt-8 mt-8 scroll-mt-20"
+    data-jump-empty={jumpRange ?? 'direct'}
+    data-edition-date={targetDateForEmpty}
+  >
+    <div class="card-surface rounded-2xl p-6 sm:p-7 space-y-4">
+      <div class="flex items-start justify-between gap-4">
+        <div class="space-y-1">
+          {emptyEyebrow && (
+            <div class="text-xs font-semibold text-accent-text">{emptyEyebrow}</div>
+          )}
+          <h2 class="font-display text-lg sm:text-xl font-bold text-ink">
+            {emptyTitle}
+          </h2>
+          {emptyDetail && (
+            <p class="text-sm text-secondary">{emptyDetail}</p>
+          )}
+        </div>
+        <button
+          type="button"
+          data-dismiss-jump-empty
+          aria-label="Dismiss notice"
+          class="h-8 w-8 rounded-full text-muted hover:text-ink hover:bg-surface-subtle inline-flex items-center justify-center cursor-pointer transition-colors shrink-0"
+        >
+          ✕
+        </button>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2 pt-1">
+        {fallbackDate && (
+          <button
+            type="button"
+            data-jump-direct-date={fallbackDate}
+            data-jump-direct-label={jumpRange === 'yesterday' ? 'Latest earlier edition' : 'Earliest edition'}
+            class="inline-flex items-center gap-1.5 rounded-full bg-accent hover:bg-accent-hover text-white px-4 py-1.5 text-xs font-semibold cursor-pointer transition-colors"
+          >
+            {fallbackButtonLabel}
+          </button>
+        )}
+        <button
+          type="button"
+          data-open-calendar-proxy
+          class="inline-flex items-center gap-1.5 rounded-full border border-line bg-bg hover:bg-surface-subtle text-secondary hover:text-ink px-3.5 py-1.5 text-xs font-medium cursor-pointer transition-colors"
+        >
+          Browse calendar
+        </button>
+        <button
+          type="button"
+          data-scroll-top
+          class="inline-flex items-center gap-1 rounded-full border border-line bg-bg hover:bg-surface-subtle text-secondary hover:text-ink px-3.5 py-1.5 text-xs font-medium cursor-pointer transition-colors"
+        >
+          <span>Back to top</span>
+          <span aria-hidden="true">↑</span>
+        </button>
+      </div>
+    </div>
+  </div>
+)}

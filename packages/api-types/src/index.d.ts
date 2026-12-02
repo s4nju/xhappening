@@ -398,7 +398,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Submit a reader Tip or Error Report (Cloudflare Turnstile verified) */
+        /** Submit a tweet/thread, reader tip, or error report (Cloudflare Turnstile verified) */
         post: {
             parameters: {
                 query?: never;
@@ -410,12 +410,15 @@ export interface paths {
                 content: {
                     "application/json": {
                         /** @enum {string} */
-                        kind: "tip" | "error_report";
+                        kind: "tweet_submission" | "tip" | "error_report";
                         /** Format: uuid */
                         event_id?: string | null;
                         /** Format: uri */
                         source_url?: string | null;
-                        message: string;
+                        thread_urls?: string[];
+                        is_thread?: boolean;
+                        /** @default  */
+                        message?: string;
                         /** Format: email */
                         reporter_email?: string | null;
                         turnstile_token?: string;
@@ -437,7 +440,7 @@ export interface paths {
                         };
                     };
                 };
-                /** @description Turnstile verification failed */
+                /** @description Validation or Turnstile verification failed */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -2333,6 +2336,38 @@ export interface components {
         Category: "news_politics" | "pop_culture" | "tech_ai" | "creators_drama" | "sports" | "business_crypto" | "memes_viral";
         /** @enum {string} */
         EditorialState: "draft" | "published" | "archived";
+        EngagementSnapshot: {
+            likes?: number;
+            reposts?: number;
+            replies?: number;
+            views?: number;
+            bookmarks?: number;
+        };
+        Receipt: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            event_id: string;
+            /** Format: uuid */
+            event_update_id: string | null;
+            platform: string;
+            external_post_id: string | null;
+            author_handle: string;
+            author_name: string;
+            author_avatar_url: string | null;
+            content_snapshot: string;
+            quoted_handle: string | null;
+            quoted_snapshot: string | null;
+            media_r2_key: string | null;
+            media_url: string | null;
+            source_url: string;
+            archive_url: string | null;
+            engagement_snapshot: components["schemas"]["EngagementSnapshot"];
+            is_deleted: boolean;
+            posted_at: string | null;
+            sort_order: number;
+            created_at: string;
+        };
         EventListItem: {
             /** Format: uuid */
             id: string;
@@ -2357,6 +2392,7 @@ export interface components {
             published_at: string | null;
             updated_at: string;
             receipt_count: number;
+            lead_receipt?: components["schemas"]["Receipt"];
             update_count: number;
             latest_update_at: string | null;
             entities: components["schemas"]["EntitySummary"][];
@@ -2400,38 +2436,6 @@ export interface components {
             event_id: string;
             summary: string;
             occurred_at: string;
-            created_at: string;
-        };
-        EngagementSnapshot: {
-            likes?: number;
-            reposts?: number;
-            replies?: number;
-            views?: number;
-            bookmarks?: number;
-        };
-        Receipt: {
-            /** Format: uuid */
-            id: string;
-            /** Format: uuid */
-            event_id: string;
-            /** Format: uuid */
-            event_update_id: string | null;
-            platform: string;
-            external_post_id: string | null;
-            author_handle: string;
-            author_name: string;
-            author_avatar_url: string | null;
-            content_snapshot: string;
-            quoted_handle: string | null;
-            quoted_snapshot: string | null;
-            media_r2_key: string | null;
-            media_url: string | null;
-            source_url: string;
-            archive_url: string | null;
-            engagement_snapshot: components["schemas"]["EngagementSnapshot"];
-            is_deleted: boolean;
-            posted_at: string | null;
-            sort_order: number;
             created_at: string;
         };
         EventDetail: components["schemas"]["EventListItem"] & {
@@ -2521,7 +2525,7 @@ export interface components {
             /** Format: uuid */
             id: string;
             /** @enum {string} */
-            kind: "tip" | "error_report";
+            kind: "tip" | "error_report" | "tweet_submission";
             /** Format: uuid */
             event_id: string | null;
             event_slug?: string | null;
