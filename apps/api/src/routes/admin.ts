@@ -5,17 +5,17 @@ import { db } from '../db/index.js';
 import {
   appSettings,
   dailyEditions,
+  editorialRuns,
   entities,
   eventEntities,
   events,
   eventUpdates,
   ingestionCandidates,
+  pipelineSweeps,
   receipts,
   storyArcs,
   submissions,
   subscribers,
-  type HydratedReceiptDraft,
-  type LlmCandidateDraft,
 } from '../db/schema.js';
 import { normalizeHandle, toSlug } from '../lib/slug.js';
 import { isValidIsoDate, todayET } from '../lib/time.js';
@@ -40,6 +40,11 @@ import {
   VerificationStatusSchema,
 } from '../schemas/api.js';
 import { purgeCloudflareCache } from '../services/cache-purge.js';
+import {
+  CandidateConflictError,
+  CandidateNotFoundError,
+  publishCandidateTransaction,
+} from '../services/candidate-publisher.js';
 import { buildDailyDigest } from '../services/digest.js';
 import {
   generateEditionOgCard,
@@ -61,7 +66,12 @@ import {
 } from '../services/queries.js';
 import { resolveCdnUrl, uploadBufferToR2 } from '../services/r2.js';
 import { sendResendEmail } from '../services/resend.js';
-import { runIngestionSweep } from '../pipeline/orchestrator.js';
+import { editorialConfig } from '../pipeline/editorial/editorial-config.js';
+import {
+  redraftSingleCandidate,
+  runIngestionSweep,
+  startAsyncIngestionSweep,
+} from '../pipeline/orchestrator.js';
 import { reloadGrokAuditSchedule } from '../pipeline/scheduler.js';
 import {
   getPipelineDashboardTelemetry,
@@ -183,6 +193,12 @@ adminRoutes.openapi(listCandidatesRoute, async (c) => {
         hydrated_receipts: (r.hydratedReceipts ?? []) as unknown as Array<Record<string, unknown>>,
         has_personal_allegation: r.hasPersonalAllegation,
         confidence_score: r.confidenceScore,
+        editorial_run_id: r.editorialRunId ?? null,
+        editor_score: r.editorScore ?? null,
+        quality_tier: (r.qualityTier ?? 'standard') as 'chief_editor' | 'standard' | 'needs_review',
+        continuity_proposal: (r.continuityProposal ?? null) as Record<string, unknown> | null,
+        verification_report: (r.verificationReport ?? null) as Record<string, unknown> | null,
+        dismiss_reason: r.dismissReason ?? null,
         triage_status: r.triageStatus,
         created_at: r.createdAt.toISOString(),
         reviewed_at: r.reviewedAt ? r.reviewedAt.toISOString() : null,
@@ -196,7 +212,7 @@ const triggerSweepRoute = createRoute({
   method: 'post',
   path: '/pipeline/sweep',
   tags: ['Admin Triage'],
-  summary: 'Trigger an on-demand Option B4-R2 ingestion pipeline sweep (fast, grok_audit, or full)',
+  summary: 'Trigger an on-demand ingestion sweep (returns 202 async in agentic mode or 200 sync)',
   request: {
     body: {
       required: false,
@@ -205,6 +221,7 @@ const triggerSweepRoute = createRoute({
           schema: z
             .object({
               mode: z.enum(['fast', 'grok_audit', 'full']).optional().default('fast'),
+              async: z.boolean().optional(),
             })
             .optional(),
         },
@@ -213,10 +230,11 @@ const triggerSweepRoute = createRoute({
   },
   responses: {
     200: {
-      description: 'Sweep execution summary',
+      description: 'Synchronous sweep execution summary',
       content: {
         'application/json': {
           schema: z.object({
+            sweep_id: z.string().uuid().optional(),
             status: z.string(),
             mode: z.enum(['fast', 'grok_audit', 'full']),
             swept_at: z.string(),
@@ -225,6 +243,19 @@ const triggerSweepRoute = createRoute({
             x_reads_used: z.number().int(),
             auto_published: z.number().int(),
             note: z.string(),
+          }),
+        },
+      },
+    },
+    202: {
+      description: 'Async sweep accepted and running in background',
+      content: {
+        'application/json': {
+          schema: z.object({
+            sweep_id: z.string().uuid(),
+            status: z.enum(['running', 'skipped_locked']),
+            mode: z.enum(['fast', 'grok_audit', 'full']),
+            started_at: z.string(),
           }),
         },
       },
@@ -250,24 +281,38 @@ const triggerSweepRoute = createRoute({
 
 adminRoutes.openapi(triggerSweepRoute, async (c) => {
   let mode: 'fast' | 'grok_audit' | 'full' = 'fast';
+  let runAsync: boolean = editorialConfig.mode !== 'legacy';
   try {
     const rawBody = await c.req.json().catch(() => undefined);
-    if (
-      rawBody &&
-      typeof rawBody === 'object' &&
-      'mode' in rawBody &&
-      (rawBody.mode === 'fast' || rawBody.mode === 'grok_audit' || rawBody.mode === 'full')
-    ) {
-      mode = rawBody.mode;
+    if (rawBody && typeof rawBody === 'object') {
+      if (
+        'mode' in rawBody &&
+        (rawBody.mode === 'fast' || rawBody.mode === 'grok_audit' || rawBody.mode === 'full')
+      ) {
+        mode = rawBody.mode;
+      }
+      if ('async' in rawBody && typeof rawBody.async === 'boolean') {
+        runAsync = rawBody.async;
+      }
     }
   } catch {
     mode = 'fast';
   }
 
   try {
+    if (runAsync) {
+      const started = await startAsyncIngestionSweep({
+        mode,
+        manualGrokTrigger: mode === 'grok_audit',
+        triggerSource: 'manual_admin',
+      });
+      return c.json(started, 202);
+    }
+
     const result = await runIngestionSweep({
       mode,
       manualGrokTrigger: mode === 'grok_audit',
+      triggerSource: 'manual_admin',
     });
     return c.json(result, 200);
   } catch (err) {
@@ -289,6 +334,111 @@ adminRoutes.openapi(triggerSweepRoute, async (c) => {
     }
     throw err;
   }
+});
+
+const getSweepStatusRoute = createRoute({
+  method: 'get',
+  path: '/pipeline/sweeps/{sweepId}',
+  tags: ['Admin Triage'],
+  summary: 'Poll status and per-story editorial runs for an async sweep',
+  request: {
+    params: z.object({ sweepId: z.string().uuid() }),
+  },
+  responses: {
+    200: {
+      description: 'Sweep status and runs',
+      content: {
+        'application/json': {
+          schema: z.object({
+            id: z.string().uuid(),
+            mode: z.string(),
+            pipeline_engine: z.string(),
+            status: z.string(),
+            current_stage: z.string(),
+            edition_date: z.string(),
+            signals_collected: z.number().int(),
+            clusters_selected: z.number().int(),
+            candidates_created: z.number().int(),
+            auto_published: z.number().int(),
+            estimated_cost_usd: z.number(),
+            started_at: z.string(),
+            heartbeat_at: z.string(),
+            completed_at: z.string().nullable(),
+            error_message: z.string().nullable(),
+            runs: z.array(
+              z.object({
+                id: z.string().uuid(),
+                cluster_hash: z.string(),
+                status: z.string(),
+                current_stage: z.string(),
+                editor_score: z.number().nullable(),
+                revision_count: z.number().int(),
+                duration_ms: z.number().int(),
+              }),
+            ),
+          }),
+        },
+      },
+    },
+    404: {
+      description: 'Sweep not found',
+      content: { 'application/json': { schema: ErrorResponseSchema } },
+    },
+  },
+});
+
+adminRoutes.openapi(getSweepStatusRoute, async (c) => {
+  const { sweepId } = c.req.valid('param');
+  const sweep = await db.query.pipelineSweeps.findFirst({
+    where: eq(pipelineSweeps.id, sweepId),
+  });
+  if (!sweep) {
+    return c.json({ error: 'Sweep not found' }, 404);
+  }
+
+  const runs = await db
+    .select({
+      id: editorialRuns.id,
+      clusterHash: editorialRuns.clusterHash,
+      status: editorialRuns.status,
+      currentStage: editorialRuns.currentStage,
+      editorScore: editorialRuns.editorScore,
+      revisionCount: editorialRuns.revisionCount,
+      durationMs: editorialRuns.durationMs,
+    })
+    .from(editorialRuns)
+    .where(eq(editorialRuns.sweepId, sweepId))
+    .orderBy(desc(editorialRuns.createdAt));
+
+  return c.json(
+    {
+      id: sweep.id,
+      mode: sweep.mode,
+      pipeline_engine: sweep.pipelineEngine,
+      status: sweep.status,
+      current_stage: sweep.currentStage,
+      edition_date: sweep.editionDate,
+      signals_collected: sweep.signalsCollected,
+      clusters_selected: sweep.clustersSelected,
+      candidates_created: sweep.candidatesCreated,
+      auto_published: sweep.autoPublished,
+      estimated_cost_usd: Number(sweep.estimatedCostUsd.toFixed(4)),
+      started_at: sweep.startedAt.toISOString(),
+      heartbeat_at: sweep.heartbeatAt.toISOString(),
+      completed_at: sweep.completedAt ? sweep.completedAt.toISOString() : null,
+      error_message: sweep.errorMessage ?? null,
+      runs: runs.map((r) => ({
+        id: r.id,
+        cluster_hash: r.clusterHash,
+        status: r.status,
+        current_stage: r.currentStage,
+        editor_score: r.editorScore ?? null,
+        revision_count: r.revisionCount,
+        duration_ms: r.durationMs,
+      })),
+    },
+    200,
+  );
 });
 
 const hydrateReceiptUrlRoute = createRoute({
@@ -409,9 +559,17 @@ const approveCandidateRoute = createRoute({
               heat_tier: HeatTierSchema.optional(),
               verification_status: VerificationStatusSchema.optional(),
               tldr_bullets: z.array(z.string()).optional(),
+              background_context: z.string().max(1000).optional().nullable(),
               origin_summary: z.string().optional(),
               discourse_summary: z.string().optional(),
               update_summary: z.string().optional(),
+              related_event_ids: z.array(z.string().uuid()).optional(),
+              create_new_story_arc: z.boolean().optional(),
+              new_story_arc_title: z.string().min(4).max(140).optional(),
+              new_story_arc_summary: z.string().min(10).max(800).optional(),
+              backlink_prior_event_ids: z.array(z.string().uuid()).optional(),
+              update_arc_summary: z.boolean().optional(),
+              arc_summary_override: z.string().min(10).max(800).optional(),
             })
             .default({}),
         },
@@ -429,6 +587,10 @@ const approveCandidateRoute = createRoute({
             event_id: z.string().uuid(),
             event_slug: z.string(),
             update_id: z.string().uuid().nullable(),
+            story_arc_id: z.string().uuid().nullable(),
+            story_arc_created: z.boolean(),
+            prior_events_linked: z.number().int(),
+            arc_summary_stale_skipped: z.boolean(),
           }),
         },
       },
@@ -437,244 +599,97 @@ const approveCandidateRoute = createRoute({
       description: 'Candidate not found',
       content: { 'application/json': { schema: ErrorResponseSchema } },
     },
+    409: {
+      description: 'Candidate already reviewed or locked',
+      content: { 'application/json': { schema: ErrorResponseSchema } },
+    },
   },
 });
-
-async function prepareApprovedReceipts(
-  existingHydrated: HydratedReceiptDraft[],
-  candidateTweetUrls: string[],
-  editionDate: string,
-): Promise<HydratedReceiptDraft[]> {
-  let list = existingHydrated;
-  // Optional Tier 4 Official X API v2 fallback ONLY on human approval when receipts are missing
-  if (list.length === 0 && candidateTweetUrls.length > 0) {
-    const res = await hydrateTweetsWaterfall(candidateTweetUrls, {
-      allowOfficialX: true,
-      maxExternalReads: Math.min(5, candidateTweetUrls.length),
-      usageDate: editionDate,
-    });
-    list = Array.from(res.byId.values());
-  }
-
-  return Promise.all(
-    list.map(async (rec) => {
-      const mirroredKey =
-        rec.media_r2_key ??
-        (rec.media_url ? await mirrorReceiptMediaToR2(rec.external_post_id, rec.media_url) : null);
-      return { ...rec, media_r2_key: mirroredKey };
-    }),
-  );
-}
 
 adminRoutes.openapi(approveCandidateRoute, async (c) => {
   const { id } = c.req.valid('param');
   const body = c.req.valid('json');
 
-  const candidate = await db.query.ingestionCandidates.findFirst({
-    where: eq(ingestionCandidates.id, id),
-  });
-  if (!candidate) {
-    return c.json({ error: 'Candidate not found' }, 404);
-  }
-
-  const draft = candidate.llmDraft as LlmCandidateDraft;
-  const action =
-    body.action_override ??
-    (candidate.suggestedAction === 'append_update' ? 'append_update' : 'new_event');
-
-  const targetEventId = body.matched_event_id ?? candidate.matchedEventId;
-
-  if (action === 'append_update' && targetEventId) {
-    const existingEvent = await db.query.events.findFirst({
-      where: eq(events.id, targetEventId),
+  try {
+    const result = await publishCandidateTransaction({
+      candidateId: id,
+      mode: 'admin_approve',
+      publishImmediately: body.publish_immediately,
+      actionOverride: body.action_override,
+      matchedEventId: body.matched_event_id,
+      storyArcId: body.story_arc_id,
+      headline: body.headline,
+      category: body.category,
+      heatTier: body.heat_tier,
+      verificationStatus: body.verification_status,
+      tldrBullets: body.tldr_bullets,
+      backgroundContext: body.background_context,
+      originSummary: body.origin_summary,
+      discourseSummary: body.discourse_summary,
+      updateSummary: body.update_summary,
+      relatedEventIds: body.related_event_ids,
+      createNewStoryArc: body.create_new_story_arc,
+      newStoryArcTitle: body.new_story_arc_title,
+      newStoryArcSummary: body.new_story_arc_summary,
+      backlinkPriorEventIds: body.backlink_prior_event_ids,
+      updateArcSummary: body.update_arc_summary,
+      arcSummaryOverride: body.arc_summary_override,
     });
-    if (!existingEvent) {
-      return c.json({ error: 'Matched event for update no longer exists' }, 404);
-    }
-
-    const insertedUpdate = await db
-      .insert(eventUpdates)
-      .values({
-        eventId: existingEvent.id,
-        summary: body.update_summary || draft.update_summary || draft.origin_summary,
-        occurredAt: new Date(),
-      })
-      .returning();
-
-    const updateRow = insertedUpdate[0]!;
-    const hydrated = await prepareApprovedReceipts(
-      (candidate.hydratedReceipts ?? []) as HydratedReceiptDraft[],
-      draft.candidate_tweet_urls ?? [],
-      existingEvent.editionDate,
-    );
-    for (const [idx, rec] of hydrated.entries()) {
-      await db.insert(receipts).values({
-        eventId: existingEvent.id,
-        eventUpdateId: updateRow.id,
-        platform: rec.platform ?? 'x',
-        externalPostId: rec.external_post_id ?? null,
-        authorHandle: normalizeHandle(rec.author_handle) ?? rec.author_handle,
-        authorName: rec.author_name,
-        contentSnapshot: rec.content_snapshot,
-        quotedHandle: normalizeHandle(rec.quoted_handle),
-        quotedSnapshot: rec.quoted_snapshot ?? null,
-        mediaR2Key: rec.media_r2_key ?? null,
-        sourceUrl: rec.source_url,
-        engagementSnapshot: rec.engagement_snapshot ?? {},
-        isDeleted: Boolean(rec.is_deleted),
-        postedAt: rec.posted_at ? new Date(rec.posted_at) : null,
-        sortOrder: 50 + idx,
-      });
-    }
-
-    await db
-      .update(ingestionCandidates)
-      .set({ triageStatus: 'approved', reviewedAt: new Date() })
-      .where(eq(ingestionCandidates.id, id));
-
-    await db
-      .update(events)
-      .set({ updatedAt: new Date() })
-      .where(eq(events.id, existingEvent.id));
-
-    await purgeEventAndEditionPaths(existingEvent.id, existingEvent.editionDate, existingEvent.slug);
 
     return c.json(
       {
-        candidate_id: id,
-        action: 'append_update' as const,
-        event_id: existingEvent.id,
-        event_slug: existingEvent.slug,
-        update_id: updateRow.id,
+        candidate_id: result.candidateId,
+        action: result.action,
+        event_id: result.eventId,
+        event_slug: result.eventSlug,
+        update_id: result.updateId,
+        story_arc_id: result.storyArcId,
+        story_arc_created: result.storyArcCreated,
+        prior_events_linked: result.priorEventsLinked,
+        arc_summary_stale_skipped: result.arcSummaryStaleSkipped,
       },
       200,
     );
-  }
-
-  // Create new event
-  const editionDate = candidate.editionDate || todayET();
-  await ensureDailyEditionExists(editionDate);
-
-  const headline = body.headline || draft.headline;
-  const baseSlug = `${editionDate}-${toSlug(draft.slug_suggestion || headline, 56)}`;
-  const existingSlug = await db.query.events.findFirst({ where: eq(events.slug, baseSlug) });
-  const slug = existingSlug ? `${baseSlug}-${crypto.randomBytes(2).toString('hex')}` : baseSlug;
-
-  const publishNow = body.publish_immediately ?? true;
-  const insertedEvents = await db
-    .insert(events)
-    .values({
-      slug,
-      editionDate,
-      storyArcId: body.story_arc_id ?? candidate.matchedStoryArcId ?? null,
-      headline,
-      category: body.category ?? draft.category,
-      verificationStatus: body.verification_status ?? draft.verification_status,
-      heatTier: body.heat_tier ?? draft.heat_tier,
-      tldrBullets: body.tldr_bullets ?? draft.tldr_bullets ?? [],
-      originSummary: body.origin_summary ?? draft.origin_summary,
-      discourseSummary: body.discourse_summary ?? draft.discourse_summary,
-      editorialState: publishNow ? 'published' : 'draft',
-      publishedAt: publishNow ? new Date() : null,
-    })
-    .returning();
-
-  const createdEvent = insertedEvents[0]!;
-
-  // Insert hydrated receipts (with SSRF-safe R2 media mirroring & missing-receipt Tier 4 fallback)
-  const hydrated = await prepareApprovedReceipts(
-    (candidate.hydratedReceipts ?? []) as HydratedReceiptDraft[],
-    draft.candidate_tweet_urls ?? [],
-    editionDate,
-  );
-  for (const [idx, rec] of hydrated.entries()) {
-    await db.insert(receipts).values({
-      eventId: createdEvent.id,
-      platform: rec.platform ?? 'x',
-      externalPostId: rec.external_post_id ?? null,
-      authorHandle: normalizeHandle(rec.author_handle) ?? rec.author_handle,
-      authorName: rec.author_name,
-      contentSnapshot: rec.content_snapshot,
-      quotedHandle: normalizeHandle(rec.quoted_handle),
-      quotedSnapshot: rec.quoted_snapshot ?? null,
-      mediaR2Key: rec.media_r2_key ?? null,
-      sourceUrl: rec.source_url,
-      engagementSnapshot: rec.engagement_snapshot ?? {},
-      isDeleted: Boolean(rec.is_deleted),
-      postedAt: rec.posted_at ? new Date(rec.posted_at) : null,
-      sortOrder: idx,
-    });
-  }
-
-  // Upsert & attach draft entities
-  for (const ent of draft.entities ?? []) {
-    const entSlug = toSlug(ent.name, 60);
-    let entRow = await db.query.entities.findFirst({ where: eq(entities.slug, entSlug) });
-    if (!entRow) {
-      const createdEnt = await db
-        .insert(entities)
-        .values({
-          slug: entSlug,
-          name: ent.name,
-          xHandle: normalizeHandle(ent.x_handle),
-          entityType: ent.entity_type,
-        })
-        .returning();
-      entRow = createdEnt[0]!;
+  } catch (err) {
+    if (err instanceof CandidateNotFoundError) {
+      return c.json({ error: err.message }, 404);
     }
-    await db
-      .insert(eventEntities)
-      .values({
-        eventId: createdEvent.id,
-        entityId: entRow.id,
-        role: ent.role === 'primary' ? 'primary' : 'mentioned',
-      })
-      .onConflictDoNothing();
-  }
-
-  await db
-    .update(ingestionCandidates)
-    .set({ triageStatus: 'approved', reviewedAt: new Date() })
-    .where(eq(ingestionCandidates.id, id));
-
-  if (publishNow) {
-    const og = await generateEventOgCard({
-      slug: createdEvent.slug,
-      editionDate: createdEvent.editionDate,
-      headline: createdEvent.headline,
-      category: createdEvent.category,
-      receiptCount: hydrated.length,
-    });
-    if (og) {
-      await db
-        .update(events)
-        .set({ ogImageR2Key: og.key })
-        .where(eq(events.id, createdEvent.id));
+    if (err instanceof CandidateConflictError) {
+      return c.json({ error: err.message }, 409);
     }
-    await refreshEditionOgCard(editionDate);
-    await archiveEventReceipts(createdEvent.id);
-    await purgeEventAndEditionPaths(createdEvent.id, editionDate, createdEvent.slug);
+    throw err;
   }
-
-  return c.json(
-    {
-      candidate_id: id,
-      action: 'new_event' as const,
-      event_id: createdEvent.id,
-      event_slug: createdEvent.slug,
-      update_id: null,
-    },
-    200,
-  );
 });
 
 const dismissCandidateRoute = createRoute({
   method: 'post',
   path: '/candidates/{id}/dismiss',
   tags: ['Admin Triage'],
-  summary: 'Dismiss candidate so its cluster_hash is suppressed',
+  summary: 'Dismiss candidate so its cluster_hash is suppressed (with optional dismiss reason)',
   request: {
     params: z.object({ id: z.string().uuid() }),
+    body: {
+      required: false,
+      content: {
+        'application/json': {
+          schema: z
+            .object({
+              reason: z
+                .enum([
+                  'duplicate',
+                  'low_quality',
+                  'inaccurate',
+                  'not_newsworthy',
+                  'policy_risk',
+                  'other',
+                ])
+                .optional(),
+              note: z.string().max(400).optional(),
+            })
+            .optional(),
+        },
+      },
+    },
   },
   responses: {
     200: {
@@ -694,9 +709,25 @@ const dismissCandidateRoute = createRoute({
 
 adminRoutes.openapi(dismissCandidateRoute, async (c) => {
   const { id } = c.req.valid('param');
+  let dismissReason: string | null = null;
+  try {
+    const raw = (await c.req.json().catch(() => undefined)) as
+      | { reason?: string; note?: string }
+      | undefined;
+    if (raw?.reason || raw?.note) {
+      dismissReason = [raw.reason, raw.note].filter(Boolean).join(': ').slice(0, 450);
+    }
+  } catch {
+    dismissReason = null;
+  }
+
   const updated = await db
     .update(ingestionCandidates)
-    .set({ triageStatus: 'dismissed', reviewedAt: new Date() })
+    .set({
+      triageStatus: 'dismissed',
+      reviewedAt: new Date(),
+      ...(dismissReason ? { dismissReason } : {}),
+    })
     .where(eq(ingestionCandidates.id, id))
     .returning({ id: ingestionCandidates.id, triageStatus: ingestionCandidates.triageStatus });
 
@@ -704,6 +735,109 @@ adminRoutes.openapi(dismissCandidateRoute, async (c) => {
     return c.json({ error: 'Candidate not found' }, 404);
   }
   return c.json({ id: updated[0]!.id, triage_status: updated[0]!.triageStatus }, 200);
+});
+
+const redraftCandidateRoute = createRoute({
+  method: 'post',
+  path: '/candidates/{id}/redraft',
+  tags: ['Admin Triage'],
+  summary: 'Human-steered single-candidate re-investigation and Chief Editor redraft',
+  request: {
+    params: z.object({ id: z.string().uuid() }),
+    body: {
+      content: {
+        'application/json': {
+          schema: z.object({
+            steer_instruction: z.string().min(3).max(500),
+            force_reinvestigate: z.boolean().optional().default(true),
+          }),
+        },
+      },
+    },
+  },
+  responses: {
+    200: {
+      description: 'Redrafted candidate and editorial run summary',
+      content: {
+        'application/json': {
+          schema: z.object({
+            candidate: IngestionCandidateSchema,
+            editorial_run_id: z.string().uuid(),
+            editor_score: z.number(),
+            revision_count: z.number().int(),
+            estimated_cost_usd: z.number(),
+          }),
+        },
+      },
+    },
+    404: {
+      description: 'Candidate not found',
+      content: { 'application/json': { schema: ErrorResponseSchema } },
+    },
+    409: {
+      description: 'Candidate is not pending or already locked',
+      content: { 'application/json': { schema: ErrorResponseSchema } },
+    },
+  },
+});
+
+adminRoutes.openapi(redraftCandidateRoute, async (c) => {
+  const { id } = c.req.valid('param');
+  const body = c.req.valid('json');
+
+  try {
+    const { candidate: r, deskResult } = await redraftSingleCandidate({
+      candidateId: id,
+      steerInstruction: body.steer_instruction,
+      forceReinvestigate: body.force_reinvestigate,
+    });
+
+    return c.json(
+      {
+        candidate: {
+          id: r.id,
+          cluster_hash: r.clusterHash,
+          edition_date: r.editionDate,
+          signal_sources: r.signalSources ?? [],
+          source_count: r.sourceCount,
+          suggested_action: r.suggestedAction,
+          matched_event_id: r.matchedEventId,
+          matched_story_arc_id: r.matchedStoryArcId,
+          llm_draft: r.llmDraft as unknown as Record<string, unknown>,
+          hydrated_receipts: (r.hydratedReceipts ?? []) as unknown as Array<
+            Record<string, unknown>
+          >,
+          has_personal_allegation: r.hasPersonalAllegation,
+          confidence_score: r.confidenceScore,
+          editorial_run_id: r.editorialRunId ?? null,
+          editor_score: r.editorScore ?? null,
+          quality_tier: (r.qualityTier ?? 'standard') as
+            | 'chief_editor'
+            | 'standard'
+            | 'needs_review',
+          continuity_proposal: (r.continuityProposal ?? null) as Record<string, unknown> | null,
+          verification_report: (r.verificationReport ?? null) as Record<string, unknown> | null,
+          dismiss_reason: r.dismissReason ?? null,
+          triage_status: r.triageStatus,
+          created_at: r.createdAt.toISOString(),
+          reviewed_at: r.reviewedAt ? r.reviewedAt.toISOString() : null,
+        },
+        editorial_run_id: deskResult.editorialRunId,
+        editor_score: deskResult.editorScore,
+        revision_count: deskResult.revisionCount,
+        estimated_cost_usd: Number(deskResult.estimatedCostUsd.toFixed(4)),
+      },
+      200,
+    );
+  } catch (err) {
+    if (err instanceof CandidateNotFoundError) {
+      return c.json({ error: err.message }, 404);
+    }
+    if (err instanceof CandidateConflictError) {
+      return c.json({ error: err.message }, 409);
+    }
+    throw err;
+  }
 });
 
 // ============================================================================
@@ -818,6 +952,7 @@ const CreateEventBodySchema = z.object({
   heat_tier: HeatTierSchema.optional().default('trending'),
   pin_order: z.number().int().min(1).max(99).optional().nullable(),
   tldr_bullets: z.array(z.string().min(1)).max(5).optional().default([]),
+  background_context: z.string().max(1000).optional().nullable(),
   origin_summary: z.string().min(10),
   discourse_summary: z.string().min(10),
   editorial_state: EditorialStateSchema.optional().default('draft'),
@@ -875,6 +1010,7 @@ adminRoutes.openapi(createEventRoute, async (c) => {
       heatTier: body.heat_tier,
       pinOrder: body.pin_order ?? null,
       tldrBullets: body.tldr_bullets,
+      backgroundContext: body.background_context ?? null,
       originSummary: body.origin_summary,
       discourseSummary: body.discourse_summary,
       editorialState: body.editorial_state,
@@ -935,6 +1071,7 @@ const updateEventRoute = createRoute({
             heat_tier: HeatTierSchema.optional(),
             pin_order: z.number().int().min(1).max(99).optional().nullable(),
             tldr_bullets: z.array(z.string()).max(5).optional(),
+            background_context: z.string().max(1000).optional().nullable(),
             origin_summary: z.string().min(5).optional(),
             discourse_summary: z.string().min(5).optional(),
             editorial_state: EditorialStateSchema.optional(),
@@ -986,6 +1123,7 @@ adminRoutes.openapi(updateEventRoute, async (c) => {
   if (body.heat_tier !== undefined) patch.heatTier = body.heat_tier;
   if (body.pin_order !== undefined) patch.pinOrder = body.pin_order;
   if (body.tldr_bullets !== undefined) patch.tldrBullets = body.tldr_bullets;
+  if (body.background_context !== undefined) patch.backgroundContext = body.background_context;
   if (body.origin_summary !== undefined) patch.originSummary = body.origin_summary;
   if (body.discourse_summary !== undefined) patch.discourseSummary = body.discourse_summary;
   if (body.editorial_state !== undefined) {
@@ -1250,6 +1388,7 @@ const addReceiptRoute = createRoute({
             event_update_id: z.string().uuid().optional().nullable(),
             platform: z.enum(['x', 'article', 'reddit', 'bluesky']).optional().default('x'),
             external_post_id: z.string().optional().nullable(),
+            conversation_id: z.string().max(64).optional().nullable(),
             author_handle: z.string().min(1).max(120),
             author_name: z.string().min(1).max(160),
             content_snapshot: z.string().min(1).max(5000),
@@ -1292,6 +1431,7 @@ adminRoutes.openapi(addReceiptRoute, async (c) => {
       eventUpdateId: body.event_update_id ?? null,
       platform: body.platform,
       externalPostId: body.external_post_id ?? null,
+      conversationId: body.conversation_id ?? null,
       authorHandle:
         body.platform === 'x'
           ? (normalizeHandle(body.author_handle) ?? body.author_handle)

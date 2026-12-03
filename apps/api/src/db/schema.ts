@@ -1,5 +1,6 @@
 import { sql, type SQL } from 'drizzle-orm';
 import {
+  type AnyPgColumn,
   boolean,
   customType,
   date,
@@ -82,7 +83,8 @@ export type PipelineBudgetProvider =
   | 'socialdata'
   | 'grok_x_search'
   | 'x_api_v2'
-  | 'openrouter';
+  | 'openrouter'
+  | 'web_search';
 
 export interface SignalSourceItem {
   provider: SignalProviderName;
@@ -94,6 +96,7 @@ export interface SignalSourceItem {
 export interface HydratedReceiptDraft {
   platform: 'x' | 'article' | 'reddit' | 'bluesky';
   external_post_id?: string | null;
+  conversation_id?: string | null;
   author_handle: string;
   author_name: string;
   content_snapshot: string;
@@ -107,6 +110,58 @@ export interface HydratedReceiptDraft {
   posted_at?: string | null;
 }
 
+export interface ContinuityProposal {
+  action:
+    | 'append_same_day_update'
+    | 'continue_existing_arc'
+    | 'promote_prior_events_to_new_arc'
+    | 'standalone_with_related_context'
+    | 'net_new_standalone';
+  matched_event_id?: string | null;
+  matched_story_arc_id?: string | null;
+  arc_summary_base_updated_at?: string | null;
+  proposed_arc_summary_update?: string | null;
+  arc_status_suggestion?: 'developing' | 'ongoing' | 'resolved' | null;
+  proposed_new_story_arc?: {
+    title: string;
+    slug_suggestion: string;
+    current_summary: string;
+    status: 'developing' | 'ongoing' | 'resolved';
+  } | null;
+  related_prior_event_ids: string[];
+  related_event_ids: string[];
+  continuity_rationale: string;
+  continuity_confidence: number;
+}
+
+export interface VerificationReport {
+  passed: boolean;
+  critical_failures: number;
+  unsupported_claims: number;
+  contradicted_claims: number;
+  quote_mismatches: number;
+  defamation_backstop_triggered: boolean;
+  defamation_risk_level: 'none' | 'low' | 'medium' | 'high';
+  parody_or_satire_catalyst: boolean;
+  tier1_news_corroborated: boolean;
+  tier2_news_corroborated: boolean;
+  deterministic_warnings: string[];
+  editor_warnings: string[];
+  rubric_breakdown: Record<string, number>;
+  claims: Array<{
+    claim: string;
+    verdict: string;
+    evidence_ids: string[];
+    note?: string;
+  }>;
+}
+
+export interface HumanEditMetrics {
+  edited_fields: string[];
+  headline_changed: boolean;
+  normalized_edit_ratio: number;
+}
+
 export interface LlmCandidateDraft {
   headline: string;
   slug_suggestion: string;
@@ -114,6 +169,7 @@ export interface LlmCandidateDraft {
   verification_status: (typeof verificationStatusEnum.enumValues)[number];
   heat_tier: (typeof heatTierEnum.enumValues)[number];
   tldr_bullets: string[];
+  background_context?: string | null;
   origin_summary: string;
   discourse_summary: string;
   update_summary?: string | null;
@@ -122,6 +178,7 @@ export interface LlmCandidateDraft {
     x_handle?: string | null;
     entity_type: (typeof entityTypeEnum.enumValues)[number];
     role: 'primary' | 'mentioned';
+    short_bio_suggestion?: string | null;
   }>;
   candidate_tweet_urls: string[];
   missing_receipts?: boolean;
@@ -202,6 +259,7 @@ export const events = pgTable(
     heatTier: heatTierEnum('heat_tier').notNull().default('trending'),
     pinOrder: integer('pin_order'),
     tldrBullets: jsonb('tldr_bullets').$type<string[]>().notNull().default([]),
+    backgroundContext: text('background_context'),
     originSummary: text('origin_summary').notNull(),
     discourseSummary: text('discourse_summary').notNull(),
     editorialState: editorialStateEnum('editorial_state').notNull().default('draft'),
@@ -255,6 +313,7 @@ export const receipts = pgTable(
     }),
     platform: text('platform').notNull().default('x'), // x | article | reddit | bluesky
     externalPostId: text('external_post_id'),
+    conversationId: text('conversation_id'),
     authorHandle: text('author_handle').notNull(),
     authorName: text('author_name').notNull(),
     authorAvatarR2Key: text('author_avatar_r2_key'),
@@ -316,6 +375,15 @@ export const ingestionCandidates = pgTable(
       .default([]),
     hasPersonalAllegation: boolean('has_personal_allegation').notNull().default(false),
     confidenceScore: real('confidence_score').notNull().default(0.5),
+    editorialRunId: uuid('editorial_run_id').references((): AnyPgColumn => editorialRuns.id, {
+      onDelete: 'set null',
+    }),
+    editorScore: real('editor_score'),
+    qualityTier: text('quality_tier').notNull().default('standard'), // chief_editor | standard | needs_review
+    continuityProposal: jsonb('continuity_proposal').$type<ContinuityProposal | null>(),
+    verificationReport: jsonb('verification_report').$type<VerificationReport | null>(),
+    humanEditMetrics: jsonb('human_edit_metrics').$type<HumanEditMetrics | null>(),
+    dismissReason: text('dismiss_reason'),
     triageStatus: text('triage_status').notNull().default('pending'), // pending | approved | dismissed | auto_published
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     reviewedAt: timestamp('reviewed_at', { withTimezone: true }),
@@ -391,3 +459,86 @@ export const pipelineProviderState = pgTable('pipeline_provider_state', {
   lastError: text('last_error'),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 });
+
+// --- 15. Pipeline Sweeps (Async Execution & Polling State) ---
+export const pipelineSweeps = pgTable(
+  'pipeline_sweeps',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    mode: text('mode').notNull(), // fast | grok_audit | full
+    pipelineEngine: text('pipeline_engine').notNull().default('agentic'), // legacy | shadow | agentic
+    triggerSource: text('trigger_source').notNull().default('cron'), // cron | manual_admin
+    editionDate: date('edition_date', { mode: 'string' }).notNull(),
+    status: text('status').notNull().default('running'), // running | completed | failed | interrupted | skipped_locked
+    currentStage: text('current_stage').notNull().default('collect'),
+    signalsCollected: integer('signals_collected').notNull().default(0),
+    clustersSelected: integer('clusters_selected').notNull().default(0),
+    candidatesCreated: integer('candidates_created').notNull().default(0),
+    autoPublished: integer('auto_published').notNull().default(0),
+    xReadsUsed: integer('x_reads_used').notNull().default(0),
+    estimatedCostUsd: real('estimated_cost_usd').notNull().default(0),
+    resultSummary: jsonb('result_summary').$type<Record<string, unknown>>().notNull().default({}),
+    errorMessage: text('error_message'),
+    startedAt: timestamp('started_at', { withTimezone: true }).notNull().defaultNow(),
+    heartbeatAt: timestamp('heartbeat_at', { withTimezone: true }).notNull().defaultNow(),
+    completedAt: timestamp('completed_at', { withTimezone: true }),
+  },
+  (table) => [index('idx_pipeline_sweeps_status_started').on(table.status, table.startedAt)],
+);
+
+// --- 16. Editorial Runs (Per-Story Agent Audit, Shadow Mode & Telemetry) ---
+export const editorialRuns = pgTable(
+  'editorial_runs',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    sweepId: uuid('sweep_id').references(() => pipelineSweeps.id, { onDelete: 'set null' }),
+    triggerKind: text('trigger_kind').notNull().default('sweep'), // sweep | manual_redraft | pending_refresh
+    editionDate: date('edition_date', { mode: 'string' }).notNull(),
+    clusterHash: text('cluster_hash').notNull(),
+    candidateId: uuid('candidate_id').references(() => ingestionCandidates.id, {
+      onDelete: 'set null',
+    }),
+    isShadow: boolean('is_shadow').notNull().default(false),
+    status: text('status').notNull(), // running | passed | needs_review | discarded | failed
+    currentStage: text('current_stage').notNull(), // triage | hydrate | continuity | investigate | draft | verify | edit | finalize
+    revisionCount: integer('revision_count').notNull().default(0),
+    editorScore: real('editor_score'),
+    rubricBreakdown: jsonb('rubric_breakdown').$type<Record<string, number>>().notNull().default({}),
+    factCheckSummary: jsonb('fact_check_summary').$type<Record<string, unknown>>().notNull().default({}),
+    evidenceDossier: jsonb('evidence_dossier').$type<Record<string, unknown>>().notNull().default({}),
+    continuityDecision: jsonb('continuity_decision').$type<Record<string, unknown>>().notNull().default({}),
+    finalDraft: jsonb('final_draft').$type<Record<string, unknown> | null>(),
+    revisionHistory: jsonb('revision_history').$type<Array<Record<string, unknown>>>().notNull().default([]),
+    stageMetrics: jsonb('stage_metrics').$type<Record<string, unknown>>().notNull().default({}),
+    modelsUsed: jsonb('models_used').$type<Record<string, string>>().notNull().default({}),
+    totalInputTokens: integer('total_input_tokens').notNull().default(0),
+    totalOutputTokens: integer('total_output_tokens').notNull().default(0),
+    estimatedCostUsd: real('estimated_cost_usd').notNull().default(0),
+    durationMs: integer('duration_ms').notNull().default(0),
+    errorMessage: text('error_message'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    completedAt: timestamp('completed_at', { withTimezone: true }),
+  },
+  (table) => [
+    index('idx_editorial_runs_date_status').on(table.editionDate, table.status, table.createdAt),
+  ],
+);
+
+// --- 17. Event Relations (Normalized Bidirectional Related-Event Links) ---
+export const eventRelations = pgTable(
+  'event_relations',
+  {
+    eventId: uuid('event_id')
+      .notNull()
+      .references(() => events.id, { onDelete: 'cascade' }),
+    relatedEventId: uuid('related_event_id')
+      .notNull()
+      .references(() => events.id, { onDelete: 'cascade' }),
+    relationType: text('relation_type').notNull().default('background'), // background | continuation | followup
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.eventId, table.relatedEventId] }),
+    index('idx_event_relations_related').on(table.relatedEventId),
+  ],
+);

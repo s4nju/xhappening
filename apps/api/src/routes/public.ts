@@ -7,6 +7,7 @@ import {
   dailyEditions,
   entities,
   eventEntities,
+  eventRelations,
   events,
   eventUpdates,
   receipts,
@@ -206,41 +207,87 @@ publicRoutes.openapi(getEventBySlugRoute, async (c) => {
     return c.json({ error: 'Event not found' }, 404);
   }
 
-  const [hydratedList, storyArc, updateRows, receiptRows, relatedRows] = await Promise.all([
-    hydrateEventListItems([eventRow]),
-    getStoryArcLink(eventRow.storyArcId),
-    db
-      .select()
-      .from(eventUpdates)
-      .where(eq(eventUpdates.eventId, eventRow.id))
-      .orderBy(asc(eventUpdates.occurredAt)),
-    db
-      .select()
-      .from(receipts)
-      .where(eq(receipts.eventId, eventRow.id))
-      .orderBy(asc(receipts.sortOrder), asc(receipts.createdAt)),
-    db
-      .select({
-        id: events.id,
-        slug: events.slug,
-        editionDate: events.editionDate,
-        headline: events.headline,
-        category: events.category,
-        heatTier: events.heatTier,
-      })
-      .from(events)
-      .where(
-        and(
-          eq(events.editorialState, 'published'),
-          ne(events.id, eventRow.id),
-          eventRow.storyArcId
-            ? or(eq(events.storyArcId, eventRow.storyArcId), eq(events.category, eventRow.category))
-            : eq(events.category, eventRow.category),
-        ),
-      )
-      .orderBy(desc(events.editionDate), desc(events.publishedAt))
-      .limit(4),
-  ]);
+  const [hydratedList, storyArc, updateRows, receiptRows, explicitRelRows, fallbackRelRows] =
+    await Promise.all([
+      hydrateEventListItems([eventRow]),
+      getStoryArcLink(eventRow.storyArcId),
+      db
+        .select()
+        .from(eventUpdates)
+        .where(eq(eventUpdates.eventId, eventRow.id))
+        .orderBy(asc(eventUpdates.occurredAt)),
+      db
+        .select()
+        .from(receipts)
+        .where(eq(receipts.eventId, eventRow.id))
+        .orderBy(asc(receipts.sortOrder), asc(receipts.createdAt)),
+      // Bidirectional explicit event_relations lookup (Day 1 <-> Day 2), published only
+      db
+        .select({
+          eventId: eventRelations.eventId,
+          relatedEventId: eventRelations.relatedEventId,
+        })
+        .from(eventRelations)
+        .where(
+          or(
+            eq(eventRelations.eventId, eventRow.id),
+            eq(eventRelations.relatedEventId, eventRow.id),
+          ),
+        )
+        .limit(8),
+      db
+        .select({
+          id: events.id,
+          slug: events.slug,
+          editionDate: events.editionDate,
+          headline: events.headline,
+          category: events.category,
+          heatTier: events.heatTier,
+        })
+        .from(events)
+        .where(
+          and(
+            eq(events.editorialState, 'published'),
+            ne(events.id, eventRow.id),
+            eventRow.storyArcId
+              ? or(eq(events.storyArcId, eventRow.storyArcId), eq(events.category, eventRow.category))
+              : eq(events.category, eventRow.category),
+          ),
+        )
+        .orderBy(desc(events.editionDate), desc(events.publishedAt))
+        .limit(4),
+    ]);
+
+  const explicitTargetIds = Array.from(
+    new Set(
+      explicitRelRows.map((r) => (r.eventId === eventRow.id ? r.relatedEventId : r.eventId)),
+    ),
+  );
+  const explicitEvents =
+    explicitTargetIds.length > 0
+      ? await db
+          .select({
+            id: events.id,
+            slug: events.slug,
+            editionDate: events.editionDate,
+            headline: events.headline,
+            category: events.category,
+            heatTier: events.heatTier,
+          })
+          .from(events)
+          .where(and(inArray(events.id, explicitTargetIds), eq(events.editorialState, 'published')))
+          .orderBy(desc(events.editionDate), desc(events.publishedAt))
+          .limit(4)
+      : [];
+
+  const mergedRelated = [...explicitEvents];
+  const seenRelIds = new Set(mergedRelated.map((r) => r.id));
+  for (const fb of fallbackRelRows) {
+    if (mergedRelated.length >= 4) break;
+    if (seenRelIds.has(fb.id)) continue;
+    seenRelIds.add(fb.id);
+    mergedRelated.push(fb);
+  }
 
   const base = hydratedList[0]!;
   return c.json(
@@ -249,7 +296,7 @@ publicRoutes.openapi(getEventBySlugRoute, async (c) => {
       story_arc: storyArc,
       updates: updateRows.map(serializeEventUpdate),
       receipts: receiptRows.map(serializeReceipt),
-      related_events: relatedRows.map((r) => ({
+      related_events: mergedRelated.map((r) => ({
         id: r.id,
         slug: r.slug,
         edition_date: r.editionDate,

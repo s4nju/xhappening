@@ -1,5 +1,6 @@
 import type { HydratedReceiptDraft, SignalProviderName } from '../../db/schema.js';
 import type { Category } from '../../lib/slug.js';
+import type { EnrichedTweetEvidence } from '../editorial/types.js';
 
 export type PlatformFamily = 'x' | 'reddit' | 'google_trends' | 'rss';
 export type SweepMode = 'fast' | 'grok_audit' | 'full';
@@ -37,6 +38,7 @@ export interface RawSignal {
   url: string;
   candidateTweetUrls: string[];
   preHydratedReceipts?: HydratedReceiptDraft[];
+  preEnrichedTweets?: EnrichedTweetEvidence[];
   engagementMetric?: number;
   detectedAt: string;
 }

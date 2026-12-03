@@ -449,6 +449,18 @@ const jsonLd = event
             </section>
           )}
 
+          {/* Background Context ("Previously") when continuing an earlier story */}
+          {event.background_context && (
+            <section class="space-y-2 rounded-xl border border-line bg-surface-subtle/40 px-4 py-3.5">
+              <div class="text-xs font-semibold uppercase tracking-wider text-muted font-mono-meta">
+                Previously
+              </div>
+              <p class="text-[14px] sm:text-[15px] text-ink/90 leading-[1.6] whitespace-pre-line">
+                {event.background_context}
+              </p>
+            </section>
+          )}
+
           {/* Background / How It Started */}
           {event.origin_summary && (
             <section class="space-y-2.5">
@@ -523,10 +535,16 @@ const jsonLd = event
                 const prevReceipt = event.receipts[idx - 1];
                 const nextReceipt = event.receipts[idx + 1];
                 const isThreadContinuation = Boolean(
-                  prevReceipt && prevReceipt.author_handle === receipt.author_handle,
+                  prevReceipt &&
+                    prevReceipt.author_handle === receipt.author_handle &&
+                    prevReceipt.conversation_id &&
+                    prevReceipt.conversation_id === receipt.conversation_id,
                 );
                 const isThreadContinued = Boolean(
-                  nextReceipt && nextReceipt.author_handle === receipt.author_handle,
+                  nextReceipt &&
+                    nextReceipt.author_handle === receipt.author_handle &&
+                    nextReceipt.conversation_id &&
+                    nextReceipt.conversation_id === receipt.conversation_id,
                 );
                 return (
                   <ReceiptCard

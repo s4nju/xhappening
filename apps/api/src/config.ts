@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import { editorialConfig } from './pipeline/editorial/editorial-config.js';
 
 const nodeEnv = process.env.NODE_ENV ?? 'development';
 const isProd = nodeEnv === 'production';
@@ -52,12 +53,13 @@ export const config = {
 
   // Hard Daily USD Caps per Provider
   dailyCapsUsd: {
-    twitterapi_io: parsePositiveFloat(process.env.MAX_DAILY_USD_TWITTERAPI_IO, 0.35),
+    twitterapi_io: editorialConfig.budgets.twitterApiIoDailyCapUsd,
     socialdata: parsePositiveFloat(process.env.MAX_DAILY_USD_SOCIALDATA, 0.35),
     grok_x_search: parsePositiveFloat(process.env.MAX_DAILY_USD_XAI, 0.75),
     grok_x_search_emergency: parsePositiveFloat(process.env.MAX_DAILY_USD_XAI_EMERGENCY, 1.25),
     x_api_v2: parsePositiveFloat(process.env.MAX_DAILY_USD_X_API, 0.25),
-    openrouter: parsePositiveFloat(process.env.MAX_DAILY_USD_OPENROUTER, 0.25),
+    openrouter: editorialConfig.budgets.openrouterDailyCapUsd,
+    web_search: editorialConfig.budgets.webSearchDailyCapUsd,
   },
 
   // Cloudflare R2
@@ -119,6 +121,8 @@ export function logPipelineKeyDiagnostics(): void {
     `OpenRouter=${d.hasOpenRouter ? 'enabled' : 'MISSING (critical in prod)'}`,
     `Reddit_OAuth2=${d.hasRedditOAuth ? 'enabled' : 'disabled'}`,
     `Official_X_v2=${d.hasOfficialX ? 'enabled (manual fallback)' : 'disabled'}`,
+    `Octen_Search=${editorialConfig.webSearch.octenApiKey ? 'enabled' : 'disabled'}`,
+    `TinyFish_Search=${editorialConfig.webSearch.tinyfishApiKey ? 'enabled (fallback)' : 'disabled'}`,
   ];
   console.log(`[pipeline:config] ${statusList.join(' | ')}`);
   if (d.criticalMissing.length > 0) {

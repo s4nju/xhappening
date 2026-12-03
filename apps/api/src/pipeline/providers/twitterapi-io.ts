@@ -2,7 +2,15 @@ import { config } from '../../config.js';
 import type { HydratedReceiptDraft } from '../../db/schema.js';
 import { normalizeHandle, type Category } from '../../lib/slug.js';
 import {
+  detectParodyOrSatire,
+  expandTcoLinksInText,
+  sanitizeXHandleForLookup,
+  sanitizeXSearchQuery,
+} from '../editorial/enrichment-utils.js';
+import type { EnrichedTweetEvidence } from '../editorial/types.js';
+import {
   canSpendProviderBudget,
+  canSpendTwitterInvestigationBudget,
   isProviderCircuitOpen,
   recordProviderFailure,
   recordProviderSuccess,
@@ -23,7 +31,10 @@ interface TwitterApiIoTweet {
   id?: string;
   url?: string;
   text?: string;
+  lang?: string;
   createdAt?: string;
+  inReplyToId?: string | null;
+  conversationId?: string | null;
   likeCount?: number;
   retweetCount?: number;
   replyCount?: number;
@@ -32,6 +43,14 @@ interface TwitterApiIoTweet {
   author?: {
     userName?: string;
     name?: string;
+    description?: string;
+    followers?: number;
+    isBlueVerified?: boolean;
+    verifiedType?: string;
+    createdAt?: string;
+  };
+  entities?: {
+    urls?: Array<{ url?: string; expanded_url?: string; unwound_url?: string }>;
   };
   quoted_tweet?: TwitterApiIoTweet | null;
   extendedEntities?: {
@@ -92,24 +111,51 @@ function parseIsoDateOrNull(raw: string | undefined): string | null {
   return Number.isNaN(parsed) ? null : new Date(parsed).toISOString();
 }
 
-export function normalizeTwitterApiIoTweet(tweet: TwitterApiIoTweet): HydratedReceiptDraft | null {
+export function normalizeTwitterApiIoEnrichedTweet(
+  tweet: TwitterApiIoTweet,
+): EnrichedTweetEvidence | null {
   if (!tweet.id || !tweet.text) return null;
   const username = tweet.author?.userName?.replace(/^@/, '') || 'i';
   const handle = normalizeHandle(username) ?? `@${username}`;
   const sourceUrl = tweet.url || `https://x.com/${username}/status/${tweet.id}`;
 
+  const expandedMain = expandTcoLinksInText(tweet.text, tweet.entities?.urls);
+  const quotedExpanded = tweet.quoted_tweet?.text
+    ? expandTcoLinksInText(tweet.quoted_tweet.text, tweet.quoted_tweet.entities?.urls)
+    : null;
+
   const quotedAuthor = tweet.quoted_tweet?.author?.userName
     ? normalizeHandle(tweet.quoted_tweet.author.userName)
     : null;
 
-  return {
+  const media = tweet.extendedEntities?.media ?? [];
+  const mediaTypes: Array<'photo' | 'video' | 'animated_gif'> = [];
+  const photoUrls: string[] = [];
+  let hasVideo = false;
+  for (const m of media) {
+    if (m.type === 'video') {
+      hasVideo = true;
+      mediaTypes.push('video');
+    } else if (m.type === 'animated_gif') {
+      mediaTypes.push('animated_gif');
+    } else if (m.media_url_https) {
+      mediaTypes.push('photo');
+      photoUrls.push(m.media_url_https);
+    }
+  }
+
+  const conversationId = tweet.conversationId ? String(tweet.conversationId) : null;
+  const inReplyToStatusId = tweet.inReplyToId ? String(tweet.inReplyToId) : null;
+
+  const receipt: HydratedReceiptDraft = {
     platform: 'x',
     external_post_id: String(tweet.id),
+    conversation_id: conversationId,
     author_handle: handle,
     author_name: tweet.author?.name || username,
-    content_snapshot: tweet.text,
+    content_snapshot: expandedMain.text,
     quoted_handle: quotedAuthor,
-    quoted_snapshot: tweet.quoted_tweet?.text ?? null,
+    quoted_snapshot: quotedExpanded?.text ?? null,
     media_url: extractPrimaryMediaUrl(tweet),
     source_url: sourceUrl,
     engagement_snapshot: {
@@ -122,14 +168,42 @@ export function normalizeTwitterApiIoTweet(tweet: TwitterApiIoTweet): HydratedRe
     is_deleted: false,
     posted_at: parseIsoDateOrNull(tweet.createdAt),
   };
+
+  const authorBio = tweet.author?.description ?? null;
+  const parody = detectParodyOrSatire(handle, authorBio);
+
+  return {
+    receipt,
+    inReplyToStatusId,
+    conversationId,
+    expandedUrls: Array.from(
+      new Set([...expandedMain.expandedUrls, ...(quotedExpanded?.expandedUrls ?? [])]),
+    ),
+    mediaTypes,
+    photoUrls,
+    hasVideo,
+    lang: tweet.lang ?? null,
+    authorBio,
+    authorFollowers: typeof tweet.author?.followers === 'number' ? tweet.author.followers : null,
+    authorVerifiedType:
+      tweet.author?.verifiedType ?? (tweet.author?.isBlueVerified ? 'blue' : null),
+    authorCreatedAt: parseIsoDateOrNull(tweet.author?.createdAt),
+    parodyOrSatire: parody.parodyOrSatire,
+    parodyReason: parody.reason,
+  };
+}
+
+export function normalizeTwitterApiIoTweet(tweet: TwitterApiIoTweet): HydratedReceiptDraft | null {
+  return normalizeTwitterApiIoEnrichedTweet(tweet)?.receipt ?? null;
 }
 
 function tweetToRawSignal(
   tweet: TwitterApiIoTweet,
   categoryHint?: Category,
 ): RawSignal | null {
-  const receipt = normalizeTwitterApiIoTweet(tweet);
-  if (!receipt || !receipt.external_post_id) return null;
+  const enriched = normalizeTwitterApiIoEnrichedTweet(tweet);
+  if (!enriched || !enriched.receipt.external_post_id) return null;
+  const receipt = enriched.receipt;
 
   const likes = receipt.engagement_snapshot?.likes ?? 0;
   const reposts = receipt.engagement_snapshot?.reposts ?? 0;
@@ -154,6 +228,7 @@ function tweetToRawSignal(
     url: receipt.source_url,
     candidateTweetUrls: candidateUrls,
     preHydratedReceipts: [receipt],
+    preEnrichedTweets: [enriched],
     engagementMetric,
     detectedAt: receipt.posted_at ?? new Date().toISOString(),
   };
@@ -344,11 +419,11 @@ export class TwitterApiIoProvider implements SignalProvider {
 /**
  * Tier 1 Batch Hydration via TwitterAPI.io (up to 50 tweet IDs in a single request).
  */
-export async function fetchTwitterApiIoTweetsByIds(
+export async function fetchTwitterApiIoEnrichedTweetsByIds(
   ids: string[],
   usageDate?: string,
-): Promise<Map<string, HydratedReceiptDraft>> {
-  const result = new Map<string, HydratedReceiptDraft>();
+): Promise<Map<string, EnrichedTweetEvidence>> {
+  const result = new Map<string, EnrichedTweetEvidence>();
   if (!config.twitterApiIoKey || ids.length === 0) return result;
   if (await isProviderCircuitOpen('twitterapi_io')) return result;
 
@@ -390,9 +465,9 @@ export async function fetchTwitterApiIoTweetsByIds(
       });
 
       for (const tweet of tweets) {
-        const normalized = normalizeTwitterApiIoTweet(tweet);
-        if (normalized?.external_post_id) {
-          result.set(normalized.external_post_id, normalized);
+        const normalized = normalizeTwitterApiIoEnrichedTweet(tweet);
+        if (normalized?.receipt.external_post_id) {
+          result.set(normalized.receipt.external_post_id, normalized);
         }
       }
       await recordProviderSuccess('twitterapi_io');
@@ -406,4 +481,154 @@ export async function fetchTwitterApiIoTweetsByIds(
   }
 
   return result;
+}
+
+export async function fetchTwitterApiIoTweetsByIds(
+  ids: string[],
+  usageDate?: string,
+): Promise<Map<string, HydratedReceiptDraft>> {
+  const enriched = await fetchTwitterApiIoEnrichedTweetsByIds(ids, usageDate);
+  const result = new Map<string, HydratedReceiptDraft>();
+  for (const [id, item] of enriched) {
+    result.set(id, item.receipt);
+  }
+  return result;
+}
+
+/**
+ * Investigative X Search (Stage 2C) — strictly gated by the 50% TwitterAPI.io
+ * investigation sub-budget lock so Stage 0 discovery is never blinded.
+ */
+export async function searchTwitterApiIoPosts(
+  rawQuery: string,
+  editionDate: string,
+): Promise<EnrichedTweetEvidence[]> {
+  if (!config.twitterApiIoKey) return [];
+  if (await isProviderCircuitOpen('twitterapi_io')) return [];
+
+  const subBudget = await canSpendTwitterInvestigationBudget(editionDate);
+  if (!subBudget.allowed) {
+    console.warn(
+      `[pipeline:twitterapi_io] Investigation 50% sub-budget reached ($${subBudget.spentUsd.toFixed(4)} / $${subBudget.subCapUsd.toFixed(2)}); skipping search.`,
+    );
+    return [];
+  }
+
+  const safeQuery = sanitizeXSearchQuery(rawQuery);
+  if (!safeQuery) return [];
+
+  try {
+    const res = await runAdvancedSearch(safeQuery, editionDate);
+    return res.tweets
+      .map((t) => normalizeTwitterApiIoEnrichedTweet(t))
+      .filter((item): item is EnrichedTweetEvidence => Boolean(item));
+  } catch (err) {
+    await recordProviderFailure(
+      'twitterapi_io',
+      err instanceof Error ? err.message : String(err),
+    );
+    return [];
+  }
+}
+
+/**
+ * Thread Context Expansion (Stage 2A) — fetches parent/thread continuation tweets.
+ */
+export async function fetchTwitterApiIoThreadContext(
+  tweetId: string,
+  editionDate: string,
+): Promise<EnrichedTweetEvidence[]> {
+  if (!config.twitterApiIoKey || !/^\d{8,22}$/.test(tweetId)) return [];
+  if (await isProviderCircuitOpen('twitterapi_io')) return [];
+
+  const subBudget = await canSpendTwitterInvestigationBudget(editionDate);
+  if (!subBudget.allowed) return [];
+
+  try {
+    const params = new URLSearchParams({ tweetId });
+    const res = await fetch(`${TWITTERAPI_IO_BASE}/twitter/tweet/thread_context?${params.toString()}`, {
+      headers: {
+        'X-API-Key': config.twitterApiIoKey,
+        Accept: 'application/json',
+      },
+      signal: AbortSignal.timeout(12_000),
+    });
+    if (!res.ok) return [];
+
+    const data = (await res.json()) as TwitterApiIoSearchResponse;
+    const tweets = Array.isArray(data.tweets) ? data.tweets : [];
+    const billedItems = Math.max(1, tweets.length);
+
+    await recordProviderUsage({
+      provider: 'twitterapi_io',
+      usageDate: editionDate,
+      requests: 1,
+      itemsBilled: billedItems,
+      estimatedCostUsd: billedItems * COST_PER_ITEM_USD,
+    });
+    await recordProviderSuccess('twitterapi_io');
+
+    return tweets
+      .map((t) => normalizeTwitterApiIoEnrichedTweet(t))
+      .filter((item): item is EnrichedTweetEvidence => Boolean(item));
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Recent User Timeline Lookup (Stage 2C) — validates handle strictly against
+ * `/^@?[A-Za-z0-9_]{1,15}$/` to block operator injection.
+ */
+export async function fetchTwitterApiIoUserLastTweets(
+  rawHandle: string,
+  editionDate: string,
+): Promise<EnrichedTweetEvidence[]> {
+  if (!config.twitterApiIoKey) return [];
+  if (await isProviderCircuitOpen('twitterapi_io')) return [];
+
+  const cleanHandle = sanitizeXHandleForLookup(rawHandle);
+  if (!cleanHandle) return [];
+
+  const subBudget = await canSpendTwitterInvestigationBudget(editionDate);
+  if (!subBudget.allowed) return [];
+
+  try {
+    const params = new URLSearchParams({ userName: cleanHandle });
+    const res = await fetch(`${TWITTERAPI_IO_BASE}/twitter/user/last_tweets?${params.toString()}`, {
+      headers: {
+        'X-API-Key': config.twitterApiIoKey,
+        Accept: 'application/json',
+      },
+      signal: AbortSignal.timeout(12_000),
+    });
+    if (!res.ok) return [];
+
+    const data = (await res.json()) as {
+      data?: { tweets?: TwitterApiIoTweet[] };
+      tweets?: TwitterApiIoTweet[];
+    };
+    const tweets = Array.isArray(data.tweets)
+      ? data.tweets
+      : Array.isArray(data.data?.tweets)
+        ? data.data.tweets
+        : [];
+    const billedItems = Math.max(1, tweets.length);
+
+    await recordProviderUsage({
+      provider: 'twitterapi_io',
+      usageDate: editionDate,
+      requests: 1,
+      itemsBilled: billedItems,
+      estimatedCostUsd: billedItems * COST_PER_ITEM_USD,
+    });
+    await recordProviderSuccess('twitterapi_io');
+
+    return tweets
+      .slice(0, 8)
+      .map((t) => normalizeTwitterApiIoEnrichedTweet(t))
+      .filter((item): item is EnrichedTweetEvidence => Boolean(item));
+  } catch {
+    return [];
+  }
 }

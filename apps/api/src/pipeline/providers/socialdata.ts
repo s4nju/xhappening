@@ -2,6 +2,12 @@ import { config } from '../../config.js';
 import type { HydratedReceiptDraft } from '../../db/schema.js';
 import { normalizeHandle, type Category } from '../../lib/slug.js';
 import {
+  detectParodyOrSatire,
+  expandTcoLinksInText,
+  sanitizeXSearchQuery,
+} from '../editorial/enrichment-utils.js';
+import type { EnrichedTweetEvidence } from '../editorial/types.js';
+import {
   canSpendProviderBudget,
   isProviderCircuitOpen,
   recordProviderFailure,
@@ -23,8 +29,11 @@ interface SocialDataTweet {
   id?: string | number;
   full_text?: string;
   text?: string;
+  lang?: string;
   tweet_created_at?: string;
   created_at?: string;
+  in_reply_to_status_id_str?: string | null;
+  conversation_id_str?: string | null;
   favorite_count?: number;
   retweet_count?: number;
   reply_count?: number;
@@ -33,13 +42,18 @@ interface SocialDataTweet {
   user?: {
     screen_name?: string;
     name?: string;
+    description?: string;
+    followers_count?: number;
+    verified?: boolean;
+    created_at?: string;
   };
   quoted_status?: SocialDataTweet | null;
   entities?: {
-    media?: Array<{ media_url_https?: string }>;
+    urls?: Array<{ url?: string; expanded_url?: string; unwound_url?: string }>;
+    media?: Array<{ type?: string; media_url_https?: string }>;
   };
   extended_entities?: {
-    media?: Array<{ media_url_https?: string }>;
+    media?: Array<{ type?: string; media_url_https?: string }>;
   };
 }
 
@@ -68,29 +82,53 @@ function parseIsoOrNull(raw?: string): string | null {
   return Number.isNaN(ts) ? null : new Date(ts).toISOString();
 }
 
-export function normalizeSocialDataTweet(tweet: SocialDataTweet): HydratedReceiptDraft | null {
+export function normalizeSocialDataEnrichedTweet(
+  tweet: SocialDataTweet,
+): EnrichedTweetEvidence | null {
   const id = tweet.id_str ?? (tweet.id !== undefined ? String(tweet.id) : null);
-  const text = tweet.full_text ?? tweet.text;
-  if (!id || !text) return null;
+  const rawText = tweet.full_text ?? tweet.text;
+  if (!id || !rawText) return null;
 
   const screenName = tweet.user?.screen_name?.replace(/^@/, '') || 'i';
   const handle = normalizeHandle(screenName) ?? `@${screenName}`;
+  const expandedMain = expandTcoLinksInText(rawText, tweet.entities?.urls);
+  const rawQuoted = tweet.quoted_status?.full_text ?? tweet.quoted_status?.text ?? null;
+  const quotedExpanded = rawQuoted
+    ? expandTcoLinksInText(rawQuoted, tweet.quoted_status?.entities?.urls)
+    : null;
+
   const quotedHandle = tweet.quoted_status?.user?.screen_name
     ? normalizeHandle(tweet.quoted_status.user.screen_name)
     : null;
-  const mediaUrl =
-    tweet.extended_entities?.media?.[0]?.media_url_https ??
-    tweet.entities?.media?.[0]?.media_url_https ??
-    null;
 
-  return {
+  const mediaList = tweet.extended_entities?.media ?? tweet.entities?.media ?? [];
+  const mediaTypes: Array<'photo' | 'video' | 'animated_gif'> = [];
+  const photoUrls: string[] = [];
+  let hasVideo = false;
+  for (const m of mediaList) {
+    if (m.type === 'video') {
+      hasVideo = true;
+      mediaTypes.push('video');
+    } else if (m.type === 'animated_gif') {
+      mediaTypes.push('animated_gif');
+    } else if (m.media_url_https) {
+      mediaTypes.push('photo');
+      photoUrls.push(m.media_url_https);
+    }
+  }
+
+  const mediaUrl = photoUrls[0] ?? mediaList[0]?.media_url_https ?? null;
+  const conversationId = tweet.conversation_id_str ? String(tweet.conversation_id_str) : null;
+
+  const receipt: HydratedReceiptDraft = {
     platform: 'x',
     external_post_id: id,
+    conversation_id: conversationId,
     author_handle: handle,
     author_name: tweet.user?.name || screenName,
-    content_snapshot: text,
+    content_snapshot: expandedMain.text,
     quoted_handle: quotedHandle,
-    quoted_snapshot: tweet.quoted_status?.full_text ?? tweet.quoted_status?.text ?? null,
+    quoted_snapshot: quotedExpanded?.text ?? null,
     media_url: mediaUrl,
     source_url: `https://x.com/${screenName}/status/${id}`,
     engagement_snapshot: {
@@ -103,6 +141,32 @@ export function normalizeSocialDataTweet(tweet: SocialDataTweet): HydratedReceip
     is_deleted: false,
     posted_at: parseIsoOrNull(tweet.tweet_created_at ?? tweet.created_at),
   };
+
+  const authorBio = tweet.user?.description ?? null;
+  const parody = detectParodyOrSatire(handle, authorBio);
+
+  return {
+    receipt,
+    inReplyToStatusId: tweet.in_reply_to_status_id_str ? String(tweet.in_reply_to_status_id_str) : null,
+    conversationId,
+    expandedUrls: Array.from(
+      new Set([...expandedMain.expandedUrls, ...(quotedExpanded?.expandedUrls ?? [])]),
+    ),
+    mediaTypes,
+    photoUrls,
+    hasVideo,
+    lang: tweet.lang ?? null,
+    authorBio,
+    authorFollowers: typeof tweet.user?.followers_count === 'number' ? tweet.user.followers_count : null,
+    authorVerifiedType: tweet.user?.verified ? 'verified' : null,
+    authorCreatedAt: parseIsoOrNull(tweet.user?.created_at),
+    parodyOrSatire: parody.parodyOrSatire,
+    parodyReason: parody.reason,
+  };
+}
+
+export function normalizeSocialDataTweet(tweet: SocialDataTweet): HydratedReceiptDraft | null {
+  return normalizeSocialDataEnrichedTweet(tweet)?.receipt ?? null;
 }
 
 export class SocialDataProvider implements SignalProvider {
@@ -160,8 +224,9 @@ export class SocialDataProvider implements SignalProvider {
         }
 
         for (const t of tweets) {
-          const receipt = normalizeSocialDataTweet(t);
-          if (!receipt?.external_post_id || byTweetId.has(receipt.external_post_id)) continue;
+          const enriched = normalizeSocialDataEnrichedTweet(t);
+          if (!enriched?.receipt.external_post_id || byTweetId.has(enriched.receipt.external_post_id)) continue;
+          const receipt = enriched.receipt;
 
           const likes = receipt.engagement_snapshot?.likes ?? 0;
           const reposts = receipt.engagement_snapshot?.reposts ?? 0;
@@ -171,7 +236,7 @@ export class SocialDataProvider implements SignalProvider {
             ? ` [Quoting ${receipt.quoted_handle ?? 'post'}: ${receipt.quoted_snapshot.replace(/\s+/g, ' ').slice(0, 180)}]`
             : '';
 
-          byTweetId.set(receipt.external_post_id, {
+          byTweetId.set(receipt.external_post_id!, {
             provider: 'socialdata',
             platformFamily: 'x',
             externalId: `sd-${receipt.external_post_id}`,
@@ -183,6 +248,7 @@ export class SocialDataProvider implements SignalProvider {
               new Set([receipt.source_url, ...extractTweetUrls(receipt.content_snapshot)]),
             ),
             preHydratedReceipts: [receipt],
+            preEnrichedTweets: [enriched],
             engagementMetric: likes + reposts * 3 + replies * 4,
             detectedAt: receipt.posted_at ?? new Date().toISOString(),
           });
@@ -202,11 +268,11 @@ export class SocialDataProvider implements SignalProvider {
 /**
  * Tier 2 Hydration via SocialData.tools ($0.0002/tweet, failed fetches cost $0).
  */
-export async function fetchSocialDataTweetsByIds(
+export async function fetchSocialDataEnrichedTweetsByIds(
   ids: string[],
   usageDate?: string,
-): Promise<Map<string, HydratedReceiptDraft>> {
-  const result = new Map<string, HydratedReceiptDraft>();
+): Promise<Map<string, EnrichedTweetEvidence>> {
+  const result = new Map<string, EnrichedTweetEvidence>();
   if (!config.socialDataApiKey || ids.length === 0) return result;
   if (await isProviderCircuitOpen('socialdata')) return result;
 
@@ -232,9 +298,9 @@ export async function fetchSocialDataTweetsByIds(
       }
 
       const tweet = (await res.json()) as SocialDataTweet;
-      const normalized = normalizeSocialDataTweet(tweet);
-      if (normalized?.external_post_id) {
-        result.set(normalized.external_post_id, normalized);
+      const normalized = normalizeSocialDataEnrichedTweet(tweet);
+      if (normalized?.receipt.external_post_id) {
+        result.set(normalized.receipt.external_post_id, normalized);
         await recordProviderUsage({
           provider: 'socialdata',
           usageDate,
@@ -251,4 +317,58 @@ export async function fetchSocialDataTweetsByIds(
   }
 
   return result;
+}
+
+export async function fetchSocialDataTweetsByIds(
+  ids: string[],
+  usageDate?: string,
+): Promise<Map<string, HydratedReceiptDraft>> {
+  const enriched = await fetchSocialDataEnrichedTweetsByIds(ids, usageDate);
+  const result = new Map<string, HydratedReceiptDraft>();
+  for (const [id, item] of enriched) {
+    result.set(id, item.receipt);
+  }
+  return result;
+}
+
+export async function searchSocialDataPosts(
+  rawQuery: string,
+  editionDate: string,
+): Promise<EnrichedTweetEvidence[]> {
+  if (!config.socialDataApiKey) return [];
+  if (await isProviderCircuitOpen('socialdata')) return [];
+  const budget = await canSpendProviderBudget('socialdata', { usageDate: editionDate });
+  if (!budget.allowed) return [];
+
+  const safeQuery = sanitizeXSearchQuery(rawQuery);
+  if (!safeQuery) return [];
+
+  try {
+    const params = new URLSearchParams({ query: safeQuery, type: 'Top' });
+    const res = await fetch(`${SOCIALDATA_BASE}/twitter/search?${params.toString()}`, {
+      headers: {
+        Authorization: `Bearer ${config.socialDataApiKey}`,
+        Accept: 'application/json',
+      },
+      signal: AbortSignal.timeout(12_000),
+    });
+    if (!res.ok) return [];
+    const data = (await res.json()) as SocialDataSearchResponse;
+    const tweets = Array.isArray(data.tweets) ? data.tweets : [];
+    if (tweets.length > 0) {
+      await recordProviderUsage({
+        provider: 'socialdata',
+        usageDate: editionDate,
+        requests: 1,
+        itemsBilled: tweets.length,
+        estimatedCostUsd: tweets.length * COST_PER_TWEET_USD,
+      });
+    }
+    await recordProviderSuccess('socialdata');
+    return tweets
+      .map((t) => normalizeSocialDataEnrichedTweet(t))
+      .filter((item): item is EnrichedTweetEvidence => Boolean(item));
+  } catch {
+    return [];
+  }
 }

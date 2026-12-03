@@ -132,17 +132,18 @@ export function verifyAdminSessionToken(token: string | undefined): AdminSession
 }
 
 export function buildSessionCookieHeader(token: string, clear = false): string {
+  const domain = config.cookieDomain.trim();
+  const sameSite = config.isProd && !domain ? 'SameSite=None' : 'SameSite=Lax';
   const parts = [
     `${SESSION_COOKIE_NAME}=${clear ? '' : token}`,
     'HttpOnly',
-    'SameSite=Lax',
+    sameSite,
     'Path=/',
     `Max-Age=${clear ? 0 : SESSION_MAX_AGE_SECONDS}`,
   ];
   if (config.isProd) {
     parts.push('Secure');
   }
-  const domain = config.cookieDomain || (config.isProd ? '.xhappening.com' : '');
   if (domain) {
     parts.push(`Domain=${domain}`);
   }

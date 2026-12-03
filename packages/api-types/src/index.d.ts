@@ -810,7 +810,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Trigger an on-demand Option B4-R2 ingestion pipeline sweep (fast, grok_audit, or full) */
+        /** Trigger an on-demand ingestion sweep (returns 202 async in agentic mode or 200 sync) */
         post: {
             parameters: {
                 query?: never;
@@ -826,17 +826,20 @@ export interface paths {
                          * @enum {string}
                          */
                         mode?: "fast" | "grok_audit" | "full";
+                        async?: boolean;
                     };
                 };
             };
             responses: {
-                /** @description Sweep execution summary */
+                /** @description Synchronous sweep execution summary */
                 200: {
                     headers: {
                         [name: string]: unknown;
                     };
                     content: {
                         "application/json": {
+                            /** Format: uuid */
+                            sweep_id?: string;
                             status: string;
                             /** @enum {string} */
                             mode: "fast" | "grok_audit" | "full";
@@ -846,6 +849,23 @@ export interface paths {
                             x_reads_used: number;
                             auto_published: number;
                             note: string;
+                        };
+                    };
+                };
+                /** @description Async sweep accepted and running in background */
+                202: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** Format: uuid */
+                            sweep_id: string;
+                            /** @enum {string} */
+                            status: "running" | "skipped_locked";
+                            /** @enum {string} */
+                            mode: "fast" | "grok_audit" | "full";
+                            started_at: string;
                         };
                     };
                 };
@@ -873,6 +893,80 @@ export interface paths {
                 };
             };
         };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/pipeline/sweeps/{sweepId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Poll status and per-story editorial runs for an async sweep */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    sweepId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Sweep status and runs */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** Format: uuid */
+                            id: string;
+                            mode: string;
+                            pipeline_engine: string;
+                            status: string;
+                            current_stage: string;
+                            edition_date: string;
+                            signals_collected: number;
+                            clusters_selected: number;
+                            candidates_created: number;
+                            auto_published: number;
+                            estimated_cost_usd: number;
+                            started_at: string;
+                            heartbeat_at: string;
+                            completed_at: string | null;
+                            error_message: string | null;
+                            runs: {
+                                /** Format: uuid */
+                                id: string;
+                                cluster_hash: string;
+                                status: string;
+                                current_stage: string;
+                                editor_score: number | null;
+                                revision_count: number;
+                                duration_ms: number;
+                            }[];
+                        };
+                    };
+                };
+                /** @description Sweep not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -997,9 +1091,17 @@ export interface paths {
                         heat_tier?: components["schemas"]["HeatTier"];
                         verification_status?: components["schemas"]["VerificationStatus"];
                         tldr_bullets?: string[];
+                        background_context?: string | null;
                         origin_summary?: string;
                         discourse_summary?: string;
                         update_summary?: string;
+                        related_event_ids?: string[];
+                        create_new_story_arc?: boolean;
+                        new_story_arc_title?: string;
+                        new_story_arc_summary?: string;
+                        backlink_prior_event_ids?: string[];
+                        update_arc_summary?: boolean;
+                        arc_summary_override?: string;
                     };
                 };
             };
@@ -1020,11 +1122,25 @@ export interface paths {
                             event_slug: string;
                             /** Format: uuid */
                             update_id: string | null;
+                            /** Format: uuid */
+                            story_arc_id: string | null;
+                            story_arc_created: boolean;
+                            prior_events_linked: number;
+                            arc_summary_stale_skipped: boolean;
                         };
                     };
                 };
                 /** @description Candidate not found */
                 404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Candidate already reviewed or locked */
+                409: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -1049,7 +1165,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Dismiss candidate so its cluster_hash is suppressed */
+        /** Dismiss candidate so its cluster_hash is suppressed (with optional dismiss reason) */
         post: {
             parameters: {
                 query?: never;
@@ -1059,7 +1175,15 @@ export interface paths {
                 };
                 cookie?: never;
             };
-            requestBody?: never;
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        reason?: "duplicate" | "low_quality" | "inaccurate" | "not_newsworthy" | "policy_risk" | "other";
+                        note?: string;
+                    };
+                };
+            };
             responses: {
                 /** @description Candidate dismissed */
                 200: {
@@ -1076,6 +1200,77 @@ export interface paths {
                 };
                 /** @description Candidate not found */
                 404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/candidates/{id}/redraft": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Human-steered single-candidate re-investigation and Chief Editor redraft */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        steer_instruction: string;
+                        /** @default true */
+                        force_reinvestigate?: boolean;
+                    };
+                };
+            };
+            responses: {
+                /** @description Redrafted candidate and editorial run summary */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            candidate: components["schemas"]["IngestionCandidate"];
+                            /** Format: uuid */
+                            editorial_run_id: string;
+                            editor_score: number;
+                            revision_count: number;
+                            estimated_cost_usd: number;
+                        };
+                    };
+                };
+                /** @description Candidate not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Candidate is not pending or already locked */
+                409: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -1149,6 +1344,7 @@ export interface paths {
                         pin_order?: number | null;
                         /** @default [] */
                         tldr_bullets?: string[];
+                        background_context?: string | null;
                         origin_summary: string;
                         discourse_summary: string;
                         editorial_state?: components["schemas"]["EditorialState"] & unknown;
@@ -1292,6 +1488,7 @@ export interface paths {
                         heat_tier?: components["schemas"]["HeatTier"];
                         pin_order?: number | null;
                         tldr_bullets?: string[];
+                        background_context?: string | null;
                         origin_summary?: string;
                         discourse_summary?: string;
                         editorial_state?: components["schemas"]["EditorialState"];
@@ -1512,6 +1709,7 @@ export interface paths {
                          */
                         platform?: "x" | "article" | "reddit" | "bluesky";
                         external_post_id?: string | null;
+                        conversation_id?: string | null;
                         author_handle: string;
                         author_name: string;
                         content_snapshot: string;
@@ -2540,6 +2738,7 @@ export interface components {
             event_update_id: string | null;
             platform: string;
             external_post_id: string | null;
+            conversation_id?: string | null;
             author_handle: string;
             author_name: string;
             author_avatar_url: string | null;
@@ -2569,6 +2768,7 @@ export interface components {
             heat_tier: components["schemas"]["HeatTier"];
             pin_order: number | null;
             tldr_bullets: string[];
+            background_context?: string | null;
             origin_summary: string;
             discourse_summary: string;
             editorial_state: components["schemas"]["EditorialState"];
@@ -2675,6 +2875,7 @@ export interface components {
                 heat_tier: components["schemas"]["HeatTier"];
                 pin_order: number | null;
                 tldr_bullets: string[];
+                background_context?: string | null;
                 origin_summary: string;
                 discourse_summary: string;
                 editorial_state: components["schemas"]["EditorialState"];
@@ -2748,6 +2949,18 @@ export interface components {
             }[];
             has_personal_allegation: boolean;
             confidence_score: number;
+            /** Format: uuid */
+            editorial_run_id?: string | null;
+            editor_score?: number | null;
+            /** @enum {string} */
+            quality_tier?: "chief_editor" | "standard" | "needs_review";
+            continuity_proposal?: {
+                [key: string]: unknown;
+            } | null;
+            verification_report?: {
+                [key: string]: unknown;
+            } | null;
+            dismiss_reason?: string | null;
             triage_status: string;
             created_at: string;
             reviewed_at: string | null;

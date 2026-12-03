@@ -82,6 +82,7 @@ export function PipelineControlMenu({
   onRefresh: () => Promise<void>;
 }) {
   const [sweepingFast, setSweepingFast] = useState(false);
+  const [sweepProgressLabel, setSweepProgressLabel] = useState<string | null>(null);
   const [runningGrok, setRunningGrok] = useState(false);
   const [savingSchedule, setSavingSchedule] = useState(false);
   const [confirmGrokOpen, setConfirmGrokOpen] = useState(false);
@@ -118,8 +119,42 @@ export function PipelineControlMenu({
         telemetry.providers.some((p) => p.status === 'circuit_open' || p.status === 'cap_reached')),
   );
 
+  async function pollSweepUntilDone(sweepId: string, labelPrefix: string) {
+    const started = Date.now();
+    while (Date.now() - started < 5 * 60_000) {
+      await new Promise((r) => setTimeout(r, 2500));
+      const { data: statusData, error: statusErr } = await api.GET('/admin/pipeline/sweeps/{sweepId}', {
+        params: { path: { sweepId } },
+      });
+      if (statusErr || !statusData) break;
+
+      const doneRuns = statusData.runs.filter((r) => r.status !== 'running').length;
+      const totalRuns = statusData.clusters_selected || statusData.runs.length;
+      setSweepProgressLabel(
+        totalRuns > 0
+          ? `${statusData.current_stage} (${doneRuns}/${totalRuns} stories)`
+          : `${statusData.current_stage}…`,
+      );
+
+      if (statusData.status !== 'running') {
+        if (statusData.status === 'failed' || statusData.status === 'interrupted') {
+          onNotify(statusData.error_message || `${labelPrefix} ended (${statusData.status}).`, 'err');
+        } else {
+          onNotify(
+            `${labelPrefix} complete: ${statusData.signals_collected} signals, ${statusData.candidates_created} candidates (est. $${statusData.estimated_cost_usd.toFixed(3)}).`,
+          );
+        }
+        await onRefresh();
+        return;
+      }
+    }
+    onNotify(`${labelPrefix} is still running in background — refresh shortly.`, 'ok');
+    await onRefresh();
+  }
+
   async function handleRunFastSweep() {
     setSweepingFast(true);
+    setSweepProgressLabel('starting…');
     try {
       const { data, error } = await api.POST('/admin/pipeline/sweep', {
         body: { mode: 'fast' },
@@ -130,7 +165,9 @@ export function PipelineControlMenu({
             ? error.error
             : 'Fast wire sweep failed.';
         onNotify(errMsg, 'err');
-      } else {
+      } else if ('sweep_id' in data && data.status === 'running' && data.sweep_id) {
+        await pollSweepUntilDone(data.sweep_id, 'Editorial sweep');
+      } else if ('signals_collected' in data) {
         onNotify(
           `Fast sweep complete: ${data.signals_collected} signals, ${data.candidates_created} candidates.`,
         );
@@ -138,6 +175,7 @@ export function PipelineControlMenu({
       }
     } finally {
       setSweepingFast(false);
+      setSweepProgressLabel(null);
     }
   }
 
@@ -196,7 +234,10 @@ export function PipelineControlMenu({
             ? error.error
             : 'Grok Blind-Spot Audit failed.';
         onNotify(errMsg, 'err');
-      } else {
+      } else if ('sweep_id' in data && data.status === 'running' && data.sweep_id) {
+        setNowMs(Date.now());
+        await pollSweepUntilDone(data.sweep_id, 'Grok Audit');
+      } else if ('signals_collected' in data) {
         onNotify(
           `Grok Audit complete: ${data.signals_collected} blind-spot signal(s), ${data.candidates_created} new candidate(s). Cooldown active for ${grok?.cooldown_minutes ?? 60}m.`,
         );
@@ -273,7 +314,9 @@ export function PipelineControlMenu({
                 aria-hidden="true"
                 className={cn('size-3.5', sweepingFast && 'motion-safe:animate-spin')}
               />
-              {sweepingFast ? 'Running fast sweep…' : 'Run fast wire sweep'}
+              {sweepingFast
+                ? `Running sweep (${sweepProgressLabel ?? 'working…'})`
+                : 'Run fast wire sweep'}
             </Button>
           </div>
 

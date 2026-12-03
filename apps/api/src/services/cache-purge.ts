@@ -28,23 +28,28 @@ export async function purgeCloudflareCache(paths: string[]): Promise<CachePurgeR
     return { purged: false, mocked: true, urls };
   }
 
+  const CLOUDFLARE_MAX_FILES_PER_PURGE = 30;
   try {
-    const response = await fetch(
-      `https://api.cloudflare.com/client/v4/zones/${config.cfZoneId}/purge_cache`,
-      {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${config.cfCachePurgeToken}`,
-          'Content-Type': 'application/json',
+    for (let i = 0; i < urls.length; i += CLOUDFLARE_MAX_FILES_PER_PURGE) {
+      const batch = urls.slice(i, i + CLOUDFLARE_MAX_FILES_PER_PURGE);
+      const response = await fetch(
+        `https://api.cloudflare.com/client/v4/zones/${config.cfZoneId}/purge_cache`,
+        {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${config.cfCachePurgeToken}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ files: batch }),
+          signal: AbortSignal.timeout(10_000),
         },
-        body: JSON.stringify({ files: urls }),
-      },
-    );
+      );
 
-    if (!response.ok) {
-      const text = await response.text();
-      console.error(`[cache-purge] Cloudflare purge failed (${response.status}): ${text}`);
-      return { purged: false, mocked: false, urls, error: text };
+      if (!response.ok) {
+        const text = await response.text();
+        console.error(`[cache-purge] Cloudflare purge failed (${response.status}): ${text}`);
+        return { purged: false, mocked: false, urls, error: text };
+      }
     }
 
     return { purged: true, mocked: false, urls };

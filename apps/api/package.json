@@ -16,7 +16,8 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx src/db/migrate.ts",
     "db:seed": "tsx src/db/seed.ts",
-    "hash-password": "tsx src/scripts/hash-password.ts"
+    "hash-password": "tsx src/scripts/hash-password.ts",
+    "eval:editorial": "tsx evals/run-editorial-eval.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.758.0",
@@ -25,13 +26,18 @@
     "@fontsource/space-grotesk": "^5.2.5",
     "@hono/node-server": "^1.14.0",
     "@hono/zod-openapi": "^0.19.4",
+    "@mozilla/readability": "^0.6.0",
     "@resvg/resvg-js": "^2.6.2",
     "dotenv": "^16.4.7",
     "drizzle-orm": "^0.40.0",
     "hono": "^4.7.4",
+    "ipaddr.js": "^2.5.0",
+    "linkedom": "^0.18.15",
     "node-cron": "^4.6.0",
+    "p-limit": "^7.3.3",
     "pg": "^8.14.1",
     "satori": "^0.12.1",
+    "undici": "^8.14.0",
     "zod": "^3.24.2"
   },
   "devDependencies": {

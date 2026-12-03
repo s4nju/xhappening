@@ -10,6 +10,7 @@ import {
   type PipelineBudgetProvider,
 } from '../db/schema.js';
 import { todayET } from '../lib/time.js';
+import { editorialConfig } from './editorial/editorial-config.js';
 
 export class PipelineConfigError extends Error {
   public readonly statusCode = 400;
@@ -83,6 +84,21 @@ export async function acquirePipelineLease(
   }
 }
 
+export async function renewPipelineLease(
+  lockKey: string,
+  ownerId: string,
+  ttlSeconds = 600,
+): Promise<boolean> {
+  const res = await db.execute(sql`
+    UPDATE pipeline_locks
+    SET locked_until = NOW() + (${ttlSeconds} * interval '1 second'),
+        updated_at = NOW()
+    WHERE lock_key = ${lockKey} AND owner_id = ${ownerId}
+    RETURNING lock_key
+  `);
+  return (res.rows?.length ?? 0) > 0;
+}
+
 export async function releasePipelineLease(lockKey: string, ownerId: string): Promise<void> {
   try {
     await db
@@ -145,6 +161,19 @@ export async function canSpendProviderBudget(
     spentUsd,
     capUsd,
     remainingUsd,
+  };
+}
+
+export async function canSpendTwitterInvestigationBudget(
+  usageDate = todayET(),
+): Promise<{ allowed: boolean; spentUsd: number; subCapUsd: number }> {
+  const capUsd = getProviderDailyCap('twitterapi_io');
+  const subCapUsd = capUsd * editorialConfig.budgets.twitterInvestigationSubBudgetRatio;
+  const usage = await getDailyProviderUsage('twitterapi_io', usageDate);
+  return {
+    allowed: usage.estimatedCostUsd < subCapUsd,
+    spentUsd: usage.estimatedCostUsd,
+    subCapUsd,
   };
 }
 
@@ -475,9 +504,23 @@ export async function getPipelineDashboardTelemetry(usageDate = todayET()) {
     },
     {
       provider: 'openrouter',
-      label: `OpenRouter (${config.draftLlmModel})`,
+      label:
+        editorialConfig.mode === 'legacy'
+          ? `OpenRouter (${config.draftLlmModel})`
+          : `OpenRouter (${editorialConfig.models.writer.model} + ${editorialConfig.models.editor.model})`,
       configured: diag.hasOpenRouter,
       dailyCapUsd: config.dailyCapsUsd.openrouter,
+    },
+    {
+      provider: 'web_search',
+      label:
+        editorialConfig.webSearch.provider === 'octen' && editorialConfig.webSearch.tinyfishApiKey
+          ? 'Web News Search (octen + tinyfish fallback)'
+          : `Web News Search (${editorialConfig.webSearch.provider})`,
+      configured:
+        editorialConfig.webSearch.provider === 'google_news_rss' ||
+        Boolean(editorialConfig.webSearch.octenApiKey || editorialConfig.webSearch.tinyfishApiKey),
+      dailyCapUsd: config.dailyCapsUsd.web_search,
     },
     {
       provider: 'x_api_v2',
