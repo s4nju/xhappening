@@ -133,7 +133,8 @@ export function verifyAdminSessionToken(token: string | undefined): AdminSession
 
 export function buildSessionCookieHeader(token: string, clear = false): string {
   const domain = config.cookieDomain.trim();
-  const sameSite = config.isProd && !domain ? 'SameSite=None' : 'SameSite=Lax';
+  const isCrossSite = config.isProd && !domain;
+  const sameSite = isCrossSite ? 'SameSite=None' : 'SameSite=Lax';
   const parts = [
     `${SESSION_COOKIE_NAME}=${clear ? '' : token}`,
     'HttpOnly',
@@ -143,6 +144,9 @@ export function buildSessionCookieHeader(token: string, clear = false): string {
   ];
   if (config.isProd) {
     parts.push('Secure');
+  }
+  if (isCrossSite) {
+    parts.push('Partitioned');
   }
   if (domain) {
     parts.push(`Domain=${domain}`);

@@ -1,6 +1,7 @@
 import { hashPassword } from '../lib/auth.js';
 
-const password = process.argv[2];
+const rawArgs = process.argv.slice(2);
+const password = rawArgs[0] === '--' ? rawArgs[1] : rawArgs[0];
 if (!password) {
   console.error('Usage: npm run hash-password -- "your-strong-password"');
   process.exit(1);
