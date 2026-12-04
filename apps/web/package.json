@@ -9,8 +9,8 @@
   "scripts": {
     "dev": "astro dev --port 4321",
     "build": "astro build",
-    "preview": "wrangler pages dev dist --port 4321",
-    "deploy": "wrangler pages deploy dist --project-name=xhappening-web",
+    "preview": "wrangler dev --port 4321",
+    "deploy": "wrangler deploy",
     "typecheck": "astro check && tsc --noEmit",
     "lint": "astro check",
     "sync:types": "pnpm --filter @xhappening/api-types sync:types"

@@ -1,6 +1,15 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "xhappening-admin",
-  "compatibility_date": "2026-01-01",
-  "pages_build_output_dir": "./dist"
+  "compatibility_date": "2026-12-04",
+  "assets": {
+    "directory": "./dist",
+    "not_found_handling": "single-page-application"
+  },
+  "observability": {
+    "enabled": true,
+    "traces": {
+      "enabled": true
+    }
+  }
 }
