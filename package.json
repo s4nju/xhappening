@@ -21,8 +21,8 @@
     "sync:types": "pnpm --filter @xhappening/api-types sync:types",
     "db:migrate": "pnpm --filter @xhappening/api db:migrate",
     "db:seed": "pnpm --filter @xhappening/api db:seed",
-    "deploy:web": "turbo run build --filter=@xhappening/web && pnpm --filter @xhappening/web deploy",
-    "deploy:admin": "turbo run build --filter=@xhappening/admin && pnpm --filter @xhappening/admin deploy"
+    "deploy:web": "turbo run build --filter=@xhappening/web && pnpm --filter @xhappening/web run deploy",
+    "deploy:admin": "turbo run build --filter=@xhappening/admin && pnpm --filter @xhappening/admin run deploy"
   },
   "devDependencies": {
     "turbo": "^2.5.0",
