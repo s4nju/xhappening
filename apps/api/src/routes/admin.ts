@@ -145,6 +145,8 @@ const listCandidatesRoute = createRoute({
     query: z.object({
       status: z.enum(['pending', 'approved', 'dismissed', 'auto_published', 'all']).optional().default('pending'),
       edition_date: z.string().optional(),
+      limit: z.coerce.number().int().min(1).max(100).optional().default(100),
+      offset: z.coerce.number().int().min(0).optional().default(0),
     }),
   },
   responses: {
@@ -154,6 +156,7 @@ const listCandidatesRoute = createRoute({
         'application/json': {
           schema: z.object({
             candidates: z.array(IngestionCandidateSchema),
+            next_offset: z.number().int().nullable(),
           }),
         },
       },
@@ -162,7 +165,7 @@ const listCandidatesRoute = createRoute({
 });
 
 adminRoutes.openapi(listCandidatesRoute, async (c) => {
-  const { status, edition_date } = c.req.valid('query');
+  const { status, edition_date, limit, offset } = c.req.valid('query');
   const conditions = [];
   if (status !== 'all') {
     conditions.push(eq(ingestionCandidates.triageStatus, status));
@@ -175,12 +178,14 @@ adminRoutes.openapi(listCandidatesRoute, async (c) => {
     .select()
     .from(ingestionCandidates)
     .where(conditions.length > 0 ? and(...conditions) : undefined)
-    .orderBy(desc(ingestionCandidates.createdAt))
-    .limit(100);
+    .orderBy(desc(ingestionCandidates.createdAt), desc(ingestionCandidates.id))
+    .limit(limit + 1)
+    .offset(offset);
 
   return c.json(
     {
-      candidates: rows.map((r) => ({
+      next_offset: rows.length > limit ? offset + limit : null,
+      candidates: rows.slice(0, limit).map((r) => ({
         id: r.id,
         cluster_hash: r.clusterHash,
         edition_date: r.editionDate,
@@ -854,6 +859,7 @@ const listAdminEventsRoute = createRoute({
       editorial_state: EditorialStateSchema.optional(),
       category: CategorySchema.optional(),
       limit: z.coerce.number().int().min(1).max(100).optional().default(50),
+      offset: z.coerce.number().int().min(0).optional().default(0),
     }),
   },
   responses: {
@@ -861,7 +867,10 @@ const listAdminEventsRoute = createRoute({
       description: 'Admin event list',
       content: {
         'application/json': {
-          schema: z.object({ events: z.array(EventListItemSchema) }),
+          schema: z.object({
+            events: z.array(EventListItemSchema),
+            next_offset: z.number().int().nullable(),
+          }),
         },
       },
     },
@@ -869,7 +878,7 @@ const listAdminEventsRoute = createRoute({
 });
 
 adminRoutes.openapi(listAdminEventsRoute, async (c) => {
-  const { edition_date, editorial_state, category, limit } = c.req.valid('query');
+  const { edition_date, editorial_state, category, limit, offset } = c.req.valid('query');
   const conds = [];
   if (edition_date && isValidIsoDate(edition_date)) {
     conds.push(eq(events.editionDate, edition_date));
@@ -881,11 +890,12 @@ adminRoutes.openapi(listAdminEventsRoute, async (c) => {
     .select()
     .from(events)
     .where(conds.length > 0 ? and(...conds) : undefined)
-    .orderBy(desc(events.editionDate), desc(events.createdAt))
-    .limit(limit);
+    .orderBy(desc(events.editionDate), desc(events.createdAt), desc(events.id))
+    .limit(limit + 1)
+    .offset(offset);
 
-  const hydrated = await hydrateEventListItems(rows);
-  return c.json({ events: hydrated }, 200);
+  const hydrated = await hydrateEventListItems(rows.slice(0, limit));
+  return c.json({ events: hydrated, next_offset: rows.length > limit ? offset + limit : null }, 200);
 });
 
 const getAdminEventByIdRoute = createRoute({
@@ -1349,6 +1359,48 @@ adminRoutes.openapi(addEventUpdateRoute, async (c) => {
   return c.json(serializeEventUpdate(inserted[0]!), 201);
 });
 
+const editEventUpdateRoute = createRoute({
+  method: 'patch',
+  path: '/events/{id}/updates/{updateId}',
+  tags: ['Admin Events'],
+  summary: 'Edit a Same-Day Update',
+  request: {
+    params: z.object({ id: z.string().uuid(), updateId: z.string().uuid() }),
+    body: {
+      content: {
+        'application/json': { schema: z.object({ summary: z.string().trim().min(5).max(1500) }) },
+      },
+    },
+  },
+  responses: {
+    200: {
+      description: 'Update edited',
+      content: { 'application/json': { schema: EventUpdateSchema } },
+    },
+    404: {
+      description: 'Update not found',
+      content: { 'application/json': { schema: ErrorResponseSchema } },
+    },
+  },
+});
+
+adminRoutes.openapi(editEventUpdateRoute, async (c) => {
+  const { id, updateId } = c.req.valid('param');
+  const { summary } = c.req.valid('json');
+  const [update] = await db
+    .update(eventUpdates)
+    .set({ summary })
+    .where(and(eq(eventUpdates.id, updateId), eq(eventUpdates.eventId, id)))
+    .returning();
+  if (!update) return c.json({ error: 'Update not found' }, 404);
+
+  const [event] = await db.update(events).set({ updatedAt: new Date() }).where(eq(events.id, id)).returning();
+  if (event?.editorialState === 'published') {
+    await purgeEventAndEditionPaths(event.id, event.editionDate, event.slug);
+  }
+  return c.json(serializeEventUpdate(update), 200);
+});
+
 const deleteEventUpdateRoute = createRoute({
   method: 'delete',
   path: '/events/{id}/updates/{updateId}',
@@ -1367,9 +1419,16 @@ const deleteEventUpdateRoute = createRoute({
 
 adminRoutes.openapi(deleteEventUpdateRoute, async (c) => {
   const { id, updateId } = c.req.valid('param');
-  await db
+  const [update] = await db
     .delete(eventUpdates)
-    .where(and(eq(eventUpdates.id, updateId), eq(eventUpdates.eventId, id)));
+    .where(and(eq(eventUpdates.id, updateId), eq(eventUpdates.eventId, id)))
+    .returning({ id: eventUpdates.id });
+  if (update) {
+    const [event] = await db.update(events).set({ updatedAt: new Date() }).where(eq(events.id, id)).returning();
+    if (event?.editorialState === 'published') {
+      await purgeEventAndEditionPaths(event.id, event.editionDate, event.slug);
+    }
+  }
   return c.json({ deleted: true }, 200);
 });
 
@@ -1513,6 +1572,10 @@ adminRoutes.openapi(updateReceiptRoute, async (c) => {
     .returning();
 
   if (updated.length === 0) return c.json({ error: 'Receipt not found' }, 404);
+  const event = await db.query.events.findFirst({ where: eq(events.id, id) });
+  if (event?.editorialState === 'published') {
+    await purgeEventAndEditionPaths(event.id, event.editionDate, event.slug);
+  }
   return c.json(serializeReceipt(updated[0]!), 200);
 });
 
@@ -1534,7 +1597,16 @@ const deleteReceiptRoute = createRoute({
 
 adminRoutes.openapi(deleteReceiptRoute, async (c) => {
   const { id, receiptId } = c.req.valid('param');
-  await db.delete(receipts).where(and(eq(receipts.id, receiptId), eq(receipts.eventId, id)));
+  const [receipt] = await db
+    .delete(receipts)
+    .where(and(eq(receipts.id, receiptId), eq(receipts.eventId, id)))
+    .returning({ id: receipts.id });
+  if (receipt) {
+    const event = await db.query.events.findFirst({ where: eq(events.id, id) });
+    if (event?.editorialState === 'published') {
+      await purgeEventAndEditionPaths(event.id, event.editionDate, event.slug);
+    }
+  }
   return c.json({ deleted: true }, 200);
 });
 

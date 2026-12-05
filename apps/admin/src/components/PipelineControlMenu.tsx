@@ -271,7 +271,7 @@ export function PipelineControlMenu({
           />
         </summary>
 
-        <div className="absolute right-0 z-30 mt-2 w-[min(24rem,calc(100vw-2rem))] space-y-4 rounded-2xl border border-line bg-surface p-4 shadow-xl">
+        <div className="absolute right-0 z-30 mt-2 max-h-[calc(100dvh-4rem)] w-[min(24rem,calc(100vw-2rem))] space-y-4 overflow-y-auto rounded-2xl border border-line bg-surface p-4 shadow-xl">
           {/* Critical Missing Keys Banner */}
           {telemetry && telemetry.critical_missing_keys.length > 0 && (
             <div className="rounded-xl border border-danger/35 bg-danger/10 p-3 text-xs text-danger space-y-1">

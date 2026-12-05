@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { config } from '../config.js';
 import type { LlmCandidateDraft, SignalSourceItem } from '../db/schema.js';
 import { CATEGORIES, HEAT_TIERS, toSlug, VERIFICATION_STATUSES } from '../lib/slug.js';
+import { getOpenRouterProviderRouting } from './openrouter-routing.js';
 import {
   parseTweetUrl,
   providerToPlatformFamily,
@@ -328,6 +329,7 @@ export async function clusterAndDraftSignals(ctx: DrafterContext): Promise<Draft
       },
       body: JSON.stringify({
         model: config.draftLlmModel,
+        provider: getOpenRouterProviderRouting(config.draftLlmModel),
         temperature: 0.2,
         response_format: { type: 'json_object' },
         messages: [

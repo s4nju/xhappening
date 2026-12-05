@@ -132,14 +132,13 @@ export function App() {
   }
 
   return (
-    <div className="min-h-dvh">
-      <header className="sticky top-0 z-30 border-b border-line bg-bg/85 backdrop-blur-md">
-        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-2 px-4 sm:px-6">
+    <div className="flex h-dvh flex-col overflow-hidden">
+      <header className="relative z-30 shrink-0 border-b border-line bg-bg">
+        <div className="flex min-h-12 items-center justify-between gap-2 px-3 py-1.5 sm:px-5">
           <div className="flex min-w-0 items-center gap-2.5">
-            <img src={brandMark} alt="" width="32" height="32" className="shrink-0" />
+            <img src={brandMark} alt="" width="28" height="28" className="shrink-0" />
             <div className="min-w-0">
               <p className="truncate font-display text-base leading-tight font-bold">Editorial desk</p>
-              <p className="hidden truncate text-xs text-secondary sm:block">What Happened on Twitter</p>
             </div>
           </div>
           <div className="flex shrink-0 items-center gap-1 sm:gap-3">
@@ -147,18 +146,27 @@ export function App() {
               href={PUBLIC_SITE_URL}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex h-9 items-center gap-1.5 rounded-full px-2 text-xs font-semibold text-accent hover:bg-accent/10 sm:text-sm"
+              aria-label="Public site"
+              className="inline-flex size-8 items-center justify-center gap-1.5 rounded-full text-xs font-semibold text-accent hover:bg-accent/10 sm:w-auto sm:px-2"
             >
-              Public site
+              <span className="hidden sm:inline">Public site</span>
               <ExternalLink aria-hidden="true" className="size-3.5" />
             </a>
-            <Button size="sm" variant="ghost" onClick={() => void handleLogout()}>
+            <Button size="sm" variant="ghost" aria-label="Log out" className="w-8 px-0 sm:w-auto sm:px-3" onClick={() => void handleLogout()}>
               <LogOut aria-hidden="true" className="size-3.5" />
-              Log out
+              <span className="hidden sm:inline">Log out</span>
             </Button>
+            <PipelineControlMenu
+              autopilotEnabled={autopilotEnabled}
+              lastSweepAt={lastSweepAt}
+              telemetry={pipelineTelemetry}
+              onToggleAutopilot={handleToggleAutopilot}
+              onNotify={notify}
+              onRefresh={loadSharedData}
+            />
           </div>
         </div>
-        <nav aria-label="Editorial sections" className="mx-auto max-w-6xl overflow-x-auto px-4 sm:px-6">
+        <nav aria-label="Editorial sections" className="overflow-x-auto px-2 sm:px-4">
           <div className="flex w-max gap-1 sm:gap-3">
             {sectionIds.map((id) => (
               <button
@@ -167,7 +175,7 @@ export function App() {
                 aria-current={activeTab === id ? 'page' : undefined}
                 onClick={() => setActiveTab(id)}
                 className={cn(
-                  'relative h-11 cursor-pointer px-3 text-sm whitespace-nowrap hover:bg-surface focus-visible:-outline-offset-2',
+                  'relative h-9 cursor-pointer px-3 text-sm whitespace-nowrap hover:bg-surface focus-visible:-outline-offset-2',
                   activeTab === id
                     ? 'font-semibold text-ink after:absolute after:inset-x-3 after:bottom-0 after:h-[3px] after:rounded-t-full after:bg-accent'
                     : 'text-secondary hover:text-ink',
@@ -180,22 +188,18 @@ export function App() {
         </nav>
       </header>
 
-      <main className="mx-auto w-full max-w-6xl px-4 pt-6 pb-12 sm:px-6 sm:pt-8">
-        <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-          <h1 className="text-2xl font-bold sm:text-3xl">{sections[activeTab]}</h1>
-          <PipelineControlMenu
-            autopilotEnabled={autopilotEnabled}
-            lastSweepAt={lastSweepAt}
-            telemetry={pipelineTelemetry}
-            onToggleAutopilot={handleToggleAutopilot}
-            onNotify={notify}
-            onRefresh={loadSharedData}
-          />
-        </div>
+      <main className={cn(
+        'min-h-0 min-w-0 flex-1 overflow-y-auto',
+        activeTab === 'triage' || activeTab === 'events' ? 'lg:overflow-hidden' : 'px-4 py-4 sm:px-6',
+      )}>
+        <h1 className={activeTab === 'triage' || activeTab === 'events' ? 'sr-only' : 'mb-4 text-2xl font-bold'}>
+          {sections[activeTab]}
+        </h1>
         {activeTab === 'triage' && (
           <TriageQueueTab
             stories={stories}
             events={recentEvents}
+            lastSweepAt={lastSweepAt}
             onNotify={notify}
             onDataChanged={() => void loadSharedData()}
           />

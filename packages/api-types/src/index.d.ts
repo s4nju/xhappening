@@ -773,6 +773,8 @@ export interface paths {
                 query?: {
                     status?: "pending" | "approved" | "dismissed" | "auto_published" | "all";
                     edition_date?: string;
+                    limit?: number;
+                    offset?: number | null;
                 };
                 header?: never;
                 path?: never;
@@ -788,6 +790,7 @@ export interface paths {
                     content: {
                         "application/json": {
                             candidates: components["schemas"]["IngestionCandidate"][];
+                            next_offset: number | null;
                         };
                     };
                 };
@@ -1301,6 +1304,7 @@ export interface paths {
                     editorial_state?: components["schemas"]["EditorialState"];
                     category?: components["schemas"]["Category"];
                     limit?: number;
+                    offset?: number | null;
                 };
                 header?: never;
                 path?: never;
@@ -1316,6 +1320,7 @@ export interface paths {
                     content: {
                         "application/json": {
                             events: components["schemas"]["EventListItem"][];
+                            next_offset: number | null;
                         };
                     };
                 };
@@ -1676,7 +1681,45 @@ export interface paths {
         };
         options?: never;
         head?: never;
-        patch?: never;
+        /** Edit a Same-Day Update */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                    updateId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        summary: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Update edited */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["EventUpdate"];
+                    };
+                };
+                /** @description Update not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
         trace?: never;
     };
     "/admin/events/{id}/receipts": {

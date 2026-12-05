@@ -1,5 +1,6 @@
 import type { z } from 'zod';
 import { config } from '../../config.js';
+import { getOpenRouterProviderRouting } from '../openrouter-routing.js';
 import {
   canSpendProviderBudget,
   PipelineBudgetCapError,
@@ -197,6 +198,7 @@ async function executeOpenRouterChat(params: {
 
   const requestBody: Record<string, unknown> = {
     model: params.spec.model,
+    provider: getOpenRouterProviderRouting(params.spec.model),
     temperature: params.spec.temperature,
     max_tokens: params.spec.maxOutputTokens,
     usage: { include: true },

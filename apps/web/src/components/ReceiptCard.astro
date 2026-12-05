@@ -1,5 +1,6 @@
 ---
 import ProfileAvatar from '@/components/ProfileAvatar.astro';
+import { articleStyles } from '@/lib/article-styles';
 import type { Receipt } from '@/lib/api';
 import {
   formatCompactNumber,
@@ -168,7 +169,7 @@ const copyQuotePayload = `“${receipt.content_snapshot.trim()}” — ${receipt
       {/* Tweet Body */}
       <p
         class:list={[
-          'text-[15px] leading-[1.5] text-ink whitespace-pre-line break-words',
+          articleStyles.receiptText,
           isCompact ? 'line-clamp-4 mb-2.5' : 'sm:text-[15.5px] mb-3',
         ]}
       >

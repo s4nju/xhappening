@@ -7,12 +7,16 @@
 @import "@fontsource/inter/700.css";
 @import "@fontsource/jetbrains-mono/400.css";
 
+@source "../../web/src/lib/article-styles.ts";
+
 @theme {
   --color-bg: #000000;
   --color-surface: #16181c;
+  --color-surface-subtle: #202327;
   --color-surface-hover: #202327;
   --color-line: #2f3336;
   --color-ink: #e7e9ea;
+  --color-muted: #71767b;
   --color-secondary: #8b9096;
   --color-accent: #1d9bf0;
   --color-accent-hover: #38aaf7;

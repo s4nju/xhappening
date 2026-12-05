@@ -3,6 +3,7 @@ import ProfileAvatar from '@/components/ProfileAvatar.astro';
 import EventSidebar from '@/components/EventSidebar.astro';
 import ReceiptCard from '@/components/ReceiptCard.astro';
 import BaseLayout from '@/layouts/BaseLayout.astro';
+import { articleReadTime, articleStyles } from '@/lib/article-styles';
 import { fetchEventBySlug, getSiteUrl } from '@/lib/api';
 import {
   CATEGORY_MAP,
@@ -32,27 +33,7 @@ const primaryHandle = primaryEntity?.x_handle
     : `@${primaryEntity.x_handle}`
   : null;
 
-const estimatedReadSeconds = event
-  ? Math.max(
-      25,
-      Math.round(
-        [
-          event.headline,
-          ...event.tldr_bullets,
-          event.origin_summary,
-          event.discourse_summary,
-          ...event.receipts.map((r) => r.content_snapshot),
-        ]
-          .join(' ')
-          .trim()
-          .split(/\s+/).length / 3.8,
-      ),
-    )
-  : 0;
-const readTimeLabel =
-  estimatedReadSeconds < 60
-    ? `${estimatedReadSeconds}s read`
-    : `${Math.max(1, Math.round(estimatedReadSeconds / 60))} min read`;
+const readTimeLabel = event ? articleReadTime(event) : '';
 
 const aggregatedMetrics = event
   ? event.receipts.reduce(
@@ -235,7 +216,7 @@ const jsonLd = event
           </div>
 
           {/* High-Impact X Article Headline */}
-          <h1 class="event-headline mt-4 font-display text-[26px] sm:text-[32px] font-bold leading-[1.18] tracking-[-0.025em] text-ink">
+          <h1 class:list={['event-headline mt-4', articleStyles.headline]}>
             {event.headline}
           </h1>
 
@@ -433,13 +414,13 @@ const jsonLd = event
           {/* Quick Summary / Key Takeaways */}
           {event.tldr_bullets.length > 0 && (
             <section aria-label="Quick summary" class="space-y-3">
-              <div class="text-xs font-semibold uppercase tracking-wider text-muted font-mono-meta">
+              <div class={articleStyles.sectionLabel}>
                 Quick summary
               </div>
-              <ol class="space-y-3 border-l-2 border-accent/80 pl-4">
+              <ol class={articleStyles.summary}>
                 {event.tldr_bullets.map((bullet, idx) => (
-                  <li class="flex items-start gap-2.5 text-[15px] sm:text-[16px] text-ink leading-[1.6]">
-                    <span class="text-sm font-mono-meta text-muted select-none mt-0.5 shrink-0">
+                  <li class={articleStyles.bullet}>
+                    <span class={articleStyles.bulletNumber}>
                       {idx + 1}.
                     </span>
                     <span>{bullet}</span>
@@ -451,11 +432,11 @@ const jsonLd = event
 
           {/* Background Context ("Previously") when continuing an earlier story */}
           {event.background_context && (
-            <section class="space-y-2 rounded-xl border border-line bg-surface-subtle/40 px-4 py-3.5">
-              <div class="text-xs font-semibold uppercase tracking-wider text-muted font-mono-meta">
+            <section class:list={['space-y-2', articleStyles.context]}>
+              <div class={articleStyles.sectionLabel}>
                 Previously
               </div>
-              <p class="text-[14px] sm:text-[15px] text-ink/90 leading-[1.6] whitespace-pre-line">
+              <p class={articleStyles.contextText}>
                 {event.background_context}
               </p>
             </section>
@@ -464,10 +445,10 @@ const jsonLd = event
           {/* Background / How It Started */}
           {event.origin_summary && (
             <section class="space-y-2.5">
-              <h2 class="font-display text-lg sm:text-[21px] font-bold leading-snug text-ink">
+              <h2 class={articleStyles.sectionTitle}>
                 How it started
               </h2>
-              <p class="text-[15px] sm:text-[16px] text-ink/90 leading-[1.65] whitespace-pre-line">
+              <p class={articleStyles.prose}>
                 {event.origin_summary}
               </p>
             </section>
@@ -476,10 +457,10 @@ const jsonLd = event
           {/* Public Responses */}
           {event.discourse_summary && (
             <section class="space-y-2.5">
-              <h2 class="font-display text-lg sm:text-[21px] font-bold leading-snug text-ink">
+              <h2 class={articleStyles.sectionTitle}>
                 Responses
               </h2>
-              <p class="text-[15px] sm:text-[16px] text-ink/90 leading-[1.65] whitespace-pre-line">
+              <p class={articleStyles.prose}>
                 {event.discourse_summary}
               </p>
             </section>
@@ -492,11 +473,11 @@ const jsonLd = event
             <h2 class="font-display text-lg sm:text-xl font-bold text-ink mb-4">
               Later updates
             </h2>
-            <ol class="relative border-l-2 border-line ml-1.5 space-y-5">
+            <ol class={articleStyles.updates}>
               {event.updates.map((upd) => (
                 <li class="pl-5 relative">
                   <span
-                    class="absolute -left-[6px] top-1.5 h-2.5 w-2.5 rounded-full bg-accent border-2 border-bg"
+                    class={articleStyles.updateDot}
                     aria-hidden="true"
                   />
                   <div class="text-xs font-medium text-muted tabular-nums mb-1">
