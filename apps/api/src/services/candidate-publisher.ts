@@ -667,7 +667,7 @@ export async function publishCandidateTransaction(
       '/rss.xml',
       `/day/${txResult.eventEditionDate}`,
       `/event/${txResult.eventSlug}`,
-      `/category/${txResult.eventCategory}`,
+      `/category/${txResult.eventCategory.replace(/_/g, '-')}`,
       ...txResult.entitySlugs.map((s) => `/who/${s}`),
       ...(txResult.storyArcSlug ? [`/story/${txResult.storyArcSlug}`] : []),
       ...txResult.purgeSlugs,

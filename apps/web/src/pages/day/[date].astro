@@ -13,69 +13,93 @@ if (!isValidDate) {
 }
 
 const edition = await fetchEditionByDate(date);
-if (!edition) {
+const displayDate = formatDisplayDate(date);
+const todayDate = getTodayEditionDate();
+const isEmptyPastEdition = Boolean(edition && edition.events.length === 0 && date < todayDate);
+const hasValidEdition = Boolean(edition && !isEmptyPastEdition);
+
+if (!hasValidEdition) {
   Astro.response.status = 404;
 }
 
-const displayDate = formatDisplayDate(date);
-const todayDate = getTodayEditionDate();
 const siteUrl = getSiteUrl();
-const jsonLd = edition
-  ? [
-      {
-        '@context': 'https://schema.org',
-        '@type': 'BreadcrumbList',
-        itemListElement: [
-          { '@type': 'ListItem', position: 1, name: 'Home', item: siteUrl },
-          { '@type': 'ListItem', position: 2, name: displayDate, item: `${siteUrl}/day/${date}` },
-        ],
-      },
-      ...(edition.events.length > 0
-        ? [
-            {
-              '@context': 'https://schema.org',
-              '@type': 'ItemList',
-              name: `What Happened on Twitter on ${displayDate}`,
-              itemListElement: edition.events.slice(0, 15).map((ev, index) => ({
-                '@type': 'ListItem',
-                position: index + 1,
-                name: ev.headline,
-                url: `${siteUrl}/event/${ev.slug}`,
-              })),
-            },
-          ]
-        : []),
-    ]
-  : null;
+const dayDescription =
+  hasValidEdition && edition
+    ? edition.headline_summary ||
+      (edition.events.length > 0
+        ? `${displayDate} on Twitter/X: ${edition.events
+            .slice(0, 2)
+            .map((ev) => ev.headline)
+            .join(' • ')}`
+        : `The hottest controversies, viral stories, and key Twitter/X posts from ${displayDate}.`)
+    : `No published Twitter/X roundup for ${displayDate}.`;
+const jsonLd =
+  hasValidEdition && edition
+    ? [
+        {
+          '@context': 'https://schema.org',
+          '@type': 'CollectionPage',
+          name: `What Happened on Twitter on ${displayDate}`,
+          description: dayDescription,
+          url: `${siteUrl}/day/${date}`,
+        },
+        {
+          '@context': 'https://schema.org',
+          '@type': 'BreadcrumbList',
+          itemListElement: [
+            { '@type': 'ListItem', position: 1, name: 'Home', item: siteUrl },
+            { '@type': 'ListItem', position: 2, name: 'Archive', item: `${siteUrl}/archive` },
+            { '@type': 'ListItem', position: 3, name: displayDate, item: `${siteUrl}/day/${date}` },
+          ],
+        },
+        ...(edition.events.length > 0
+          ? [
+              {
+                '@context': 'https://schema.org',
+                '@type': 'ItemList',
+                name: `What Happened on Twitter on ${displayDate}`,
+                itemListElement: edition.events.slice(0, 15).map((ev, index) => ({
+                  '@type': 'ListItem',
+                  position: index + 1,
+                  name: ev.headline,
+                  url: `${siteUrl}/event/${ev.slug}`,
+                })),
+              },
+            ]
+          : []),
+      ]
+    : null;
 ---
 
 <BaseLayout
-  title={`What Happened on Twitter on ${displayDate}`}
-  description={
-    edition?.headline_summary ||
-    `The hottest controversies, viral stories, and key Twitter/X posts from ${displayDate}.`
-  }
+  title={hasValidEdition ? `What Happened on Twitter on ${displayDate}` : `No Roundup for ${displayDate}`}
+  description={dayDescription}
   canonicalPath={`/day/${date}`}
-  ogImageUrl={edition?.og_image_url ?? null}
-  noindex={!edition}
+  ogImageUrl={hasValidEdition ? (edition?.og_image_url ?? null) : null}
+  noindex={!hasValidEdition}
   editionDate={date}
   topicDate={date}
-  searchInSidebar={Boolean(edition)}
+  searchInSidebar={hasValidEdition}
   showLiveStatus
-  lastSweepAt={edition?.last_sweep_at ?? null}
-  calendarInEdition={Boolean(edition)}
-  isAutopilotEdition={edition?.is_autopilot_edition ?? false}
+  lastSweepAt={hasValidEdition ? (edition?.last_sweep_at ?? null) : null}
+  calendarInEdition={hasValidEdition}
+  isAutopilotEdition={hasValidEdition ? (edition?.is_autopilot_edition ?? false) : false}
   jsonLd={jsonLd}
 >
-  {edition ? (
+  {hasValidEdition && edition ? (
     <EditionView edition={edition} todayDate={todayDate} homeFeed />
   ) : (
     <section class="card-surface rounded-2xl p-10 text-center space-y-3 max-w-lg mx-auto my-8">
       <h1 class="font-display text-2xl font-bold text-ink">No roundup for {displayDate}</h1>
-      <p class="text-sm text-secondary">We don’t have stories for this date.</p>
-      <a href="/" class="inline-block text-sm font-medium text-accent-text hover:underline">
-        Back to today →
-      </a>
+      <p class="text-sm text-secondary">We don’t have published stories for this date.</p>
+      <div class="flex items-center justify-center gap-4 pt-1 text-sm font-medium">
+        <a href="/" class="text-accent-text hover:underline">
+          Back to today →
+        </a>
+        <a href="/archive" class="text-secondary hover:text-ink hover:underline">
+          Browse archive
+        </a>
+      </div>
     </section>
   )}
 </BaseLayout>

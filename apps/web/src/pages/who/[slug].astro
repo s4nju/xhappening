@@ -13,6 +13,7 @@ import {
   ENTITY_TYPE_LABELS,
   formatDisplayDate,
   formatShortDate,
+  getCategoryUrlSlug,
 } from '@/lib/constants';
 
 const { slug } = Astro.params;
@@ -129,6 +130,13 @@ const jsonLd = entity
       },
     ]
   : null;
+const whoDescription = entity
+  ? entity.short_bio && entity.short_bio.trim().length >= 80
+    ? entity.short_bio
+    : entity.short_bio
+      ? `${entity.name}${displayHandle ? ` (${displayHandle})` : ''} — ${entity.short_bio.trim().replace(/\.$/, '')}. Latest Twitter/X viral stories, quotes, and timeline on XHappening.`
+      : `What happened with ${entity.name}${displayHandle ? ` (${displayHandle})` : ''} on Twitter/X? Viral stories, quotes, and timeline.`
+  : 'Profile not found.';
 ---
 
 <BaseLayout
@@ -137,12 +145,7 @@ const jsonLd = entity
       ? `${entity.name}${displayHandle ? ` (${displayHandle})` : ''} — Latest X News & Stories`
       : 'Profile Not Found'
   }
-  description={
-    entity
-      ? entity.short_bio ||
-        `What happened with ${entity.name}${displayHandle ? ` (${displayHandle})` : ''} on Twitter/X? Viral stories, quotes, and timeline.`
-      : 'Profile not found.'
-  }
+  description={whoDescription}
   canonicalPath={entity ? `/who/${entity.slug}` : Astro.url.pathname}
   ogType={entity ? 'profile' : 'website'}
   ogImageUrl={entity?.avatar_url ?? null}
@@ -313,7 +316,7 @@ const jsonLd = entity
                       <>
                         {idx > 0 && <span aria-hidden="true">·</span>}
                         <a
-                          href={`/category/${cat.slug}`}
+                          href={`/category/${getCategoryUrlSlug(cat.slug)}`}
                           class="hover:text-ink hover:underline transition-colors"
                         >
                           {cat.label}

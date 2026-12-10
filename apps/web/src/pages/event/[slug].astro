@@ -10,6 +10,7 @@ import {
   formatCompactNumber,
   formatDisplayDate,
   formatTimeET,
+  getCategoryUrlSlug,
 } from '@/lib/constants';
 
 const { slug } = Astro.params;
@@ -104,14 +105,26 @@ const entityTags = event
     )
   : [];
 
+const datePublished = event ? event.published_at || event.updated_at : undefined;
+const publishedMs = datePublished ? Date.parse(datePublished) : NaN;
+const updatedMs = event?.updated_at ? Date.parse(event.updated_at) : NaN;
+// Only emit dateModified when updated_at is substantively after datePublished (never earlier)
+const dateModified =
+  event &&
+  Number.isFinite(publishedMs) &&
+  Number.isFinite(updatedMs) &&
+  updatedMs > publishedMs + 60_000
+    ? event.updated_at
+    : undefined;
+
 const jsonLd = event
   ? [
       {
         '@context': 'https://schema.org',
         '@type': 'NewsArticle',
         headline: event.headline,
-        datePublished: event.published_at || event.updated_at,
-        dateModified: event.updated_at,
+        datePublished,
+        ...(dateModified ? { dateModified } : {}),
         description: articleDescription,
         articleSection: categoryInfo?.label ?? event.category,
         keywords: entityTags.join(', '),
@@ -144,7 +157,9 @@ const jsonLd = event
           url: siteUrl,
           logo: {
             '@type': 'ImageObject',
-            url: `${siteUrl}/favicon.svg`,
+            url: `${siteUrl}/og-default.png`,
+            width: 1200,
+            height: 630,
           },
         },
         about: event.entities.slice(0, 6).map((ent) => ({
@@ -165,7 +180,7 @@ const jsonLd = event
             '@type': 'ListItem',
             position: 2,
             name: categoryInfo?.label ?? event.category,
-            item: `${siteUrl}/category/${event.category}`,
+            item: `${siteUrl}/category/${getCategoryUrlSlug(event.category)}`,
           },
           { '@type': 'ListItem', position: 3, name: event.headline, item: canonicalUrl },
         ],
@@ -211,8 +226,8 @@ const jsonLd = event
   ogType={event ? 'article' : 'website'}
   ogImageUrl={event?.og_image_url ?? null}
   ogImageAlt={event ? event.headline : undefined}
-  publishedTime={event?.published_at ?? event?.updated_at ?? null}
-  modifiedTime={event?.updated_at ?? null}
+  publishedTime={datePublished ?? null}
+  modifiedTime={dateModified ?? null}
   articleSection={categoryInfo?.label ?? null}
   articleTags={entityTags}
   noindex={!event}
@@ -260,7 +275,7 @@ const jsonLd = event
                 <a href="/" class="hover:text-ink transition-colors">Home</a>
                 <span aria-hidden="true">/</span>
                 <a
-                  href={`/category/${event.category}`}
+                  href={`/category/${getCategoryUrlSlug(event.category)}`}
                   class="hover:text-ink transition-colors"
                 >
                   {categoryInfo?.shortLabel}
@@ -326,7 +341,7 @@ const jsonLd = event
             ) : (
               <div class="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs sm:text-sm text-secondary">
                 <a
-                  href={`/category/${event.category}`}
+                  href={`/category/${getCategoryUrlSlug(event.category)}`}
                   class="font-semibold text-ink hover:underline"
                 >
                   {categoryInfo?.label}
@@ -355,6 +370,17 @@ const jsonLd = event
                   {heatBadge.label}
                 </span>
               )}
+              <span class="text-xs text-muted">
+                By{' '}
+                <a
+                  href="/about"
+                  rel="author"
+                  class="font-medium text-secondary hover:text-ink hover:underline transition-colors"
+                >
+                  XHappening Editorial Desk
+                </a>
+              </span>
+              <span class="text-muted text-xs" aria-hidden="true">·</span>
               <span class="text-xs text-muted font-mono-meta">{readTimeLabel}</span>
             </div>
           </div>
@@ -767,7 +793,7 @@ const jsonLd = event
                 More viral stories
               </h2>
               <a
-                href={`/category/${event.category}`}
+                href={`/category/${getCategoryUrlSlug(event.category)}`}
                 class="text-xs font-semibold text-accent-text hover:underline"
               >
                 All {categoryInfo?.shortLabel} →

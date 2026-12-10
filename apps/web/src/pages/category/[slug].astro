@@ -1,11 +1,17 @@
 ---
 import HomeEdition from '@/components/HomeEdition.astro';
-import { getCategorySlug } from '@/lib/constants';
+import { getCategorySlug, getCategoryUrlSlug } from '@/lib/constants';
 import { isValidIsoDate } from '@/lib/dates';
 
-const category = getCategorySlug(Astro.params.slug);
+const rawSlug = Astro.params.slug;
+const category = getCategorySlug(rawSlug);
 if (!category) {
   return new Response('Unknown topic', { status: 404 });
+}
+
+const canonicalSlug = getCategoryUrlSlug(category);
+if (rawSlug !== canonicalSlug) {
+  return Astro.redirect(`/category/${canonicalSlug}${Astro.url.search}`, 301);
 }
 
 const date = Astro.url.searchParams.get('date') ?? undefined;

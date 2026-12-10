@@ -9,6 +9,8 @@ import WireEventRow from './WireEventRow.astro';
 interface Props {
   edition: DailyEditionPayload;
   category?: CategorySlug;
+  isHomepage?: boolean;
+  showEventDate?: boolean;
   homeFeed?: boolean;
   displayDate?: string;
   todayDate?: string;
@@ -20,6 +22,8 @@ interface Props {
 const {
   edition,
   category,
+  isHomepage = false,
+  showEventDate = false,
   homeFeed = false,
   displayDate,
   todayDate,
@@ -66,9 +70,34 @@ const primaryDisplayDate = formatDisplayDate(headingDate);
                 {sectionLabel}
               </div>
             )}
-            <h1 class="font-display text-2xl sm:text-3xl font-bold text-ink">
-              <time datetime={headingDate}>{primaryDisplayDate}</time>
-            </h1>
+            {isHomepage ? (
+              <>
+                <h1 class="font-display text-xl sm:text-2xl font-bold tracking-tight text-ink">
+                  What Happened on Twitter Today
+                </h1>
+                <div class="mt-0.5 text-xs sm:text-sm font-medium text-secondary tabular-nums">
+                  <time datetime={headingDate}>{primaryDisplayDate}</time>
+                </div>
+              </>
+            ) : category ? (
+              <>
+                <h1 class="font-display text-xl sm:text-2xl font-bold tracking-tight text-ink">
+                  {CATEGORY_MAP[category]?.label ?? category}
+                </h1>
+                <div class="mt-0.5 text-xs sm:text-sm font-medium text-secondary tabular-nums">
+                  {showEventDate ? (
+                    'Latest published coverage'
+                  ) : (
+                    <time datetime={headingDate}>{primaryDisplayDate}</time>
+                  )}
+                </div>
+              </>
+            ) : (
+              <h1 class="font-display text-2xl sm:text-3xl font-bold text-ink">
+                <span class="sr-only">What Happened on Twitter on </span>
+                <time datetime={headingDate}>{primaryDisplayDate}</time>
+              </h1>
+            )}
           </div>
 
           <div class="ml-auto">
@@ -84,7 +113,13 @@ const primaryDisplayDate = formatDisplayDate(headingDate);
 
         <section aria-label={`Stories for ${headingDate}`}>
           {edition.events.length > 0 ? (
-            edition.events.map((event) => <WireEventRow event={event} categoryDate={todayDate ? headingDate : undefined} />)
+            edition.events.map((event) => (
+              <WireEventRow
+                event={event}
+                categoryDate={todayDate ? headingDate : undefined}
+                showDate={showEventDate}
+              />
+            ))
           ) : (
             <div class="p-8 text-center space-y-2.5">
               <p class="text-sm text-secondary">

@@ -1,3 +1,149 @@
 ---
-return Astro.redirect('/', 301);
+import ActiveSagasSidebar from '@/components/ActiveSagasSidebar.astro';
+import BaseLayout from '@/layouts/BaseLayout.astro';
+import { fetchArchiveDates, fetchStories, getSiteUrl } from '@/lib/api';
+import { CATEGORIES, formatDisplayDate } from '@/lib/constants';
+
+const [dates, allStories] = await Promise.all([fetchArchiveDates(), fetchStories()]);
+const publishedDates = dates
+  .filter((d) => d.story_count > 0)
+  .sort((a, b) => b.edition_date.localeCompare(a.edition_date));
+
+const activeSagas = allStories
+  .filter((s) => s.status !== 'resolved' && s.event_count > 0)
+  .slice(0, 6);
+
+const siteUrl = getSiteUrl();
+const description =
+  'Browse every daily edition of What Happened on Twitter Today?—searchable archive of viral X stories, timelines, and saved posts.';
+
+const jsonLd = [
+  {
+    '@context': 'https://schema.org',
+    '@type': 'CollectionPage',
+    name: 'Daily Archive — What Happened on Twitter Today?',
+    description,
+    url: `${siteUrl}/archive`,
+  },
+  {
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: [
+      { '@type': 'ListItem', position: 1, name: 'Home', item: siteUrl },
+      { '@type': 'ListItem', position: 2, name: 'Archive', item: `${siteUrl}/archive` },
+    ],
+  },
+  ...(publishedDates.length > 0
+    ? [
+        {
+          '@context': 'https://schema.org',
+          '@type': 'ItemList',
+          name: 'Daily Twitter/X Roundup Editions',
+          itemListElement: publishedDates.slice(0, 50).map((d, index) => ({
+            '@type': 'ListItem',
+            position: index + 1,
+            name: `What Happened on Twitter on ${formatDisplayDate(d.edition_date)}`,
+            url: `${siteUrl}/day/${d.edition_date}`,
+          })),
+        },
+      ]
+    : []),
+];
 ---
+
+<BaseLayout
+  title="Daily Archive — Past Twitter/X Roundups"
+  description={description}
+  canonicalPath="/archive"
+  hideCategories={true}
+  searchInSidebar={true}
+  calendarInEdition={true}
+  jsonLd={jsonLd}
+>
+  <div data-topic-layout class="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
+    <section class="story-feed lg:col-span-8 min-w-0" aria-label="Daily archive">
+      <div class="flex items-center justify-between gap-2 border-b border-line px-3.5 py-3 sm:gap-4 sm:px-4">
+        <div class="flex items-center gap-2 min-w-0">
+          <a
+            href="/"
+            aria-label="Back to today’s roundup"
+            title="Back to today’s roundup"
+            class="size-8 -ml-1.5 rounded-full hover:bg-surface-hover text-ink inline-flex items-center justify-center shrink-0 pressable lg:size-9"
+          >
+            <svg
+              class="size-4 lg:size-[18px]"
+              fill="none"
+              viewBox="0 0 24 24"
+              stroke="currentColor"
+              stroke-width="2"
+              aria-hidden="true"
+            >
+              <path stroke-linecap="round" stroke-linejoin="round" d="M10.5 19.5 3 12m0 0 7.5-7.5M3 12h18" />
+            </svg>
+          </a>
+          <div class="font-display text-base sm:text-lg font-bold leading-tight text-ink truncate">
+            Archive
+          </div>
+        </div>
+        <span class="text-xs text-muted font-mono-meta tabular-nums">
+          {publishedDates.length} {publishedDates.length === 1 ? 'edition' : 'editions'}
+        </span>
+      </div>
+
+      <header class="border-b border-line px-4 sm:px-6 py-5 space-y-2">
+        <h1 class="font-display text-2xl sm:text-[28px] font-bold leading-tight tracking-[-0.02em] text-ink">
+          Daily Twitter/X Roundup Archive
+        </h1>
+        <p class="text-sm sm:text-[15px] text-secondary leading-relaxed">
+          Every published daily edition of viral stories, controversies, and archived posts from X.
+        </p>
+
+        <nav aria-label="Browse by topic" class="flex flex-wrap gap-1.5 pt-2">
+          {CATEGORIES.map((cat) => (
+            <a
+              href={`/category/${cat.urlSlug}`}
+              class="rounded-full border border-line px-3 py-1 text-xs font-medium text-secondary hover:text-ink hover:border-[var(--border-hover)] transition-colors"
+            >
+              {cat.label}
+            </a>
+          ))}
+        </nav>
+      </header>
+
+      {publishedDates.length > 0 ? (
+        <ol class="divide-y divide-line">
+          {publishedDates.map((d) => (
+            <li>
+              <a
+                href={`/day/${d.edition_date}`}
+                class="group block px-4 sm:px-6 py-4 hover:bg-surface-hover/60 transition-colors"
+              >
+                <div class="flex items-baseline justify-between gap-3">
+                  <h2 class="font-display text-base sm:text-lg font-bold text-ink group-hover:text-accent-text transition-colors tabular-nums">
+                    <time datetime={d.edition_date}>{formatDisplayDate(d.edition_date)}</time>
+                  </h2>
+                  <span class="text-xs text-muted font-mono-meta tabular-nums shrink-0">
+                    {d.story_count} {d.story_count === 1 ? 'story' : 'stories'}
+                  </span>
+                </div>
+                {d.headline_summary && (
+                  <p class="mt-1 text-sm text-secondary line-clamp-2 leading-relaxed">
+                    {d.headline_summary}
+                  </p>
+                )}
+              </a>
+            </li>
+          ))}
+        </ol>
+      ) : (
+        <div class="px-6 py-12 text-center text-sm text-secondary">
+          No archived editions published yet.
+        </div>
+      )}
+    </section>
+
+    <div class="lg:col-span-4 lg:sticky lg:top-22 lg:mt-4">
+      <ActiveSagasSidebar activeSagas={activeSagas} />
+    </div>
+  </div>
+</BaseLayout>

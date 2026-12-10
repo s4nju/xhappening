@@ -34,13 +34,19 @@ export const GET: APIRoute = async () => {
     priority: '1.0',
   });
   entries.push({
+    loc: `${siteUrl}/archive`,
+    lastmod: latestUpdate,
+    changefreq: 'daily',
+    priority: '0.7',
+  });
+  entries.push({
     loc: `${siteUrl}/about`,
     changefreq: 'monthly',
     priority: '0.4',
   });
   for (const c of CATEGORIES) {
     entries.push({
-      loc: `${siteUrl}/category/${c.slug}`,
+      loc: `${siteUrl}/category/${c.urlSlug}`,
       lastmod: latestUpdate,
       changefreq: 'hourly',
       priority: '0.8',

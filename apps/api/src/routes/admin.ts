@@ -119,7 +119,7 @@ async function purgeEventAndEditionPaths(eventId: string, editionDate: string, e
     if (arc) paths.push(`/story/${arc.slug}`);
   }
   if (eventRow) {
-    paths.push(`/category/${eventRow.category}`);
+    paths.push(`/category/${eventRow.category.replace(/_/g, '-')}`);
   }
 
   return purgeCloudflareCache(paths);

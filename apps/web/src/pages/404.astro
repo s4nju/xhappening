@@ -1,0 +1,51 @@
+---
+import BaseLayout from '@/layouts/BaseLayout.astro';
+import { CATEGORIES } from '@/lib/constants';
+
+Astro.response.status = 404;
+---
+
+<BaseLayout
+  title="Page Not Found"
+  description="The page you are looking for could not be found on XHappening."
+  noindex={true}
+  hideCategories={true}
+>
+  <section class="card-surface rounded-2xl p-8 sm:p-10 text-center space-y-4 max-w-lg mx-auto my-10">
+    <div class="text-xs font-mono-meta uppercase tracking-wider text-accent-text font-semibold">
+      404
+    </div>
+    <h1 class="font-display text-2xl sm:text-3xl font-bold text-ink">
+      Page not found
+    </h1>
+    <p class="text-sm sm:text-[15px] text-secondary leading-relaxed">
+      This link may be outdated or the story doesn’t exist. Head back to today’s roundup or browse the archive.
+    </p>
+
+    <div class="flex flex-wrap items-center justify-center gap-2.5 pt-2">
+      <a
+        href="/"
+        class="inline-flex items-center rounded-full bg-accent-text text-white dark:bg-accent dark:text-black hover:opacity-90 px-4 py-2 text-sm font-bold transition-opacity pressable"
+      >
+        Today’s roundup
+      </a>
+      <a
+        href="/archive"
+        class="inline-flex items-center rounded-full border border-line bg-bg hover:bg-surface-hover px-4 py-2 text-sm font-semibold text-ink transition-colors pressable"
+      >
+        Browse archive
+      </a>
+    </div>
+
+    <div class="pt-4 border-t border-line flex flex-wrap justify-center gap-1.5">
+      {CATEGORIES.map((cat) => (
+        <a
+          href={`/category/${cat.urlSlug}`}
+          class="rounded-full border border-line px-2.5 py-1 text-xs text-secondary hover:text-ink transition-colors"
+        >
+          {cat.shortLabel}
+        </a>
+      ))}
+    </div>
+  </section>
+</BaseLayout>

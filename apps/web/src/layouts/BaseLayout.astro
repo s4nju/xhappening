@@ -53,6 +53,8 @@ const {
 
 const siteUrl = getSiteUrl();
 const canonicalUrl = `${siteUrl}${canonicalPath.startsWith('/') ? canonicalPath : `/${canonicalPath}`}`;
+const resolvedOgImageUrl = ogImageUrl || `${siteUrl}/og-default.png`;
+const isDefaultOgImage = !ogImageUrl;
 
 // Keep SERP <title> compact so front-loaded headlines never get truncated by a verbose brand suffix
 const fullTitle =
@@ -77,7 +79,7 @@ const jsonLdList = Array.isArray(jsonLd) ? jsonLd : jsonLd ? [jsonLd] : [];
     <title>{fullTitle}</title>
     <meta name="description" content={cleanDescription} />
     <meta name="robots" content={robotsContent} />
-    <link rel="canonical" href={canonicalUrl} />
+    {!noindex && <link rel="canonical" href={canonicalUrl} />}
     <link
       rel="alternate"
       type="application/rss+xml"
@@ -92,14 +94,13 @@ const jsonLdList = Array.isArray(jsonLd) ? jsonLd : jsonLd ? [jsonLd] : [];
     <meta property="og:title" content={title} />
     <meta property="og:description" content={cleanDescription} />
     <meta property="og:url" content={canonicalUrl} />
-    {ogImageUrl && (
-      <>
-        <meta property="og:image" content={ogImageUrl} />
-        <meta property="og:image:width" content="1200" />
-        <meta property="og:image:height" content="630" />
-        <meta property="og:image:alt" content={ogImageAlt || title} />
-      </>
-    )}
+    <meta property="og:image" content={resolvedOgImageUrl} />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta
+      property="og:image:alt"
+      content={ogImageAlt || (isDefaultOgImage ? 'What Happened on Twitter Today? — XHappening' : title)}
+    />
     {ogType === 'article' && publishedTime && (
       <meta property="article:published_time" content={publishedTime} />
     )}
@@ -113,15 +114,14 @@ const jsonLdList = Array.isArray(jsonLd) ? jsonLd : jsonLd ? [jsonLd] : [];
       articleTags.slice(0, 6).map((tag) => <meta property="article:tag" content={tag} />)}
 
     {/* Twitter / X Card */}
-    <meta name="twitter:card" content={ogImageUrl ? 'summary_large_image' : 'summary'} />
+    <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content={title} />
     <meta name="twitter:description" content={cleanDescription} />
-    {ogImageUrl && (
-      <>
-        <meta name="twitter:image" content={ogImageUrl} />
-        <meta name="twitter:image:alt" content={ogImageAlt || title} />
-      </>
-    )}
+    <meta name="twitter:image" content={resolvedOgImageUrl} />
+    <meta
+      name="twitter:image:alt"
+      content={ogImageAlt || (isDefaultOgImage ? 'What Happened on Twitter Today? — XHappening' : title)}
+    />
 
     {jsonLdList.map((schema) => (
       <script is:inline type="application/ld+json" set:html={JSON.stringify(schema)} />

@@ -1,21 +1,26 @@
 export const CATEGORIES = [
-  { slug: 'news_politics', label: 'News & Politics', shortLabel: 'News' },
-  { slug: 'pop_culture', label: 'Pop Culture', shortLabel: 'Pop Culture' },
-  { slug: 'tech_ai', label: 'Tech & AI', shortLabel: 'Tech & AI' },
-  { slug: 'creators_drama', label: 'Creators & Media', shortLabel: 'Creators' },
-  { slug: 'sports', label: 'Sports', shortLabel: 'Sports' },
-  { slug: 'business_crypto', label: 'Business & Crypto', shortLabel: 'Business' },
-  { slug: 'memes_viral', label: 'Internet Culture', shortLabel: 'Culture' },
+  { slug: 'news_politics', urlSlug: 'news-politics', label: 'News & Politics', shortLabel: 'News' },
+  { slug: 'pop_culture', urlSlug: 'pop-culture', label: 'Pop Culture', shortLabel: 'Pop Culture' },
+  { slug: 'tech_ai', urlSlug: 'tech-ai', label: 'Tech & AI', shortLabel: 'Tech & AI' },
+  { slug: 'creators_drama', urlSlug: 'creators-drama', label: 'Creators & Media', shortLabel: 'Creators' },
+  { slug: 'sports', urlSlug: 'sports', label: 'Sports', shortLabel: 'Sports' },
+  { slug: 'business_crypto', urlSlug: 'business-crypto', label: 'Business & Crypto', shortLabel: 'Business' },
+  { slug: 'memes_viral', urlSlug: 'memes-viral', label: 'Internet Culture', shortLabel: 'Culture' },
 ] as const;
 
 export type CategorySlug = (typeof CATEGORIES)[number]['slug'];
 
 export function getCategorySlug(value: string | null | undefined): CategorySlug | undefined {
-  return CATEGORIES.find((category) => category.slug === value)?.slug;
+  if (!value) return undefined;
+  return CATEGORIES.find((category) => category.slug === value || category.urlSlug === value)?.slug;
+}
+
+export function getCategoryUrlSlug(value: string): string {
+  return CATEGORIES.find((category) => category.slug === value || category.urlSlug === value)?.urlSlug ?? value.replace(/_/g, '-');
 }
 
 export function getEditionHref(date?: string | null, category?: CategorySlug | null): string {
-  if (category) return `/category/${category}${date ? `?date=${date}` : ''}`;
+  if (category) return `/category/${getCategoryUrlSlug(category)}${date ? `?date=${date}` : ''}`;
   return date ? `/day/${date}` : '/';
 }
 

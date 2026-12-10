@@ -1,8 +1,14 @@
 ---
 import EditionView from '@/components/EditionView.astro';
 import BaseLayout from '@/layouts/BaseLayout.astro';
-import { fetchEditionByDate, fetchTodayEdition, getSiteUrl } from '@/lib/api';
-import { CATEGORY_MAP, formatDisplayDate, getEditionHref, type CategorySlug } from '@/lib/constants';
+import { fetchCategoryFeed, fetchEditionByDate, fetchTodayEdition, getSiteUrl } from '@/lib/api';
+import {
+  CATEGORY_MAP,
+  formatDisplayDate,
+  getCategoryUrlSlug,
+  getEditionHref,
+  type CategorySlug,
+} from '@/lib/constants';
 import { getTodayEditionDate } from '@/lib/dates';
 
 interface Props {
@@ -18,9 +24,24 @@ const isEarlyEdition = Boolean(data?.is_early_edition);
 const hasStoriesToday = (primaryEdition?.events.length ?? 0) > 0;
 const shouldCarryOverFallback = !hasStoriesToday && Boolean(fallbackEdition);
 
-const headerEdition = hasStoriesToday
+let headerEdition = hasStoriesToday
   ? primaryEdition
   : fallbackEdition ?? primaryEdition;
+
+let isCategoryLatestFallback = false;
+if (category && !date && (headerEdition?.events.length ?? 0) === 0) {
+  const categoryFeed = await fetchCategoryFeed(category, 20, 0);
+  if (categoryFeed && categoryFeed.events.length > 0 && headerEdition) {
+    isCategoryLatestFallback = true;
+    headerEdition = {
+      ...headerEdition,
+      edition_date: categoryFeed.events[0]?.edition_date ?? headerEdition.edition_date,
+      events: categoryFeed.events,
+      prev_date: null,
+      next_date: null,
+    };
+  }
+}
 
 const displayDate = date ?? data?.today_date_et ?? headerEdition?.edition_date ?? null;
 const categoryLabel = category ? CATEGORY_MAP[category]?.label : undefined;
@@ -50,28 +71,53 @@ const itemListSchema =
 
 const jsonLd: Array<Record<string, unknown>> = [];
 if (!category && !date) {
-  jsonLd.push({
-    '@context': 'https://schema.org',
-    '@type': 'WebSite',
-    name: 'XHappening',
-    alternateName: 'What Happened on Twitter Today?',
-    url: siteUrl,
-    description,
-  });
-} else if (categoryLabel) {
-  jsonLd.push({
-    '@context': 'https://schema.org',
-    '@type': 'BreadcrumbList',
-    itemListElement: [
-      { '@type': 'ListItem', position: 1, name: 'Home', item: siteUrl },
-      {
-        '@type': 'ListItem',
-        position: 2,
-        name: categoryLabel,
-        item: `${siteUrl}/category/${category}`,
+  jsonLd.push(
+    {
+      '@context': 'https://schema.org',
+      '@type': 'WebSite',
+      name: 'XHappening',
+      alternateName: 'What Happened on Twitter Today?',
+      url: siteUrl,
+      description,
+    },
+    {
+      '@context': 'https://schema.org',
+      '@type': 'Organization',
+      name: 'XHappening',
+      alternateName: 'What Happened on Twitter Today?',
+      url: siteUrl,
+      logo: {
+        '@type': 'ImageObject',
+        url: `${siteUrl}/og-default.png`,
+        width: 1200,
+        height: 630,
       },
-    ],
-  });
+    },
+  );
+} else if (category && categoryLabel) {
+  const categoryUrl = `${siteUrl}/category/${getCategoryUrlSlug(category)}`;
+  jsonLd.push(
+    {
+      '@context': 'https://schema.org',
+      '@type': 'CollectionPage',
+      name: `${categoryLabel} — Viral Stories on X`,
+      description,
+      url: categoryUrl,
+    },
+    {
+      '@context': 'https://schema.org',
+      '@type': 'BreadcrumbList',
+      itemListElement: [
+        { '@type': 'ListItem', position: 1, name: 'Home', item: siteUrl },
+        {
+          '@type': 'ListItem',
+          position: 2,
+          name: categoryLabel,
+          item: categoryUrl,
+        },
+      ],
+    },
+  );
 }
 if (itemListSchema) {
   jsonLd.push(itemListSchema);
@@ -85,7 +131,8 @@ if (itemListSchema) {
       : 'What Happened on Twitter Today? | XHappening'
   }
   description={description}
-  canonicalPath={getEditionHref(date, category)}
+  canonicalPath={category ? `/category/${getCategoryUrlSlug(category)}` : getEditionHref(date)}
+  noindex={Boolean(category && date)}
   activeCategory={category}
   topicDate={date}
   ogImageUrl={headerEdition?.og_image_url ?? null}
@@ -108,13 +155,16 @@ if (itemListSchema) {
     <EditionView
       edition={headerEdition}
       category={category}
+      isHomepage={!category && !date}
+      showEventDate={isCategoryLatestFallback}
       homeFeed
-      displayDate={shouldCarryOverFallback ? data?.today_date_et : undefined}
+      displayDate={shouldCarryOverFallback && !isCategoryLatestFallback ? data?.today_date_et : undefined}
       todayDate={date ? getTodayEditionDate() : undefined}
       sectionLabel={hasStoriesToday && isEarlyEdition && fallbackEdition && data
         ? `Today so far · ${formatDisplayDate(data.today_date_et)}`
         : undefined}
       secondaryEdition={hasStoriesToday && isEarlyEdition ? fallbackEdition : null}
+      enableInfiniteScroll={!isCategoryLatestFallback}
     />
   )}
 </BaseLayout>
