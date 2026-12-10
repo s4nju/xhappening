@@ -200,6 +200,7 @@ const d = PROFILE_DEFAULTS[activeProfile];
 export const MODEL_FALLBACK_PRICING_PER_1M: Record<string, { input: number; output: number }> = {
   'openai/gpt-6.2': { input: 0.6, output: 2.4 },
   'openai/gpt-6.2-mini': { input: 0.25, output: 1.0 },
+  'openai/gpt-6.1-terra': { input: 1.0, output: 5.0 },
   'openai/gpt-4.1': { input: 2.0, output: 8.0 },
   'deepseek/deepseek-v4.1-flash': { input: 0.12, output: 0.6 },
   'deepseek/deepseek-v3.2': { input: 0.28, output: 0.85 },

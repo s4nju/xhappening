@@ -50,7 +50,10 @@ const {
         </>
       )}
 
-      <SearchTrigger placement={searchInSidebar ? 'mobile-header' : 'header'} />
+      <SearchTrigger
+        placement={searchInSidebar ? 'mobile-header' : 'header'}
+        class="order-last md:order-none"
+      />
 
       {/* Primary CTA: Submit a tweet / thread */}
       <button

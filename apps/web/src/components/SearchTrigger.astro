@@ -1,9 +1,10 @@
 ---
 interface Props {
   placement?: 'header' | 'mobile-header' | 'sidebar';
+  class?: string;
 }
 
-const { placement = 'header' } = Astro.props;
+const { placement = 'header', class: className } = Astro.props;
 const inSidebar = placement === 'sidebar';
 ---
 
@@ -17,6 +18,7 @@ const inSidebar = placement === 'sidebar';
     'items-center gap-2 rounded-full border border-line bg-surface-subtle/60 text-secondary hover:bg-surface-hover hover:text-ink hover:border-[var(--border-hover)] cursor-pointer pressable',
     inSidebar ? 'hidden lg:flex w-full h-11 px-4 text-sm' : 'inline-flex h-9 px-2.5 sm:px-3 text-xs font-medium',
     placement === 'mobile-header' && 'lg:hidden',
+    className,
   ]}
 >
   <svg class="h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
