@@ -2,12 +2,16 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { dedupAndRankSignals } from '../drafter.js';
 import { parseWebSearchProvider } from '../editorial/editorial-config.js';
+import { runDeterministicAudit } from '../editorial/fact-checker.js';
+import { computeClusterPotencyScore } from '../editorial/triage-clusterer.js';
+import type { EditorialDraftOutput, EvidenceDossier } from '../editorial/types.js';
 import { searchWebNewsWithFallback } from '../editorial/web-search.js';
 import { isDuplicateCluster, passesAutopilotSafetyGates } from '../orchestrator.js';
-import { parseFeedItems } from '../providers/trends-rss.js';
+import { parseApproxTraffic, parseFeedItems } from '../providers/trends-rss.js';
 import { extractTweetUrls, parseTweetUrl, type RawSignal } from '../providers/types.js';
 import { normalizeTimeEt } from '../state.js';
 import { isAllowedTweetMediaUrl, mirrorReceiptMediaToR2 } from '../x-hydrator.js';
+import { sortEventsForWire } from '../../services/queries.js';
 
 describe('Tweet URL parsing & extraction', () => {
   it('parses standard, /i/status/, and /i/web/status/ URLs cleanly', () => {
@@ -428,5 +432,243 @@ describe('Editorial web news search (Octen AI primary + TinyFish fallback)', () 
     assert.equal(results.length, 1);
     assert.equal(results[0]?.title, 'Fallback RSS Headline');
     assert.equal(results[0]?.metadataOnly, true);
+  });
+});
+
+describe('Viral discovery, potency gating, front-loaded headlines & heat ranking', () => {
+  it('parses Google Trends <ht:approx_traffic> and embedded news items cleanly', () => {
+    assert.equal(parseApproxTraffic('500K+'), 500_000);
+    assert.equal(parseApproxTraffic('2M+'), 2_000_000);
+    assert.equal(parseApproxTraffic('50,000+'), 50_000);
+    assert.equal(parseApproxTraffic('invalid'), undefined);
+
+    const trendsXml = `<?xml version="1.0" encoding="UTF-8"?>
+      <rss version="2.0" xmlns:ht="https://trends.google.com/trending/rss">
+        <channel>
+          <item>
+            <title>OpenAI Voice Lawsuit</title>
+            <ht:approx_traffic>500K+</ht:approx_traffic>
+            <link>https://trends.google.com/trending?geo=US</link>
+            <ht:news_item>
+              <ht:news_item_title>OpenAI faces new voice licensing lawsuit</ht:news_item_title>
+              <ht:news_item_url>https://example.com/openai-lawsuit</ht:news_item_url>
+            </ht:news_item>
+          </item>
+        </channel>
+      </rss>`;
+    const items = parseFeedItems(trendsXml);
+    assert.equal(items.length, 1);
+    assert.equal(items[0]?.approxTraffic, 500_000);
+    assert.equal(items[0]?.newsItemUrl, 'https://example.com/openai-lawsuit');
+    assert.equal(items[0]?.newsItemTitle, 'OpenAI faces new voice licensing lawsuit');
+  });
+
+  it('ranks controversial high-velocity X & high-traffic Trends above corroboration-only RSS', () => {
+    const signals: RawSignal[] = [
+      {
+        provider: 'rss',
+        platformFamily: 'rss',
+        externalId: 'rss-routine-1',
+        title: 'Routine Municipal Budget Meeting Concludes Without Changes',
+        summary: '[World Wire] Officials held a scheduled quarterly budget review.',
+        url: 'https://example.com/routine-budget',
+        candidateTweetUrls: [],
+        isCorroborationOnly: true,
+        detectedAt: new Date().toISOString(),
+      },
+      {
+        provider: 'twitterapi_io',
+        platformFamily: 'x',
+        externalId: 'tio-viral-ratio',
+        title: '@techceo: We are adding ads to paid pro accounts starting Monday',
+        summary: 'Huge ratio on X over surprise paid tier ads',
+        url: 'https://x.com/techceo/status/2000000001',
+        candidateTweetUrls: ['https://x.com/techceo/status/2000000001'],
+        engagementMetric: 85_000,
+        replyToLikeRatio: 0.65,
+        engagementVelocity: 35_000,
+        detectedAt: new Date().toISOString(),
+      },
+      {
+        provider: 'google_trends',
+        platformFamily: 'google_trends',
+        externalId: 'gt-surge-1',
+        title: 'Google Trends US (500K+): TechCEO Subscription Backlash',
+        summary: '[Search spike 500K+] Massive search surge over subscription backlash',
+        url: 'https://trends.google.com/trending?geo=US',
+        candidateTweetUrls: [],
+        engagementMetric: 500_000,
+        searchTrafficVolume: 500_000,
+        detectedAt: new Date().toISOString(),
+      },
+    ];
+
+    const ranked = dedupAndRankSignals(signals, 10);
+    assert.equal(ranked[2]?.externalId, 'rss-routine-1');
+    assert.ok(ranked[0]?.externalId === 'tio-viral-ratio' || ranked[0]?.externalId === 'gt-surge-1');
+  });
+
+  it('computes composite cluster potency score separating viral surges from routine updates', () => {
+    const hotScore = computeClusterPotencyScore({
+      newsworthinessScore: 0.85,
+      viralityScore: 0.9,
+      controversyScore: 0.85,
+      searchDemandScore: 0.88,
+      sourceCount: 2,
+      hasGoogleTrendsMatch: true,
+    });
+    const lukewarmScore = computeClusterPotencyScore({
+      newsworthinessScore: 0.55,
+      viralityScore: 0.3,
+      controversyScore: 0.2,
+      searchDemandScore: 0.25,
+      sourceCount: 1,
+      hasGoogleTrendsMatch: false,
+    });
+    assert.ok(hotScore >= 0.85);
+    assert.ok(lukewarmScore < 0.5);
+  });
+
+  it('flags weak headline openers & overly long titles in deterministic audit while passing front-loaded factual titles', () => {
+    const dossier: EvidenceDossier = {
+      nonce: 'abc123',
+      editionDate: '2026-12-10',
+      tweets: [
+        {
+          id: 'E1',
+          receipt: {
+            platform: 'x',
+            external_post_id: '3000000001',
+            conversation_id: '3000000001',
+            author_handle: '@acmecorp',
+            author_name: 'Acme Corp',
+            content_snapshot: 'Starting Monday we are cancelling free API access for all third-party apps.',
+            quoted_handle: null,
+            quoted_snapshot: null,
+            media_url: null,
+            source_url: 'https://x.com/acmecorp/status/3000000001',
+            engagement_snapshot: { likes: 12000, reposts: 4500, replies: 9800 },
+            is_deleted: false,
+            posted_at: '2026-12-10T14:00:00.000Z',
+          },
+          inReplyToStatusId: null,
+          conversationId: '3000000001',
+          expandedUrls: [],
+          mediaTypes: [],
+          photoUrls: [],
+          hasVideo: false,
+          lang: 'en',
+          authorBio: 'Official Acme Corp account',
+          authorFollowers: 500000,
+          authorVerifiedType: 'gold',
+          authorCreatedAt: '2015-01-01T00:00:00.000Z',
+          parodyOrSatire: false,
+          parodyReason: null,
+        },
+      ],
+      webArticles: [],
+      historical: [],
+      discoveryLeads: [],
+      observedFetchableUrls: new Set(),
+    };
+
+    const continuity = {
+      action: 'net_new_standalone' as const,
+      matched_event_id: null,
+      matched_story_arc_id: null,
+      related_prior_event_ids: [],
+      related_event_ids: [],
+      proposed_arc_title: null,
+      proposed_arc_summary: null,
+      prior_event_ids_to_backlink: [],
+      continuity_confidence: 1,
+      continuity_rationale: 'Standalone',
+    };
+
+    const weakDraft: EditorialDraftOutput = {
+      headline:
+        'Users on X react to a new announcement from a major software company about changing its API pricing tiers starting next week',
+      headline_candidates: [],
+      slug_suggestion: 'users-react-api',
+      category: 'tech_ai',
+      verification_status: 'confirmed_news',
+      heat_tier: 'blowing_up',
+      tldr_bullets: [
+        'Acme Corp cancelled free API access for third-party apps.',
+        'Developers flooded replies criticizing the short notice.',
+      ],
+      background_context: null,
+      origin_summary:
+        'On Dec. 10, @acmecorp announced it is cancelling free API access for third-party apps starting Monday.',
+      discourse_summary: 'Developers criticized the move while @acmecorp did not issue a follow-up.',
+      update_summary: null,
+      selected_receipt_ids: ['E1'],
+      entities: [
+        {
+          name: 'Acme Corp',
+          x_handle: '@acmecorp',
+          entity_type: 'brand',
+          role: 'primary',
+          short_bio_suggestion: null,
+        },
+      ],
+      claim_ledger: [],
+      safety_assessment: {
+        has_personal_allegation: false,
+        involves_minor: false,
+        involves_private_individual: false,
+        defamation_risk_level: 'none',
+        rationale: 'Corporate policy announcement.',
+      },
+    };
+
+    const weakAudit = runDeterministicAudit({ draft: weakDraft, dossier, continuity });
+    assert.ok(weakAudit.warnings.some((w) => w.includes('exceeds 78 chars')));
+    assert.ok(weakAudit.warnings.some((w) => w.includes('weak/filler phrase')));
+    assert.ok(weakAudit.warnings.some((w) => w.includes('buries the primary entity')));
+
+    const strongDraft: EditorialDraftOutput = {
+      ...weakDraft,
+      headline: 'Acme Corp cancels free API access for third-party apps',
+    };
+    const strongAudit = runDeterministicAudit({ draft: strongDraft, dossier, continuity });
+    assert.equal(
+      strongAudit.warnings.some(
+        (w) => w.includes('exceeds 78 chars') || w.includes('weak/filler') || w.includes('buries'),
+      ),
+      false,
+    );
+  });
+
+  it('sorts wire events by pinOrder first, then heat-weighted recency', () => {
+    const base = Date.parse('2026-12-10T15:00:00.000Z');
+    const sorted = sortEventsForWire([
+      {
+        id: 'simmering-newest',
+        pinOrder: null,
+        heatTier: 'simmering',
+        publishedAt: new Date(base + 30 * 60 * 1000),
+        createdAt: new Date(base + 30 * 60 * 1000),
+      },
+      {
+        id: 'all-timer-earlier',
+        pinOrder: null,
+        heatTier: 'all_timer',
+        publishedAt: new Date(base),
+        createdAt: new Date(base),
+      },
+      {
+        id: 'pinned-first',
+        pinOrder: 1,
+        heatTier: 'trending',
+        publishedAt: new Date(base - 60 * 60 * 1000),
+        createdAt: new Date(base - 60 * 60 * 1000),
+      },
+    ]);
+
+    assert.deepEqual(
+      sorted.map((item) => item.id),
+      ['pinned-first', 'all-timer-earlier', 'simmering-newest'],
+    );
   });
 });

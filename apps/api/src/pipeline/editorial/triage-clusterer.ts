@@ -24,6 +24,24 @@ const SeedClusterSchema = z.object({
     .max(1)
     .nullish()
     .transform((v) => v ?? 0.7),
+  virality_score: z
+    .number()
+    .min(0)
+    .max(1)
+    .nullish()
+    .transform((v) => v ?? 0.65),
+  controversy_score: z
+    .number()
+    .min(0)
+    .max(1)
+    .nullish()
+    .transform((v) => v ?? 0.5),
+  search_demand_score: z
+    .number()
+    .min(0)
+    .max(1)
+    .nullish()
+    .transform((v) => v ?? 0.6),
   signal_indices: z.array(z.number().int().nonnegative()).min(1),
   primary_entities: z
     .array(
@@ -70,24 +88,51 @@ export interface TriageContext {
   abortSignal?: AbortSignal;
 }
 
-function buildClusterSystemPrompt(maxOutputClusters: number): string {
-  return `You are the News Assignment Editor for xhappening.com ("What Happened on Twitter Today?").
-Your ONLY job in Stage 1 is to group raw X/Reddit/Trends/RSS signals into distinct, genuinely newsworthy Story Seeds so deep investigative reporters only spend budget on real stories.
+export function computeClusterPotencyScore(params: {
+  newsworthinessScore: number;
+  viralityScore: number;
+  controversyScore: number;
+  searchDemandScore: number;
+  sourceCount: number;
+  hasGoogleTrendsMatch?: boolean;
+}): number {
+  const base =
+    params.viralityScore * 0.35 +
+    params.searchDemandScore * 0.3 +
+    params.controversyScore * 0.2 +
+    params.newsworthinessScore * 0.15;
+  const multiPlatformBoost = params.sourceCount >= 2 ? 0.08 : 0;
+  const trendsBoost = params.hasGoogleTrendsMatch ? 0.07 : 0;
+  return Number(Math.min(1, base + multiPlatformBoost + trendsBoost).toFixed(3));
+}
 
-STRICT RULES:
-1. MERGE DUPLICATE ANGLES: Combine all signals describing the same underlying event, controversy, announcement, or meme into ONE cluster.
-2. HARD EXCLUSIONS (OMIT COMPLETELY): Do NOT include clusters for private non-public individuals / doxxing, minors, non-consensual content, generic crypto memecoin shills, giveaway spam, or routine SEO clickbait with no real X conversation. Omit excluded/low-value signals from the JSON entirely instead of outputting entries for them.
-3. DO NOT REPEAT COVERED TOPICS: Compare against today_existing_candidates. Omit topics already covered UNLESS the new signals represent a major escalation, official response, or substantial new development (at least 2 new primary tweets or major news outlet reporting).
-4. OUTPUT CAP & CONCISENESS: Return AT MOST ${maxOutputClusters} highest-impact non-excluded clusters, sorted by newsworthiness_score descending. Keep each cluster concise: max 3 primary_entities, max 3 representative seed_tweet_urls, and max 2 seed_article_urls (copied verbatim from signals — NEVER invent URLs).
-5. RANK ACCURATELY: Score newsworthiness_score (0.0–1.0) based on cultural/news impact, cross-platform corroboration, and X discourse significance.
+function buildClusterSystemPrompt(maxOutputClusters: number): string {
+  return `You are the Viral Assignment Editor for xhappening.com ("What Happened on Twitter Today?").
+Your ONLY job in Stage 1 is to filter raw X/Reddit/Trends/RSS signals down to ONLY HOT, CONTROVERSIAL, HIGH-VIRALITY, or HIGH-SEARCH-VOLUME Story Seeds. We do NOT cover routine world news or generic everyday updates.
+
+STRICT SELECTION & FILTERING RULES:
+1. HIGH-POTENCY FILTER ONLY (BE SELECTIVE — ZERO FILLER): Only select stories with strong potency to go viral OR generate surging Google Search queries ("what happened with X", "why is X trending"). Ideal stories: heated public controversies, major executive/brand reversals, creator/celebrity/tech clashes, viral leaks/exposés, massive quote-tweet ratios, shocking rulings/bans, or breakout memes dominating X.
+2. DROP ROUTINE / LOW-HEAT NEWS COMPLETELY: Do NOT output clusters for routine diplomatic/world-wire updates, mundane legislative procedures, standard sports game scores/recaps, minor software patch notes, ordinary PR announcements, generic celebrity promo, private non-public individuals/doxxing, minors, non-consensual content, crypto memecoin shills, giveaway spam, or SEO clickbait. Returning 1–2 explosive clusters is ALWAYS better than padding with boring stories.
+3. MERGE DUPLICATE ANGLES: Combine all signals describing the same underlying event, controversy, announcement, or meme into ONE cluster.
+4. DO NOT REPEAT COVERED TOPICS: Compare against today_existing_candidates. Omit topics already covered UNLESS the new signals represent a major escalation, official response, or substantial new development (at least 2 new primary tweets or major news outlet reporting).
+5. OUTPUT CAP & CONCISENESS: Return AT MOST ${maxOutputClusters} highest-potency non-excluded clusters, sorted by combined virality + search demand + controversy descending. Keep each cluster concise: max 3 primary_entities, max 3 representative seed_tweet_urls, and max 2 seed_article_urls (copied verbatim from signals — NEVER invent URLs).
+6. FRONT-LOADED WORKING HEADLINE: Start working_headline with the main famous entity or strongest factual conflict word (<= 75 chars).
+7. SCORE HONESTLY (0.0–1.0):
+   - virality_score: Speed and scale of X spread, quote-tweet activity, meme/share potential.
+   - controversy_score: Degree of public backlash, friction, polarized clash, scandal, or reversal.
+   - search_demand_score: Likelihood people Google this topic right now (household-name entity, Google Trends surge, viral mystery).
+   - newsworthiness_score: Cultural/news significance and factual verifiability.
 
 Return STRICT JSON:
 {
   "clusters": [
     {
-      "working_headline": "Clear factual topic title",
+      "working_headline": "Front-loaded factual topic title",
       "category": "news_politics | pop_culture | tech_ai | creators_drama | sports | business_crypto | memes_viral",
       "newsworthiness_score": 0.85,
+      "virality_score": 0.90,
+      "controversy_score": 0.82,
+      "search_demand_score": 0.88,
       "signal_indices": [0, 4],
       "primary_entities": [{ "name": "Entity Name", "x_handle": "@handle" }],
       "seed_tweet_urls": ["https://x.com/..."],
@@ -187,6 +232,10 @@ export async function triageAndClusterSignals(
       url: s.url,
       candidate_tweet_urls: s.candidateTweetUrls.slice(0, 4),
       engagement_metric: s.engagementMetric ?? null,
+      reply_to_like_ratio: s.replyToLikeRatio ?? null,
+      engagement_velocity_per_hr: s.engagementVelocity ?? null,
+      search_traffic_volume: s.searchTrafficVolume ?? null,
+      corroboration_only: Boolean(s.isCorroborationOnly),
     })),
   };
 
@@ -211,6 +260,24 @@ export async function triageAndClusterSignals(
       .map((i) => ranked[i])
       .filter((s): s is RawSignal => Boolean(s));
     if (matchedSignals.length === 0) continue;
+
+    // Never allow a cluster backed ONLY by corroboration-only mainstream RSS feeds without X/Trends/Reddit heat
+    const hasPrimaryViralSignal = matchedSignals.some((s) => !s.isCorroborationOnly);
+    if (!hasPrimaryViralSignal) continue;
+
+    const distinctFamilies = new Set(matchedSignals.map((s) => providerToPlatformFamily(s.provider)));
+    const hasGoogleTrendsMatch = distinctFamilies.has('google_trends');
+    const potencyScore = computeClusterPotencyScore({
+      newsworthinessScore: cluster.newsworthiness_score,
+      viralityScore: cluster.virality_score,
+      controversyScore: cluster.controversy_score,
+      searchDemandScore: cluster.search_demand_score,
+      sourceCount: Math.max(distinctFamilies.size, 1),
+      hasGoogleTrendsMatch,
+    });
+
+    // Hard publish-worthiness floor: drop lukewarm/routine stories instead of wasting desk budget
+    if (potencyScore < editorialConfig.limits.minTriagePotencyScore) continue;
 
     const tweetUrls = Array.from(
       new Set([
@@ -249,7 +316,6 @@ export async function triageAndClusterSignals(
     if (seenLocalHashes.has(clusterHash)) continue;
     seenLocalHashes.add(clusterHash);
 
-    const distinctFamilies = new Set(matchedSignals.map((s) => providerToPlatformFamily(s.provider)));
     const hasNewNewsSource = distinctFamilies.has('rss');
 
     // Check against still-pending candidates first (in-place refresh vs skip)
@@ -283,14 +349,14 @@ export async function triageAndClusterSignals(
       provider: s.provider,
       url: s.url,
       title: s.title,
-      score: cluster.newsworthiness_score,
+      score: potencyScore,
     }));
 
     seeds.push({
       clusterHash,
       workingHeadline: cluster.working_headline,
       category: cluster.category,
-      newsworthinessScore: cluster.newsworthiness_score,
+      newsworthinessScore: potencyScore,
       signalIndices: cluster.signal_indices,
       signalSources,
       sourceCount: Math.max(distinctFamilies.size, 1),
@@ -301,12 +367,8 @@ export async function triageAndClusterSignals(
     });
   }
 
-  // Sort by newsworthiness + cross-platform diversity and cap deep desk count
-  seeds.sort((a, b) => {
-    const scoreA = a.newsworthinessScore + (a.sourceCount >= 2 ? 0.12 : 0);
-    const scoreB = b.newsworthinessScore + (b.sourceCount >= 2 ? 0.12 : 0);
-    return scoreB - scoreA;
-  });
+  // Sort strictly by composite virality + controversy + search demand potency descending
+  seeds.sort((a, b) => b.newsworthinessScore - a.newsworthinessScore);
 
   return {
     seeds: seeds.slice(0, editorialConfig.limits.maxClustersPerSweep),

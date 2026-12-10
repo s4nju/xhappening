@@ -2,7 +2,7 @@ import fs from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { Resvg } from '@resvg/resvg-js';
 import satori, { type Font } from 'satori';
-import { CATEGORY_LABELS, type Category } from '../lib/slug.js';
+import { CATEGORY_LABELS, HEAT_TIER_LABELS, type Category, type HeatTier } from '../lib/slug.js';
 import { formatDisplayDateET } from '../lib/time.js';
 import { uploadBufferToR2 } from './r2.js';
 
@@ -73,14 +73,35 @@ async function renderCardToPng(tree: SatoriNode): Promise<Buffer> {
   return resvg.render().asPng();
 }
 
+const CATEGORY_ACCENT: Record<Category, string> = {
+  news_politics: '#F4212E',
+  pop_culture: '#F91880',
+  tech_ai: '#1D9BF0',
+  creators_drama: '#FF7A00',
+  sports: '#00BA7C',
+  business_crypto: '#FFD400',
+  memes_viral: '#A855F7',
+};
+
 export async function generateEventOgCard(params: {
   slug: string;
   editionDate: string;
   headline: string;
   category: Category;
   receiptCount: number;
+  heatTier?: HeatTier;
+  leadHandle?: string | null;
+  summary?: string | null;
 }): Promise<{ key: string; url: string; mocked: boolean } | null> {
   try {
+    const accent = CATEGORY_ACCENT[params.category] ?? '#1D9BF0';
+    const heatTier = params.heatTier ?? 'trending';
+    const showHotBadge = heatTier === 'all_timer' || heatTier === 'blowing_up';
+    const headlineText = params.headline.trim().slice(0, 110);
+    const headlineFontSize =
+      headlineText.length <= 54 ? 64 : headlineText.length <= 76 ? 56 : 48;
+    const summaryText = params.summary?.trim() ? params.summary.trim().slice(0, 128) : null;
+
     const tree = el(
       'div',
       {
@@ -89,10 +110,13 @@ export async function generateEventOgCard(params: {
         display: 'flex',
         flexDirection: 'column',
         justifyContent: 'space-between',
-        backgroundColor: '#0A0A0B',
+        backgroundColor: '#07080A',
         color: '#F4F4F5',
-        padding: 56,
-        border: '1px solid #26262C',
+        padding: 54,
+        borderTop: `8px solid ${accent}`,
+        borderRight: '1px solid #23262B',
+        borderBottom: '1px solid #23262B',
+        borderLeft: '1px solid #23262B',
         fontFamily: 'Inter',
       },
       [
@@ -103,43 +127,74 @@ export async function generateEventOgCard(params: {
             display: 'flex',
             justifyContent: 'space-between',
             alignItems: 'center',
-            borderBottom: '1px solid #26262C',
-            paddingBottom: 22,
+            borderBottom: '1px solid #23262B',
+            paddingBottom: 20,
             fontFamily: 'JetBrains Mono',
             fontSize: 18,
-            letterSpacing: '0.08em',
+            letterSpacing: '0.07em',
           },
           [
-            el('span', { color: '#F4F4F5' }, `EDITION ${formatDisplayDateET(params.editionDate)} (ET)`),
-            el('span', { color: '#9CA3AF' }, 'XHAPPENING.COM'),
+            el('div', { display: 'flex', alignItems: 'center', gap: 14 }, [
+              el(
+                'span',
+                {
+                  backgroundColor: accent,
+                  color: '#07080A',
+                  padding: '6px 14px',
+                  fontSize: 15,
+                  fontWeight: 700,
+                },
+                CATEGORY_LABELS[params.category].toUpperCase(),
+              ),
+              showHotBadge
+                ? el(
+                    'span',
+                    {
+                      border: `1px solid ${heatTier === 'all_timer' ? '#F4212E' : '#FF7A00'}`,
+                      backgroundColor:
+                        heatTier === 'all_timer'
+                          ? 'rgba(244, 33, 46, 0.16)'
+                          : 'rgba(255, 122, 0, 0.16)',
+                      color: heatTier === 'all_timer' ? '#FF5C66' : '#FF9447',
+                      padding: '6px 12px',
+                      fontSize: 15,
+                    },
+                    HEAT_TIER_LABELS[heatTier],
+                  )
+                : null,
+              params.leadHandle
+                ? el('span', { color: '#9CA3AF', fontSize: 16 }, params.leadHandle)
+                : null,
+            ]),
+            el('span', { color: '#D4D4D8' }, 'XHAPPENING.COM'),
           ],
         ),
 
-        // Center headline + category
-        el('div', { display: 'flex', flexDirection: 'column', gap: 24 }, [
-          el('div', { display: 'flex', gap: 12, fontFamily: 'JetBrains Mono', fontSize: 16 }, [
-            el(
-              'span',
-              {
-                border: '1px solid #26262C',
-                backgroundColor: '#111114',
-                color: '#F4F4F5',
-                padding: '6px 12px',
-              },
-              CATEGORY_LABELS[params.category].toUpperCase(),
-            ),
-          ]),
+        // Center front-loaded headline + optional sharp sub-hook
+        el('div', { display: 'flex', flexDirection: 'column', gap: 20 }, [
           el(
             'div',
             {
               fontFamily: 'Space Grotesk',
-              fontSize: 58,
-              lineHeight: 1.08,
+              fontSize: headlineFontSize,
+              lineHeight: 1.07,
               letterSpacing: '-0.03em',
-              color: '#F4F4F5',
+              color: '#FFFFFF',
             },
-            params.headline.slice(0, 120),
+            headlineText,
           ),
+          summaryText
+            ? el(
+                'div',
+                {
+                  fontFamily: 'Inter',
+                  fontSize: 23,
+                  lineHeight: 1.35,
+                  color: '#A1A1AA',
+                },
+                summaryText,
+              )
+            : null,
         ]),
 
         // Footer
@@ -149,18 +204,20 @@ export async function generateEventOgCard(params: {
             display: 'flex',
             justifyContent: 'space-between',
             alignItems: 'center',
-            borderTop: '1px solid #26262C',
-            paddingTop: 22,
+            borderTop: '1px solid #23262B',
+            paddingTop: 20,
             fontFamily: 'JetBrains Mono',
-            fontSize: 18,
+            fontSize: 17,
             color: '#9CA3AF',
           },
           [
-            el('span', {}, 'WHAT HAPPENED ON TWITTER TODAY?'),
+            el('span', { color: '#E4E4E7' }, `${formatDisplayDateET(params.editionDate)} (ET) · VIRAL BRIEF`),
             el(
               'span',
-              { color: '#E4E4E7' },
-              `${params.receiptCount} ARCHIVED POST${params.receiptCount === 1 ? '' : 'S'} ->`,
+              { color: accent },
+              params.receiptCount > 0
+                ? `${params.receiptCount} KEY POST${params.receiptCount === 1 ? '' : 'S'} ->`
+                : 'READ FULL STORY ->',
             ),
           ],
         ),

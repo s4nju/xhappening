@@ -100,31 +100,53 @@ const relatedStories = (
 
 const siteUrl = getSiteUrl();
 const jsonLd = entity
-  ? {
-      '@context': 'https://schema.org',
-      '@type': 'ProfilePage',
-      name: `${entity.name}${displayHandle ? ` (${displayHandle})` : ''}`,
-      url: `${siteUrl}/who/${entity.slug}`,
-      mainEntity: {
-        '@type': entity.entity_type === 'person' ? 'Person' : 'Thing',
-        name: entity.name,
-        description: entity.short_bio ?? undefined,
-        image: entity.avatar_url ?? undefined,
-        sameAs: xProfileUrl ? [xProfileUrl] : undefined,
+  ? [
+      {
+        '@context': 'https://schema.org',
+        '@type': 'ProfilePage',
+        name: `${entity.name}${displayHandle ? ` (${displayHandle})` : ''}`,
+        url: `${siteUrl}/who/${entity.slug}`,
+        mainEntity: {
+          '@type':
+            entity.entity_type === 'person'
+              ? 'Person'
+              : entity.entity_type === 'brand'
+                ? 'Organization'
+                : 'Thing',
+          name: entity.name,
+          description: entity.short_bio ?? undefined,
+          image: entity.avatar_url ?? undefined,
+          sameAs: xProfileUrl ? [xProfileUrl] : undefined,
+        },
       },
-    }
+      {
+        '@context': 'https://schema.org',
+        '@type': 'BreadcrumbList',
+        itemListElement: [
+          { '@type': 'ListItem', position: 1, name: 'Home', item: siteUrl },
+          { '@type': 'ListItem', position: 2, name: entity.name, item: `${siteUrl}/who/${entity.slug}` },
+        ],
+      },
+    ]
   : null;
 ---
 
 <BaseLayout
-  title={entity ? `${entity.name}${displayHandle ? ` (${displayHandle})` : ''}` : 'Profile Not Found'}
+  title={
+    entity
+      ? `${entity.name}${displayHandle ? ` (${displayHandle})` : ''} — Latest X News & Stories`
+      : 'Profile Not Found'
+  }
   description={
     entity
-      ? entity.short_bio || `Stories featuring ${entity.name} on Twitter/X.`
+      ? entity.short_bio ||
+        `What happened with ${entity.name}${displayHandle ? ` (${displayHandle})` : ''} on Twitter/X? Viral stories, quotes, and timeline.`
       : 'Profile not found.'
   }
   canonicalPath={entity ? `/who/${entity.slug}` : Astro.url.pathname}
+  ogType={entity ? 'profile' : 'website'}
   ogImageUrl={entity?.avatar_url ?? null}
+  noindex={!entity}
   hideCategories={true}
   editionDate={latestDate}
   searchInSidebar={Boolean(entity)}

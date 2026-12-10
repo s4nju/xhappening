@@ -162,3 +162,18 @@ export async function fetchCategoryFeed(
     return null;
   }
 }
+
+export type SitemapIndexResponse =
+  paths['/v1/sitemap/index']['get']['responses']['200']['content']['application/json'];
+
+export async function fetchSitemapIndex(): Promise<SitemapIndexResponse | null> {
+  try {
+    const client = createApiClient();
+    const { data, error } = await client.GET('/v1/sitemap/index');
+    if (error || !data) return null;
+    return data;
+  } catch (err) {
+    console.error('[api] fetchSitemapIndex failed:', err);
+    return null;
+  }
+}

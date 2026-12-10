@@ -25,24 +25,65 @@ const headerEdition = hasStoriesToday
 const displayDate = date ?? data?.today_date_et ?? headerEdition?.edition_date ?? null;
 const categoryLabel = category ? CATEGORY_MAP[category]?.label : undefined;
 const description = categoryLabel
-  ? `Catch up on ${categoryLabel} stories and original posts from Twitter/X.`
+  ? `Hottest ${categoryLabel} controversies, breakout viral stories, and key posts on Twitter/X today.`
   : headerEdition?.headline_summary ||
-    'Catch up on what everyone is talking about on Twitter/X today—clean summaries and original posts in under a minute.';
+    'The hottest controversies, viral stories, and breaking moments on Twitter/X today—sharp, verified explainers and original posts.';
 
 const siteUrl = getSiteUrl();
-const jsonLd = {
-  '@context': 'https://schema.org',
-  '@type': 'WebSite',
-  name: 'What Happened on Twitter Today?',
-  alternateName: 'xhappening.com',
-  url: siteUrl,
-  description:
-    'Catch up on what everyone is talking about on Twitter/X today—clean summaries and original posts in under a minute.',
-};
+const feedEvents = headerEdition?.events ?? [];
+const itemListSchema =
+  feedEvents.length > 0
+    ? {
+        '@context': 'https://schema.org',
+        '@type': 'ItemList',
+        name: categoryLabel
+          ? `Top ${categoryLabel} Stories on X`
+          : `Top Viral Stories on X — ${displayDate ? formatDisplayDate(displayDate) : 'Today'}`,
+        itemListElement: feedEvents.slice(0, 12).map((ev, index) => ({
+          '@type': 'ListItem',
+          position: index + 1,
+          name: ev.headline,
+          url: `${siteUrl}/event/${ev.slug}`,
+        })),
+      }
+    : null;
+
+const jsonLd: Array<Record<string, unknown>> = [];
+if (!category && !date) {
+  jsonLd.push({
+    '@context': 'https://schema.org',
+    '@type': 'WebSite',
+    name: 'XHappening',
+    alternateName: 'What Happened on Twitter Today?',
+    url: siteUrl,
+    description,
+  });
+} else if (categoryLabel) {
+  jsonLd.push({
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: [
+      { '@type': 'ListItem', position: 1, name: 'Home', item: siteUrl },
+      {
+        '@type': 'ListItem',
+        position: 2,
+        name: categoryLabel,
+        item: `${siteUrl}/category/${category}`,
+      },
+    ],
+  });
+}
+if (itemListSchema) {
+  jsonLd.push(itemListSchema);
+}
 ---
 
 <BaseLayout
-  title={categoryLabel ?? 'What Happened on Twitter Today?'}
+  title={
+    categoryLabel
+      ? `${categoryLabel} — Viral Stories on X`
+      : 'What Happened on Twitter Today? | XHappening'
+  }
   description={description}
   canonicalPath={getEditionHref(date, category)}
   activeCategory={category}
@@ -54,7 +95,7 @@ const jsonLd = {
   lastSweepAt={headerEdition?.last_sweep_at ?? null}
   calendarInEdition={Boolean(headerEdition)}
   isAutopilotEdition={headerEdition?.is_autopilot_edition ?? false}
-  jsonLd={category ? null : jsonLd}
+  jsonLd={jsonLd.length > 0 ? jsonLd : null}
 >
   {!headerEdition ? (
     <section class="card-surface rounded-2xl p-10 text-center space-y-3 max-w-lg mx-auto my-8">

@@ -40,6 +40,16 @@ export interface RawSignal {
   preHydratedReceipts?: HydratedReceiptDraft[];
   preEnrichedTweets?: EnrichedTweetEvidence[];
   engagementMetric?: number;
+  /** Controversy/ratio indicator: replies / max(likes, 1) on X or comments / max(score, 1) on Reddit */
+  replyToLikeRatio?: number;
+  /** Engagement velocity per hour since posted (measures breakout speed) */
+  engagementVelocity?: number;
+  /** Parsed search volume traffic (e.g. Google Trends <ht:approx_traffic>) */
+  searchTrafficVolume?: number;
+  /** Discussion volume (X replies or Reddit comment count) */
+  commentCount?: number;
+  /** Mainstream wire feeds used to corroborate hot X/Trends stories without triggering standalone routine wire posts */
+  isCorroborationOnly?: boolean;
   detectedAt: string;
 }
 

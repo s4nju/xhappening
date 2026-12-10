@@ -5,8 +5,10 @@ export const GET: APIRoute = async () => {
   const siteUrl = getSiteUrl();
   const body = `User-agent: *
 Allow: /
+Disallow: /partials/
 
 Sitemap: ${siteUrl}/sitemap.xml
+Sitemap: ${siteUrl}/news-sitemap.xml
 `;
   return new Response(body, {
     status: 200,

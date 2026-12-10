@@ -86,9 +86,38 @@ export function runDeterministicAudit(params: {
     .filter(Boolean)
     .join('\n');
 
-  // 1. Headline length & raw t.co link check
-  if (draft.headline.length > 98) {
-    warnings.push(`Headline exceeds 98 chars (${draft.headline.length}). Tighten under 92 chars.`);
+  // 1. Headline length, front-loaded hook check & raw t.co link check
+  if (draft.headline.length > 78) {
+    warnings.push(
+      `Headline exceeds 78 chars (${draft.headline.length}). Tighten to 48–68 chars for Google SERP/Discover and front-load the primary hook.`,
+    );
+  }
+  if (editorialConfig.guardrails.weakHeadlineOpenersRegex.test(draft.headline.trim())) {
+    warnings.push(
+      `Headline opens with a weak/filler phrase ("${draft.headline.slice(0, 28)}..."). Front-load the highest-value entity, figure, or factual action word in the first 1–3 words.`,
+    );
+  }
+  const primaryEntities = draft.entities.filter((e) => e.role === 'primary');
+  if (primaryEntities.length > 0) {
+    const openingSlice = draft.headline
+      .split(/\s+/)
+      .slice(0, 4)
+      .join(' ')
+      .toLowerCase();
+    const hasFrontLoadedEntity = primaryEntities.some((e) => {
+      const firstToken = e.name.trim().toLowerCase().split(/\s+/)[0] ?? '';
+      const handleNoAt = e.x_handle?.replace(/^@/, '').toLowerCase() ?? '';
+      return (
+        (firstToken.length >= 3 && openingSlice.includes(firstToken)) ||
+        (handleNoAt.length >= 3 && openingSlice.includes(handleNoAt))
+      );
+    });
+    const hasFrontLoadedNumber = /\d/.test(openingSlice);
+    if (!hasFrontLoadedEntity && !hasFrontLoadedNumber) {
+      warnings.push(
+        `Headline buries the primary entity (${primaryEntities[0]!.name}) past the opening words; front-load the main subject or concrete hook at the very start.`,
+      );
+    }
   }
   if (/https?:\/\/t\.co\//i.test(allProse)) {
     criticalErrors.push('Raw shortened t.co URL appeared in editorial prose.');

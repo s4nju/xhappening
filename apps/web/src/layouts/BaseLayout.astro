@@ -11,6 +11,13 @@ interface Props {
   description?: string;
   canonicalPath?: string;
   ogImageUrl?: string | null;
+  ogImageAlt?: string;
+  ogType?: 'website' | 'article' | 'profile';
+  publishedTime?: string | null;
+  modifiedTime?: string | null;
+  articleSection?: string | null;
+  articleTags?: string[];
+  noindex?: boolean;
   activeCategory?: string | null;
   topicDate?: string;
   editionDate?: string | null;
@@ -19,15 +26,22 @@ interface Props {
   lastSweepAt?: string | null;
   calendarInEdition?: boolean;
   isAutopilotEdition?: boolean;
-  jsonLd?: Record<string, unknown> | null;
+  jsonLd?: Record<string, unknown> | Array<Record<string, unknown>> | null;
   hideCategories?: boolean;
 }
 
 const {
   title,
-  description = 'Catch up on what everyone is talking about on Twitter/X today—clean summaries and original posts in under a minute.',
+  description = 'Catch up on the hottest controversies and breakout stories on Twitter/X today—sharp, verified explainers and original posts.',
   canonicalPath = Astro.url.pathname,
   ogImageUrl = null,
+  ogImageAlt,
+  ogType = 'website',
+  publishedTime = null,
+  modifiedTime = null,
+  articleSection = null,
+  articleTags = [],
+  noindex = false,
   activeCategory = null,
   topicDate,
   editionDate = null,
@@ -39,9 +53,19 @@ const {
 
 const siteUrl = getSiteUrl();
 const canonicalUrl = `${siteUrl}${canonicalPath.startsWith('/') ? canonicalPath : `/${canonicalPath}`}`;
-const fullTitle = title.includes('What Happened on Twitter')
-  ? title
-  : `${title} — What Happened on Twitter Today?`;
+
+// Keep SERP <title> compact so front-loaded headlines never get truncated by a verbose brand suffix
+const fullTitle =
+  title.includes('XHappening') || title.includes('What Happened on Twitter')
+    ? title
+    : `${title} | XHappening`;
+
+const cleanDescription = description.replace(/\s+/g, ' ').trim().slice(0, 160);
+const robotsContent = noindex
+  ? 'noindex, follow'
+  : 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1';
+
+const jsonLdList = Array.isArray(jsonLd) ? jsonLd : jsonLd ? [jsonLd] : [];
 ---
 
 <!doctype html>
@@ -51,26 +75,57 @@ const fullTitle = title.includes('What Happened on Twitter')
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <title>{fullTitle}</title>
-    <meta name="description" content={description} />
+    <meta name="description" content={cleanDescription} />
+    <meta name="robots" content={robotsContent} />
     <link rel="canonical" href={canonicalUrl} />
+    <link
+      rel="alternate"
+      type="application/rss+xml"
+      title="XHappening — Viral X Stories"
+      href={`${siteUrl}/rss.xml`}
+    />
 
     {/* Open Graph */}
-    <meta property="og:type" content="website" />
-    <meta property="og:site_name" content="What Happened on Twitter Today?" />
-    <meta property="og:title" content={fullTitle} />
-    <meta property="og:description" content={description} />
+    <meta property="og:type" content={ogType} />
+    <meta property="og:site_name" content="XHappening" />
+    <meta property="og:locale" content="en_US" />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={cleanDescription} />
     <meta property="og:url" content={canonicalUrl} />
-    {ogImageUrl && <meta property="og:image" content={ogImageUrl} />}
-
-    {/* Twitter Card */}
-    <meta name="twitter:card" content={ogImageUrl ? 'summary_large_image' : 'summary'} />
-    <meta name="twitter:title" content={fullTitle} />
-    <meta name="twitter:description" content={description} />
-    {ogImageUrl && <meta name="twitter:image" content={ogImageUrl} />}
-
-    {jsonLd && (
-      <script is:inline type="application/ld+json" set:html={JSON.stringify(jsonLd)} />
+    {ogImageUrl && (
+      <>
+        <meta property="og:image" content={ogImageUrl} />
+        <meta property="og:image:width" content="1200" />
+        <meta property="og:image:height" content="630" />
+        <meta property="og:image:alt" content={ogImageAlt || title} />
+      </>
     )}
+    {ogType === 'article' && publishedTime && (
+      <meta property="article:published_time" content={publishedTime} />
+    )}
+    {ogType === 'article' && modifiedTime && (
+      <meta property="article:modified_time" content={modifiedTime} />
+    )}
+    {ogType === 'article' && articleSection && (
+      <meta property="article:section" content={articleSection} />
+    )}
+    {ogType === 'article' &&
+      articleTags.slice(0, 6).map((tag) => <meta property="article:tag" content={tag} />)}
+
+    {/* Twitter / X Card */}
+    <meta name="twitter:card" content={ogImageUrl ? 'summary_large_image' : 'summary'} />
+    <meta name="twitter:title" content={title} />
+    <meta name="twitter:description" content={cleanDescription} />
+    {ogImageUrl && (
+      <>
+        <meta name="twitter:image" content={ogImageUrl} />
+        <meta name="twitter:image:alt" content={ogImageAlt || title} />
+      </>
+    )}
+
+    {jsonLdList.map((schema) => (
+      <script is:inline type="application/ld+json" set:html={JSON.stringify(schema)} />
+    ))}
   </head>
   <body class="bg-bg text-ink min-h-dvh flex flex-col">
     <a

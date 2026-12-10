@@ -82,13 +82,13 @@ const BEAT_ANCHOR_BATCHES: Array<{
     name: 'culture-creators-sports',
     categoryHint: 'pop_culture',
     query:
-      '(from:PopBase OR from:CultureCrave OR from:DiscussingFilm OR from:Dexerto OR from:ShamsCharania OR from:FabrizioRomano) min_faves:1000 -is:retweet within_time:3h',
+      '(from:PopBase OR from:CultureCrave OR from:DiscussingFilm OR from:Dexerto OR from:DramaAlert OR from:ShamsCharania OR from:FabrizioRomano) min_faves:2500 -is:retweet within_time:3h',
   },
   {
-    name: 'news-tech-business',
+    name: 'breaking-tech-markets',
     categoryHint: 'news_politics',
     query:
-      '(from:AP OR from:Reuters OR from:BNOFeed OR from:unusual_whales OR from:WatcherGuru) min_faves:1000 -is:retweet within_time:3h',
+      '(from:BNOFeed OR from:unusual_whales OR from:WatcherGuru OR from:DiscloseTV OR from:KobeissiLetter OR from:techcrunch) (min_faves:2500 OR min_replies:350) -is:retweet within_time:3h',
   },
 ];
 
@@ -208,7 +208,16 @@ function tweetToRawSignal(
   const likes = receipt.engagement_snapshot?.likes ?? 0;
   const reposts = receipt.engagement_snapshot?.reposts ?? 0;
   const replies = receipt.engagement_snapshot?.replies ?? 0;
-  const engagementMetric = likes + reposts * 3 + replies * 4;
+  const bookmarks = receipt.engagement_snapshot?.bookmarks ?? 0;
+  const views = receipt.engagement_snapshot?.views ?? 0;
+  const engagementMetric =
+    likes + reposts * 3 + replies * 5 + bookmarks * 2 + Math.floor(views / 1000);
+  const replyToLikeRatio = Number((replies / Math.max(likes, 1)).toFixed(3));
+  const postedMs = receipt.posted_at ? Date.parse(receipt.posted_at) : Number.NaN;
+  const ageHours = Number.isNaN(postedMs)
+    ? 2
+    : Math.max(0.5, (Date.now() - postedMs) / (60 * 60 * 1000));
+  const engagementVelocity = Math.round(engagementMetric / ageHours);
 
   const cleanText = receipt.content_snapshot.replace(/\s+/g, ' ').trim();
   const quotedPart = receipt.quoted_snapshot
@@ -224,12 +233,15 @@ function tweetToRawSignal(
     externalId: `tio-${receipt.external_post_id}`,
     categoryHint,
     title: `${receipt.author_handle}: ${cleanText.slice(0, 140)}`,
-    summary: `${cleanText.slice(0, 260)}${quotedPart} (likes=${likes}, reposts=${reposts}, replies=${replies})`,
+    summary: `${cleanText.slice(0, 260)}${quotedPart} (likes=${likes}, reposts=${reposts}, replies=${replies}, ratio=${replyToLikeRatio}, vel=${engagementVelocity}/h)`,
     url: receipt.source_url,
     candidateTweetUrls: candidateUrls,
     preHydratedReceipts: [receipt],
     preEnrichedTweets: [enriched],
     engagementMetric,
+    replyToLikeRatio,
+    engagementVelocity,
+    commentCount: replies,
     detectedAt: receipt.posted_at ?? new Date().toISOString(),
   };
 }
@@ -360,16 +372,16 @@ export class TwitterApiIoProvider implements SignalProvider {
       // 1. US Top 15 Trends (clamped)
       const trends = await fetchUsTrends(ctx.editionDate);
 
-      // 2. Organic Viral Likes (1 page = 20 tweets)
+      // 2. High-Velocity Organic Viral Posts (1 page = 20 tweets)
       const viralLikes = await runAdvancedSearch(
-        'lang:en min_faves:2500 -is:retweet within_time:3h',
+        'lang:en min_faves:4000 -is:retweet within_time:3h',
         ctx.editionDate,
       );
       addTweets(viralLikes.tweets);
 
-      // 3. Ratios & Early Breaking News (1 page = 20 tweets)
+      // 3. Ratios, Controversies & Heated Backlash (1 page = 20 tweets)
       const ratiosBreaking = await runAdvancedSearch(
-        'lang:en (min_replies:400 OR min_retweets:600) -is:retweet within_time:3h',
+        'lang:en (min_replies:500 OR min_retweets:1000) -is:retweet within_time:3h',
         ctx.editionDate,
       );
       addTweets(ratiosBreaking.tweets);
@@ -395,8 +407,8 @@ export class TwitterApiIoProvider implements SignalProvider {
         const safeTrend = trend.replace(/"/g, '').trim();
         if (!safeTrend) continue;
         const trendQuery = safeTrend.startsWith('#')
-          ? `${safeTrend} lang:en min_faves:500 -is:retweet`
-          : `"${safeTrend}" lang:en min_faves:500 -is:retweet`;
+          ? `${safeTrend} lang:en (min_faves:1500 OR min_replies:250) -is:retweet`
+          : `"${safeTrend}" lang:en (min_faves:1500 OR min_replies:250) -is:retweet`;
         const res = await runAdvancedSearch(trendQuery, ctx.editionDate);
         addTweets(res.tweets);
         queriedTrends.push(safeTrend);

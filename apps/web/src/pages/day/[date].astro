@@ -1,7 +1,7 @@
 ---
 import EditionView from '@/components/EditionView.astro';
 import BaseLayout from '@/layouts/BaseLayout.astro';
-import { fetchEditionByDate } from '@/lib/api';
+import { fetchEditionByDate, getSiteUrl } from '@/lib/api';
 import { formatDisplayDate } from '@/lib/constants';
 import { getTodayEditionDate } from '@/lib/dates';
 
@@ -19,16 +19,45 @@ if (!edition) {
 
 const displayDate = formatDisplayDate(date);
 const todayDate = getTodayEditionDate();
+const siteUrl = getSiteUrl();
+const jsonLd = edition
+  ? [
+      {
+        '@context': 'https://schema.org',
+        '@type': 'BreadcrumbList',
+        itemListElement: [
+          { '@type': 'ListItem', position: 1, name: 'Home', item: siteUrl },
+          { '@type': 'ListItem', position: 2, name: displayDate, item: `${siteUrl}/day/${date}` },
+        ],
+      },
+      ...(edition.events.length > 0
+        ? [
+            {
+              '@context': 'https://schema.org',
+              '@type': 'ItemList',
+              name: `What Happened on Twitter on ${displayDate}`,
+              itemListElement: edition.events.slice(0, 15).map((ev, index) => ({
+                '@type': 'ListItem',
+                position: index + 1,
+                name: ev.headline,
+                url: `${siteUrl}/event/${ev.slug}`,
+              })),
+            },
+          ]
+        : []),
+    ]
+  : null;
 ---
 
 <BaseLayout
-  title={displayDate}
+  title={`What Happened on Twitter on ${displayDate}`}
   description={
     edition?.headline_summary ||
-    `What happened on Twitter on ${displayDate}: daily summary and original posts.`
+    `The hottest controversies, viral stories, and key Twitter/X posts from ${displayDate}.`
   }
   canonicalPath={`/day/${date}`}
   ogImageUrl={edition?.og_image_url ?? null}
+  noindex={!edition}
   editionDate={date}
   topicDate={date}
   searchInSidebar={Boolean(edition)}
@@ -36,6 +65,7 @@ const todayDate = getTodayEditionDate();
   lastSweepAt={edition?.last_sweep_at ?? null}
   calendarInEdition={Boolean(edition)}
   isAutopilotEdition={edition?.is_autopilot_edition ?? false}
+  jsonLd={jsonLd}
 >
   {edition ? (
     <EditionView edition={edition} todayDate={todayDate} homeFeed />

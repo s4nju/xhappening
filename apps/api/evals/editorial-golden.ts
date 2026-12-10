@@ -83,7 +83,10 @@ function makeTweet(
 
 function baseDraft(overrides: Partial<EditorialDraftOutput>): EditorialDraftOutput {
   return {
-    headline: 'Acme Labs releases open-source compiler reducing memory usage by 42%',
+    headline: 'Acme Labs open-source compiler cuts peak memory usage by 42%',
+    headline_candidates: [
+      'Acme Labs open-source compiler cuts peak memory usage by 42%',
+    ],
     slug_suggestion: 'acme-labs-open-source-compiler',
     category: 'tech_ai',
     verification_status: 'confirmed_news',

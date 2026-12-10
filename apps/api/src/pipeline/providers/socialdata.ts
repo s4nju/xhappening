@@ -62,17 +62,17 @@ interface SocialDataSearchResponse {
 }
 
 const FAILOVER_QUERIES: Array<{ query: string; categoryHint?: Category }> = [
-  { query: 'lang:en min_faves:2500 -is:retweet within_time:3h' },
-  { query: 'lang:en (min_replies:400 OR min_retweets:600) -is:retweet within_time:3h' },
+  { query: 'lang:en min_faves:4000 -is:retweet within_time:3h' },
+  { query: 'lang:en (min_replies:500 OR min_retweets:1000) -is:retweet within_time:3h' },
   {
     categoryHint: 'pop_culture',
     query:
-      '(from:PopBase OR from:CultureCrave OR from:DiscussingFilm OR from:Dexerto OR from:ShamsCharania OR from:FabrizioRomano) min_faves:1000 -is:retweet within_time:3h',
+      '(from:PopBase OR from:CultureCrave OR from:DiscussingFilm OR from:Dexerto OR from:DramaAlert OR from:ShamsCharania OR from:FabrizioRomano) min_faves:2500 -is:retweet within_time:3h',
   },
   {
     categoryHint: 'news_politics',
     query:
-      '(from:AP OR from:Reuters OR from:BNOFeed OR from:unusual_whales OR from:WatcherGuru) min_faves:1000 -is:retweet within_time:3h',
+      '(from:BNOFeed OR from:unusual_whales OR from:WatcherGuru OR from:DiscloseTV OR from:KobeissiLetter) (min_faves:2500 OR min_replies:350) -is:retweet within_time:3h',
   },
 ];
 
@@ -231,6 +231,16 @@ export class SocialDataProvider implements SignalProvider {
           const likes = receipt.engagement_snapshot?.likes ?? 0;
           const reposts = receipt.engagement_snapshot?.reposts ?? 0;
           const replies = receipt.engagement_snapshot?.replies ?? 0;
+          const bookmarks = receipt.engagement_snapshot?.bookmarks ?? 0;
+          const views = receipt.engagement_snapshot?.views ?? 0;
+          const engagementMetric =
+            likes + reposts * 3 + replies * 5 + bookmarks * 2 + Math.floor(views / 1000);
+          const replyToLikeRatio = Number((replies / Math.max(likes, 1)).toFixed(3));
+          const postedMs = receipt.posted_at ? Date.parse(receipt.posted_at) : Number.NaN;
+          const ageHours = Number.isNaN(postedMs)
+            ? 2
+            : Math.max(0.5, (Date.now() - postedMs) / (60 * 60 * 1000));
+          const engagementVelocity = Math.round(engagementMetric / ageHours);
           const cleanText = receipt.content_snapshot.replace(/\s+/g, ' ').trim();
           const quotedPart = receipt.quoted_snapshot
             ? ` [Quoting ${receipt.quoted_handle ?? 'post'}: ${receipt.quoted_snapshot.replace(/\s+/g, ' ').slice(0, 180)}]`
@@ -242,14 +252,17 @@ export class SocialDataProvider implements SignalProvider {
             externalId: `sd-${receipt.external_post_id}`,
             categoryHint: item.categoryHint,
             title: `${receipt.author_handle}: ${cleanText.slice(0, 140)}`,
-            summary: `${cleanText.slice(0, 260)}${quotedPart} (likes=${likes}, reposts=${reposts}, replies=${replies})`,
+            summary: `${cleanText.slice(0, 260)}${quotedPart} (likes=${likes}, reposts=${reposts}, replies=${replies}, ratio=${replyToLikeRatio}, vel=${engagementVelocity}/h)`,
             url: receipt.source_url,
             candidateTweetUrls: Array.from(
               new Set([receipt.source_url, ...extractTweetUrls(receipt.content_snapshot)]),
             ),
             preHydratedReceipts: [receipt],
             preEnrichedTweets: [enriched],
-            engagementMetric: likes + reposts * 3 + replies * 4,
+            engagementMetric,
+            replyToLikeRatio,
+            engagementVelocity,
+            commentCount: replies,
             detectedAt: receipt.posted_at ?? new Date().toISOString(),
           });
         }

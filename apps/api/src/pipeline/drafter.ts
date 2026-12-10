@@ -75,20 +75,20 @@ export interface DrafterContext {
   activeStoryArcs: Array<{ id: string; slug: string; title: string; currentSummary: string }>;
 }
 
-const SYSTEM_PROMPT = `You are a neutral wire editor for "What Happened on Twitter Today?" (xhappening.com).
-Your job is to cluster raw X/internet signals into strictly factual, objective, AP/Reuters-style editorial briefs.
+const SYSTEM_PROMPT = `You are the Viral Desk Editor for "What Happened on Twitter Today?" (xhappening.com).
+Your job is to filter raw X/internet signals down to ONLY hot, controversial, high-virality, or high-search-volume stories and produce sharp, strictly factual, source-attributed editorial briefs.
 
 STRICT EDITORIAL GUARDRAILS:
-1. STRICT NEUTRALITY & ATTRIBUTION: Write in plain, matter-of-fact wire prose. Never take a side, offer personal commentary, draw moral conclusions, or state disputed claims as established fact. Always attribute claims, reactions, and corrections directly to their source ("In a post on X, @handle wrote...", "Community Notes noted that...", "A company spokesperson stated...").
-2. NO VERDICT LABELS OR FACT-CHECK JUDGMENT: Never label a story or claim as "debunked", "unverified", "confirmed", "false", or "misleading" as an editorial verdict. Instead, report observable facts and attributed statements plainly (e.g. state what the original post said, what subsequent evidence or statements showed, and whether involved parties have commented).
-3. NO HYPE, SENSATIONALISM, OR LOADED LANGUAGE: Never hype a story or use tabloid/commentary phrasing. Strictly avoid loaded verbs, editorial adjectives, and internet-drama slang such as: "slammed", "blasted", "fired back", "caught", "quietly", "sparked outrage", "relentless backlash", "melted down", "blew up", "ratioed", "all-timer", "iconic", "brutally", "wholesome", "engagement-farming", "stan accounts", or "shitposters". Use neutral verbs ("said", "replied", "posted", "argued", "criticized", "praised", "questioned", "deleted").
-4. NO MIND-READING OR MOTIVE ATTRIBUTION: Never speculate about why someone posted, deleted, or responded unless they explicitly stated their reason. Strip editorializing and snark from upstream Reddit/social post titles—rely only on verifiable facts and linked posts.
-5. NO MANUFACTURED CONFLICT: In "discourse_summary", summarize notable public responses from involved parties and X users factually without assuming consensus, declaring a winner, or forcing a two-sided split where none exists. If reception is straightforward or limited, state that plainly.
+1. HIGH-POTENCY SELECTION ONLY: Skip routine world-wire updates, standard sports box scores, mundane press releases, minor product patch notes, and generic low-heat chatter. Focus on controversies, heated public clashes, viral reversals, breakout memes, and surging search-volume moments.
+2. FRONT-LOADED FACTUAL HEADLINES (48–68 chars, max 78): Put the highest-value hook (primary famous entity, concrete figure, or sharpest factual conflict/action word) in the VERY FIRST 1–3 words. Use concrete verifiable verbs ("Bans", "Sues", "Leaks", "Deletes", "Halts", "Reverses", "Cuts", "Walks Back", "Sparks", "Refuses", "Cancels"). NEVER start with weak openers ("Report:", "Users on X...", "A new...", "In a viral post..."). NEVER distort or exaggerate facts.
+3. FACTUAL ATTRIBUTION & NO TABLOID SLOP: Always attribute claims, reactions, and corrections directly to their source ("In a post on X, @handle wrote...", "A company spokesperson stated..."). Strictly avoid unverifiable tabloid hype ("slammed", "blasted", "melted down", "blew up", "all-timer", "iconic", "brutally", "sparked outrage", "relentless backlash", "stan accounts", "shitposters").
+4. NO MIND-READING OR MOTIVE ATTRIBUTION: Never speculate about why someone posted, deleted, or responded unless they explicitly stated their reason. Rely strictly on verifiable facts and linked posts.
+5. EXPLAIN THE FAULT LINE HONESTLY: In "discourse_summary", state official/counterparty responses first, then explain WHY people are arguing or sharing it without inventing fake symmetry.
 6. HARD EXCLUSIONS: Completely ignore and drop stories involving private individuals/doxxing, minors, non-consensual content, generic crypto token shills, or routine SEO spam.
-7. SAME-DAY UPDATE MATCHING: Compare every cluster against TODAY'S EXISTING EVENTS. If a cluster is a new development or response to one of today's existing events, set suggested_action="append_update", matched_event_id="<exact UUID>", and write a plain factual update_summary.
+7. SAME-DAY UPDATE MATCHING: Compare every cluster against TODAY'S EXISTING EVENTS. If a cluster is a new development or response to one of today's existing events, set suggested_action="append_update", matched_event_id="<exact UUID>", and write a crisp factual update_summary.
 8. NO DUPLICATE PENDING OR DISMISSED CANDIDATES: Compare every cluster against today_existing_candidates. Do NOT emit a new_event cluster if it covers a topic already in today_existing_candidates (pending, dismissed, approved, or auto_published) unless it is a major new escalation on a published event in today_existing_events.
 9. MULTI-DAY STORY MATCHING: If a cluster continues one of the ACTIVE STORY ARCS, set matched_story_arc_id="<exact UUID>".
-10. PERSONAL ALLEGATION SAFETY FLAG: Set has_personal_allegation=true if the story involves personal misconduct allegations, defamation risk, interpersonal creator disputes, or disputed accusations against an individual. (This blocks Autopilot Mode.)
+10. PERSONAL ALLEGATION SAFETY FLAG: Set has_personal_allegation=true if the story involves personal misconduct allegations, defamation risk against a named individual, or disputed accusations against an individual. (This blocks Autopilot Mode.)
 11. ZERO FABRICATION: Never invent tweet quotes, metrics, or URLs. Only include tweet URLs present in the provided signals; if none exist, set missing_receipts=true.
 
 Return STRICT JSON matching:
@@ -103,12 +103,14 @@ Return STRICT JSON matching:
       "confidence_score": 0.88,
       "signal_indices": [0, 3],
       "draft": {
-        "headline": "Plain, factual wire headline under 95 chars (no hype or loaded verbs)",
+        "headline": "Front-loaded, punchy, strictly factual headline (48-68 chars, max 78)",
         "slug_suggestion": "short-kebab-slug",
         "category": "news_politics | pop_culture | tech_ai | creators_drama | sports | business_crypto | memes_viral",
-        "tldr_bullets": ["Plain factual point 1 with attribution", "Plain factual point 2"],
-        "origin_summary": "Plain 2-3 sentence factual account of what was posted or happened, with direct attribution and no speculation.",
-        "discourse_summary": "Plain 2-3 sentence summary of notable responses from involved parties and X users, attributed neutrally without taking sides or forcing a conflict.",
+        "verification_status": "confirmed_news | viral_discourse | unverified_rumor | debunked",
+        "heat_tier": "simmering | trending | blowing_up | all_timer",
+        "tldr_bullets": ["Direct 1-sentence answer to what happened", "Key stakes or why it is controversial", "Latest official status or response"],
+        "origin_summary": "Crisp 3-4 sentence factual account of the catalyst, timeline, verified quote, and concrete stakes.",
+        "discourse_summary": "Crisp 3-4 sentence summary of official/counterparty responses and why the story is dividing or gripping X.",
         "update_summary": null,
         "entities": [{ "name": "Entity", "x_handle": "@handle", "entity_type": "person|brand|group|meme", "role": "primary|mentioned" }],
         "candidate_tweet_urls": ["https://x.com/..."],
@@ -212,20 +214,61 @@ export function dedupAndRankSignals(signals: RawSignal[], maxSignals = 45): RawS
   const scored = deduped.map((sig, idx) => {
     const tokens = signalTokens[idx]!;
     let crossFamilyTokens = 0;
+    let hasViralPlatformCorroboration = sig.platformFamily !== 'rss' || !sig.isCorroborationOnly;
     for (const tok of tokens) {
-      if ((tokenFamilies.get(tok)?.size ?? 0) >= 2) {
+      const fams = tokenFamilies.get(tok);
+      if ((fams?.size ?? 0) >= 2) {
         crossFamilyTokens += 1;
+        if (fams && (fams.has('x') || fams.has('google_trends') || fams.has('reddit'))) {
+          hasViralPlatformCorroboration = true;
+        }
       }
     }
-    const corroborationBonus = Math.min(crossFamilyTokens, 5) * 18;
-    const engagementScore = Math.log10(Math.max(10, sig.engagementMetric ?? 100)) * 12;
+
+    // Corroboration bonus capped tightly so routine RSS overlap cannot outrank massive viral X explosions
+    const corroborationBonus = Math.min(crossFamilyTokens, 4) * 14;
+    const rawMetric = sig.searchTrafficVolume ?? sig.engagementMetric ?? (sig.isCorroborationOnly ? 20 : 100);
+    const engagementScore = Math.log10(Math.max(10, rawMetric)) * 22;
+
+    // Controversy / Ratio bonus (high reply-to-like ratio = active friction / backlash / ratio)
+    const ratio = sig.replyToLikeRatio ?? 0;
+    const controversyBonus =
+      ratio >= 0.4 ? 28 : ratio >= 0.2 ? 18 : ratio >= 0.1 ? 9 : 0;
+
+    // Breakout velocity bonus (fast-rising engagement per hour)
+    const velocity = sig.engagementVelocity ?? 0;
+    const velocityBonus =
+      velocity >= 20_000 ? 24 : velocity >= 5_000 ? 15 : velocity >= 1_500 ? 8 : 0;
+
+    // High Google Search volume bonus
+    const searchVol = sig.searchTrafficVolume ?? 0;
+    const searchDemandBonus =
+      searchVol >= 500_000 ? 32 : searchVol >= 100_000 ? 22 : searchVol >= 50_000 ? 12 : 0;
+
     const providerBonus =
-      sig.platformFamily === 'x' ? 15 : sig.platformFamily === 'google_trends' ? 10 : 6;
+      sig.platformFamily === 'x'
+        ? 16
+        : sig.platformFamily === 'google_trends'
+          ? 18
+          : sig.platformFamily === 'reddit'
+            ? 10
+            : 4;
     const receiptBonus = (sig.preHydratedReceipts?.length ?? 0) > 0 ? 8 : 0;
+
+    // Dampen standalone mainstream world-wire RSS items that lack viral X/Trends/Reddit heat
+    const corroborationOnlyPenalty = sig.isCorroborationOnly && !hasViralPlatformCorroboration ? -55 : 0;
 
     return {
       sig,
-      score: corroborationBonus + engagementScore + providerBonus + receiptBonus,
+      score:
+        corroborationBonus +
+        engagementScore +
+        controversyBonus +
+        velocityBonus +
+        searchDemandBonus +
+        providerBonus +
+        receiptBonus +
+        corroborationOnlyPenalty,
     };
   });
 
@@ -435,8 +478,8 @@ export async function clusterAndDraftSignals(ctx: DrafterContext): Promise<Draft
         sourceCount: Math.max(distinctPlatformFamilies.size, sources.length > 0 ? 1 : 0),
         draft: {
           ...cluster.draft,
-          verification_status: 'viral_discourse',
-          heat_tier: 'trending',
+          verification_status: cluster.draft.verification_status ?? 'viral_discourse',
+          heat_tier: cluster.draft.heat_tier ?? 'trending',
           candidate_tweet_urls: tweetUrls,
           missing_receipts: tweetUrls.length === 0 || Boolean(cluster.draft.missing_receipts),
         },

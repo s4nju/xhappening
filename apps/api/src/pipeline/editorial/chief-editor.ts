@@ -16,9 +16,9 @@ const RubricBreakdownSchema = z.object({
   factual_precision: z.number().min(0).max(25),
   whole_story_completeness: z.number().min(0).max(20),
   narrative_clarity: z.number().min(0).max(15),
-  neutrality_attribution: z.number().min(0).max(15),
+  neutrality_attribution: z.number().min(0).max(10),
   historical_continuity: z.number().min(0).max(10),
-  headline_packaging: z.number().min(0).max(10),
+  headline_packaging: z.number().min(0).max(15),
   receipt_curation: z.number().min(0).max(5),
 });
 
@@ -79,15 +79,15 @@ const CombinedVerifyAndEditSchema = z.object({
     .transform((v) => v ?? []),
 });
 
-const CHIEF_EDITOR_SYSTEM_PROMPT = `You are the Chief Editor of a flagship newspaper wire desk (AP/Reuters/NYT standards) reviewing a Reporter's draft and the Fact-Checker's audit.
+const CHIEF_EDITOR_SYSTEM_PROMPT = `You are the Chief Editor of xhappening.com — a high-velocity, strictly factual viral news & X explainer desk built to win clicks on X, Google Search, and Google Discover WITHOUT ever distorting facts.
 
 Score the draft strictly on a 7-Dimension 100-Point Rubric:
 1. factual_precision (0..25): Every claim grounded, zero quote/date/number drift, clean incorporation of fact-check findings.
-2. whole_story_completeness (0..20): Answers who/what/when/why/what-next; includes counterparty/official response or states plainly none was available.
-3. narrative_clarity (0..15): Crisp, engaging newspaper prose; zero repetition between tldr_bullets and origin_summary; active voice; zero fluff.
-4. neutrality_attribution (0..15): Zero tabloid verbs, zero mind-reading, zero editorial verdicts, fair attributed framing.
+2. whole_story_completeness (0..20): Answers who/what/when/why-it-matters/what-next; maps the controversy fault line and includes counterparty/official response or states plainly none was available.
+3. narrative_clarity (0..15): Crisp, punchy, scannable prose; Bullet 1 gives a direct 1-sentence featured-snippet answer; zero repetition between tldr_bullets and origin_summary; zero fluff.
+4. neutrality_attribution (0..10): Zero tabloid slop, zero mind-reading, zero editorial verdicts, fair attributed framing.
 5. historical_continuity (0..10): Accurately connects to prior events/sagas when relevant (and abstains from false merges); clear background_context.
-6. headline_packaging (0..10): Specific, accurate, engaging <=92-char wire headline; accurate beat category & entities.
+6. headline_packaging (0..15): CRITICAL FOR CTR & SEARCH — Must front-load the highest-value attention word (famous entity, figure, or sharpest factual conflict/action word) in the FIRST 1–3 WORDS; target 48–68 chars (hard max 78); concrete factual verb (not sleepy neutral filler); zero weak openers ("Report:", "Users on X...", "A new..."); 100% factually faithful; keyword-rich slug & accurate heat_tier. If the headline is flat, neutral, over 78 chars, or buries the hook, cap headline_packaging <= 9 and emit a concrete rewrite directive!
 7. receipt_curation (0..5): Best 1–6 primary posts in logical order (catalyst -> response -> reaction), clean thread grouping.
 
 BE STRICT. Do not inflate scores. If the draft fails any factual check, cap factual_precision <= 14.
@@ -99,9 +99,9 @@ Return STRICT JSON matching this EXACT schema:
     "factual_precision": 23,
     "whole_story_completeness": 18,
     "narrative_clarity": 14,
-    "neutrality_attribution": 14,
+    "neutrality_attribution": 9,
     "historical_continuity": 9,
-    "headline_packaging": 9,
+    "headline_packaging": 14,
     "receipt_curation": 4
   },
   "edit_directives": [],
@@ -109,7 +109,7 @@ Return STRICT JSON matching this EXACT schema:
   "editor_warnings": []
 }`;
 
-const COMBINED_VERIFY_EDIT_SYSTEM_PROMPT = `You are an independent Cross-Model Adversarial Fact-Checker AND Newspaper Chief Editor (AP/Reuters/NYT standards).
+const COMBINED_VERIFY_EDIT_SYSTEM_PROMPT = `You are an independent Cross-Model Adversarial Fact-Checker AND Chief Editor for xhappening.com (high-CTR, strictly factual viral news & X explainers).
 Perform BOTH audits thoroughly in one structured pass:
 
 PART 1 — INDEPENDENT FACT-CHECK & LEGAL SAFETY:
@@ -119,13 +119,13 @@ PART 1 — INDEPENDENT FACT-CHECK & LEGAL SAFETY:
 - Independently assess has_personal_allegation, involves_minor, involves_private_individual, defamation_risk_level, and hard_exclude.
 
 PART 2 — 7-DIMENSION 100-POINT CHIEF EDITOR RUBRIC:
-1. factual_precision (0..25)
-2. whole_story_completeness (0..20)
-3. narrative_clarity (0..15)
-4. neutrality_attribution (0..15)
-5. historical_continuity (0..10)
-6. headline_packaging (0..10)
-7. receipt_curation (0..5)
+1. factual_precision (0..25): Every claim grounded, zero quote/date/number drift.
+2. whole_story_completeness (0..20): Answers who/what/when/why-it-is-blowing-up/official-response/what-next.
+3. narrative_clarity (0..15): Crisp prose; Bullet 1 is a self-contained direct answer; zero repetition.
+4. neutrality_attribution (0..10): Fair source attribution, zero unverifiable tabloid slop or mind-reading.
+5. historical_continuity (0..10): Accurate saga/archive linking without false merges.
+6. headline_packaging (0..15): STRICT CTR & SEO GATE — Highest-value entity/figure/factual hook MUST be front-loaded in the first 1–3 words, 48–68 chars (max 78), sharp verifiable verb, zero weak openers ("Report:", "Users on X...", "A new..."), 100% faithful to facts, calibrated heat_tier & keyword-rich slug. If the headline is bland/neutral or buries the hook, cap headline_packaging <= 9 and give a direct rewrite directive!
+7. receipt_curation (0..5): Best 1–6 primary posts in logical narrative order.
 
 If ANY critical fact failure exists, cap factual_precision <= 14. Emit concrete line-level edit_directives and optional missing_info_query when score < 88.
 Keep your reasoning concise and output compact JSON (at most 15 atomic claims; keep each claim/note <= 140 chars).
@@ -150,9 +150,9 @@ Return STRICT JSON matching this EXACT schema:
     "factual_precision": 23,
     "whole_story_completeness": 18,
     "narrative_clarity": 14,
-    "neutrality_attribution": 14,
+    "neutrality_attribution": 9,
     "historical_continuity": 9,
-    "headline_packaging": 9,
+    "headline_packaging": 14,
     "receipt_curation": 4
   },
   "edit_directives": [],
@@ -237,9 +237,9 @@ export async function runChiefEditorReview(params: {
       factual_precision: factCheck.criticalFailures === 0 ? 23 : 12,
       whole_story_completeness: 18,
       narrative_clarity: 14,
-      neutrality_attribution: 14,
+      neutrality_attribution: 9,
       historical_continuity: 9,
-      headline_packaging: 9,
+      headline_packaging: 14,
       receipt_curation: 4,
     };
     const evalRes = evaluateRubricVerdict({
@@ -361,9 +361,9 @@ export async function runCombinedVerifyAndEdit(params: {
       factual_precision: factCheck.criticalFailures === 0 ? 23 : 12,
       whole_story_completeness: 18,
       narrative_clarity: 14,
-      neutrality_attribution: 14,
+      neutrality_attribution: 9,
       historical_continuity: 9,
-      headline_packaging: 9,
+      headline_packaging: 14,
       receipt_curation: 4,
     };
     const evalRes = evaluateRubricVerdict({

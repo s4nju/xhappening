@@ -4,6 +4,67 @@
  */
 
 export interface paths {
+    "/v1/sitemap/index": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Published events, entities, story arcs, and edition dates for XML sitemaps and RSS feeds */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description SEO sitemap and RSS index payload */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            events: {
+                                slug: string;
+                                headline: string;
+                                edition_date: string;
+                                category: components["schemas"]["Category"];
+                                heat_tier: components["schemas"]["HeatTier"];
+                                summary: string;
+                                og_image_url: string | null;
+                                published_at: string | null;
+                                updated_at: string;
+                                entity_names: string[];
+                            }[];
+                            entities: {
+                                slug: string;
+                                updated_at: string;
+                            }[];
+                            stories: {
+                                slug: string;
+                                last_updated_at: string;
+                            }[];
+                            dates: {
+                                edition_date: string;
+                                updated_at: string;
+                            }[];
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/editions/today": {
         parameters: {
             query?: never;

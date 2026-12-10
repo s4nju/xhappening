@@ -35,6 +35,7 @@ interface RedditListing {
         url?: string;
         permalink?: string;
         score?: number;
+        num_comments?: number;
         created_utc?: number;
         stickied?: boolean;
       };
@@ -135,20 +136,31 @@ export class RedditProvider implements SignalProvider {
           const post = child.data;
           if (!post || post.stickied || !post.id || !post.title) continue;
           if ((post.created_utc ?? 0) < sinceEpoch) continue;
-          if ((post.score ?? 0) < 150) continue;
+          const score = post.score ?? 0;
+          const numComments = post.num_comments ?? 0;
+          // Require genuine breakout heat: high upvotes OR high controversy comment volume
+          if (score < 500 && numComments < 180) continue;
 
           const bodyText = `${post.title} ${post.selftext ?? ''} ${post.url ?? ''}`;
           const tweetUrls = extractTweetUrls(bodyText);
+          const replyToLikeRatio = Number((numComments / Math.max(score, 1)).toFixed(3));
+          const ageHours = post.created_utc
+            ? Math.max(0.5, (Date.now() / 1000 - post.created_utc) / 3600)
+            : 2;
+          const engagementMetric = score + numComments * 3;
           signals.push({
             provider: 'reddit',
             platformFamily: 'reddit',
             externalId: `reddit-${post.id}`,
             categoryHint: category,
             title: post.title.slice(0, 220),
-            summary: (post.selftext || post.title).slice(0, 320),
+            summary: `${(post.selftext || post.title).slice(0, 260)} (score=${score}, comments=${numComments})`,
             url: post.permalink ? `https://www.reddit.com${post.permalink}` : (post.url ?? ''),
             candidateTweetUrls: tweetUrls,
-            engagementMetric: post.score ?? 0,
+            engagementMetric,
+            commentCount: numComments,
+            replyToLikeRatio,
+            engagementVelocity: Math.round(engagementMetric / ageHours),
             detectedAt: post.created_utc
               ? new Date(post.created_utc * 1000).toISOString()
               : new Date().toISOString(),

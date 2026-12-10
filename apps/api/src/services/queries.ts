@@ -11,7 +11,7 @@ import {
   storyArcs,
   type EngagementSnapshot,
 } from '../db/schema.js';
-import { type Category, type HeatTier, type VerificationStatus } from '../lib/slug.js';
+import { HEAT_TIER_RANK, type Category, type HeatTier, type VerificationStatus } from '../lib/slug.js';
 import { resolveCdnUrl } from './r2.js';
 
 export function serializeEntity(
@@ -145,8 +145,22 @@ export async function getStoryArcLink(storyArcId: string | null) {
   return storyArc ?? null;
 }
 
+/**
+ * Ranks stories for an edition wire:
+ *  1. Manual `pinOrder` items always stay pinned at top (1..N ascending).
+ *  2. Blended Heat + Recency score: each heat tier step (`all_timer` > `blowing_up` > `trending` > `simmering`)
+ *     is worth ~3.5 hours of freshness so breakout viral stories lead the page over minor routine posts,
+ *     while brand-new stories still surface cleanly.
+ */
+const HEAT_TIER_FRESHNESS_BONUS_MS = 3.5 * 60 * 60 * 1000;
+
 export function sortEventsForWire<
-  T extends { pinOrder: number | null; publishedAt: Date | null; createdAt: Date },
+  T extends {
+    pinOrder: number | null;
+    heatTier?: HeatTier | string | null;
+    publishedAt: Date | null;
+    createdAt: Date;
+  },
 >(rows: T[]): T[] {
   return [...rows].sort((a, b) => {
     // 1. Pinned items first (1..N ascending)
@@ -156,7 +170,13 @@ export function sortEventsForWire<
     if (a.pinOrder !== null && b.pinOrder === null) return -1;
     if (a.pinOrder === null && b.pinOrder !== null) return 1;
 
-    // 2. Chronological order (most recently published first)
+    // 2. Heat-weighted recency score
+    const heatA = HEAT_TIER_RANK[(a.heatTier as HeatTier) ?? 'trending'] ?? 2;
+    const heatB = HEAT_TIER_RANK[(b.heatTier as HeatTier) ?? 'trending'] ?? 2;
+    const scoreA = (a.publishedAt ?? a.createdAt).getTime() + heatA * HEAT_TIER_FRESHNESS_BONUS_MS;
+    const scoreB = (b.publishedAt ?? b.createdAt).getTime() + heatB * HEAT_TIER_FRESHNESS_BONUS_MS;
+    if (scoreB !== scoreA) return scoreB - scoreA;
+
     const timeA = (a.publishedAt ?? a.createdAt).getTime();
     const timeB = (b.publishedAt ?? b.createdAt).getTime();
     return timeB - timeA;

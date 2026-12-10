@@ -24,11 +24,13 @@ import {
   ErrorResponseSchema,
   EventDetailSchema,
   EventListItemSchema,
+  HeatTierSchema,
   SearchResponseSchema,
   StoryArcDetailSchema,
   StoryArcSummarySchema,
   TodayEditionResponseSchema,
 } from '../schemas/api.js';
+import { resolveCdnUrl } from '../services/r2.js';
 import {
   buildDailyEditionPayload,
   getStoryArcLink,
@@ -951,6 +953,160 @@ publicRoutes.openapi(unsubscribeRoute, async (c) => {
     {
       status: 'unsubscribed',
       message: 'You have been unsubscribed from xhappening.com digests.',
+    },
+    200,
+  );
+});
+
+// 11. GET /v1/sitemap/index — Full SEO index for sitemap.xml, news-sitemap.xml, and rss.xml
+const getSitemapIndexRoute = createRoute({
+  method: 'get',
+  path: '/sitemap/index',
+  tags: ['Public'],
+  summary: 'Published events, entities, story arcs, and edition dates for XML sitemaps and RSS feeds',
+  responses: {
+    200: {
+      description: 'SEO sitemap and RSS index payload',
+      content: {
+        'application/json': {
+          schema: z.object({
+            events: z.array(
+              z.object({
+                slug: z.string(),
+                headline: z.string(),
+                edition_date: z.string(),
+                category: CategorySchema,
+                heat_tier: HeatTierSchema,
+                summary: z.string(),
+                og_image_url: z.string().nullable(),
+                published_at: z.string().nullable(),
+                updated_at: z.string(),
+                entity_names: z.array(z.string()),
+              }),
+            ),
+            entities: z.array(
+              z.object({
+                slug: z.string(),
+                updated_at: z.string(),
+              }),
+            ),
+            stories: z.array(
+              z.object({
+                slug: z.string(),
+                last_updated_at: z.string(),
+              }),
+            ),
+            dates: z.array(
+              z.object({
+                edition_date: z.string(),
+                updated_at: z.string(),
+              }),
+            ),
+          }),
+        },
+      },
+    },
+  },
+});
+
+publicRoutes.openapi(getSitemapIndexRoute, async (c) => {
+  const [eventRows, storyRows, dateRows] = await Promise.all([
+    db
+      .select({
+        id: events.id,
+        slug: events.slug,
+        headline: events.headline,
+        editionDate: events.editionDate,
+        category: events.category,
+        heatTier: events.heatTier,
+        tldrBullets: events.tldrBullets,
+        originSummary: events.originSummary,
+        ogImageR2Key: events.ogImageR2Key,
+        publishedAt: events.publishedAt,
+        updatedAt: events.updatedAt,
+      })
+      .from(events)
+      .where(eq(events.editorialState, 'published'))
+      .orderBy(desc(events.publishedAt), desc(events.updatedAt))
+      .limit(2000),
+
+    db
+      .select({
+        slug: storyArcs.slug,
+        lastUpdatedAt: storyArcs.lastUpdatedAt,
+      })
+      .from(storyArcs)
+      .orderBy(desc(storyArcs.lastUpdatedAt))
+      .limit(500),
+
+    db
+      .select({
+        editionDate: events.editionDate,
+        updatedAt: sql<Date>`max(${events.updatedAt})`,
+      })
+      .from(events)
+      .where(eq(events.editorialState, 'published'))
+      .groupBy(events.editionDate)
+      .orderBy(desc(events.editionDate))
+      .limit(1000),
+  ]);
+
+  const eventIds = eventRows.map((e) => e.id);
+  const entityLinkRows =
+    eventIds.length > 0
+      ? await db
+          .select({
+            eventId: eventEntities.eventId,
+            entitySlug: entities.slug,
+            entityName: entities.name,
+            entityUpdatedAt: entities.updatedAt,
+          })
+          .from(eventEntities)
+          .innerJoin(entities, eq(eventEntities.entityId, entities.id))
+          .where(inArray(eventEntities.eventId, eventIds))
+      : [];
+
+  const entityNamesByEvent = new Map<string, string[]>();
+  const uniqueEntities = new Map<string, string>();
+  for (const row of entityLinkRows) {
+    const names = entityNamesByEvent.get(row.eventId) ?? [];
+    if (!names.includes(row.entityName)) names.push(row.entityName);
+    entityNamesByEvent.set(row.eventId, names);
+    if (!uniqueEntities.has(row.entitySlug)) {
+      uniqueEntities.set(row.entitySlug, row.entityUpdatedAt.toISOString());
+    }
+  }
+
+  c.header('Cache-Control', 'public, s-maxage=300, stale-while-revalidate=600');
+  return c.json(
+    {
+      events: eventRows.map((e) => {
+        const bullets = Array.isArray(e.tldrBullets) ? e.tldrBullets : [];
+        return {
+          slug: e.slug,
+          headline: e.headline,
+          edition_date: e.editionDate,
+          category: e.category,
+          heat_tier: e.heatTier,
+          summary: (bullets[0] || e.originSummary || e.headline).slice(0, 320),
+          og_image_url: resolveCdnUrl(e.ogImageR2Key),
+          published_at: e.publishedAt ? e.publishedAt.toISOString() : null,
+          updated_at: e.updatedAt.toISOString(),
+          entity_names: (entityNamesByEvent.get(e.id) ?? []).slice(0, 5),
+        };
+      }),
+      entities: Array.from(uniqueEntities.entries()).map(([slug, updated_at]) => ({
+        slug,
+        updated_at,
+      })),
+      stories: storyRows.map((s) => ({
+        slug: s.slug,
+        last_updated_at: s.lastUpdatedAt.toISOString(),
+      })),
+      dates: dateRows.map((d) => ({
+        edition_date: d.editionDate,
+        updated_at: new Date(d.updatedAt).toISOString(),
+      })),
     },
     200,
   );

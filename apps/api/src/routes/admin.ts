@@ -100,7 +100,15 @@ async function purgeEventAndEditionPaths(eventId: string, editionDate: string, e
     db.query.events.findFirst({ where: eq(events.id, eventId) }),
   ]);
 
-  const paths = ['/', '/archive', `/day/${editionDate}`, `/event/${eventSlug}`];
+  const paths = [
+    '/',
+    '/archive',
+    '/sitemap.xml',
+    '/news-sitemap.xml',
+    '/rss.xml',
+    `/day/${editionDate}`,
+    `/event/${eventSlug}`,
+  ];
   for (const ent of linkedEntities) {
     paths.push(`/who/${ent.slug}`);
   }
@@ -1049,6 +1057,8 @@ adminRoutes.openapi(createEventRoute, async (c) => {
       headline: row.headline,
       category: row.category,
       receiptCount: 0,
+      heatTier: row.heatTier,
+      summary: Array.isArray(row.tldrBullets) ? (row.tldrBullets[0] ?? row.originSummary) : row.originSummary,
     });
     if (og) {
       await db.update(events).set({ ogImageR2Key: og.key }).where(eq(events.id, row.id));
@@ -1264,6 +1274,10 @@ adminRoutes.openapi(publishEventRoute, async (c) => {
     headline: existing.headline,
     category: existing.category,
     receiptCount,
+    heatTier: existing.heatTier,
+    summary: Array.isArray(existing.tldrBullets)
+      ? (existing.tldrBullets[0] ?? existing.originSummary)
+      : existing.originSummary,
   });
 
   const updated = await db

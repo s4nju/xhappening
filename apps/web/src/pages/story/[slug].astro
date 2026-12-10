@@ -102,30 +102,41 @@ const canReorder = dayGroups.length >= 2 || (story?.events.length ?? 0) >= 2;
 
 const siteUrl = getSiteUrl();
 const jsonLd = story
-  ? {
-      '@context': 'https://schema.org',
-      '@type': 'CollectionPage',
-      name: `${story.title} — Story Timeline`,
-      description: story.current_summary,
-      url: `${siteUrl}/story/${story.slug}`,
-      dateModified: story.last_updated_at,
-      mainEntity: {
-        '@type': 'ItemList',
-        itemListElement: story.events.map((ev, index) => ({
-          '@type': 'ListItem',
-          position: index + 1,
-          name: ev.headline,
-          url: `${siteUrl}/event/${ev.slug}`,
-        })),
+  ? [
+      {
+        '@context': 'https://schema.org',
+        '@type': 'CollectionPage',
+        name: `${story.title} — Timeline`,
+        description: story.current_summary,
+        url: `${siteUrl}/story/${story.slug}`,
+        dateModified: story.last_updated_at,
+        mainEntity: {
+          '@type': 'ItemList',
+          itemListElement: story.events.map((ev, index) => ({
+            '@type': 'ListItem',
+            position: index + 1,
+            name: ev.headline,
+            url: `${siteUrl}/event/${ev.slug}`,
+          })),
+        },
       },
-    }
+      {
+        '@context': 'https://schema.org',
+        '@type': 'BreadcrumbList',
+        itemListElement: [
+          { '@type': 'ListItem', position: 1, name: 'Home', item: siteUrl },
+          { '@type': 'ListItem', position: 2, name: story.title, item: `${siteUrl}/story/${story.slug}` },
+        ],
+      },
+    ]
   : null;
 ---
 
 <BaseLayout
-  title={story ? `${story.title} — Story Timeline` : 'Story Timeline Not Found'}
+  title={story ? `${story.title} — Full Timeline` : 'Story Timeline Not Found'}
   description={story ? story.current_summary : 'Ongoing story timeline not found.'}
   canonicalPath={story ? `/story/${story.slug}` : Astro.url.pathname}
+  noindex={!story}
   hideCategories={true}
   editionDate={latestEventDate}
   searchInSidebar={Boolean(story)}

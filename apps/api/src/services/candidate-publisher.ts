@@ -613,6 +613,8 @@ export async function publishCandidateTransaction(
       eventEditionDate: ev.editionDate,
       eventHeadline: ev.headline,
       eventCategory: ev.category,
+      eventHeatTier: ev.heatTier as HeatTier,
+      eventSummary: Array.isArray(ev.tldrBullets) ? (ev.tldrBullets[0] ?? ev.originSummary) : ev.originSummary,
       updateId: null,
       storyArcId: resolvedArcId,
       storyArcSlug: resolvedArcSlug,
@@ -633,6 +635,9 @@ export async function publishCandidateTransaction(
         headline: txResult.eventHeadline,
         category: txResult.eventCategory,
         receiptCount: hydratedWithMedia.length,
+        heatTier: txResult.eventHeatTier,
+        leadHandle: hydratedWithMedia[0]?.author_handle ?? null,
+        summary: txResult.eventSummary,
       });
       if (og) {
         await db.update(events).set({ ogImageR2Key: og.key }).where(eq(events.id, txResult.eventId));
@@ -657,6 +662,9 @@ export async function publishCandidateTransaction(
     const purgePaths = [
       '/',
       '/archive',
+      '/sitemap.xml',
+      '/news-sitemap.xml',
+      '/rss.xml',
       `/day/${txResult.eventEditionDate}`,
       `/event/${txResult.eventSlug}`,
       `/category/${txResult.eventCategory}`,

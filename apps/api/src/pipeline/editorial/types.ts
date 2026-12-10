@@ -101,6 +101,10 @@ export const EditorialDraftOutputSchema = z.object({
     .trim()
     .min(8)
     .transform((s) => s.slice(0, 160)),
+  headline_candidates: z
+    .array(z.string().trim().min(8))
+    .nullish()
+    .transform((v) => (v ?? []).slice(0, 5)),
   slug_suggestion: z
     .string()
     .trim()

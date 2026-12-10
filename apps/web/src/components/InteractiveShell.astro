@@ -843,6 +843,27 @@ const turnstileSiteKey = getTurnstileSiteKey();
       return;
     }
 
+    // Native Web Share API with graceful copy-link fallback
+    const nativeShareBtn = target.closest<HTMLButtonElement>('[data-native-share]');
+    if (nativeShareBtn) {
+      const shareTitle = nativeShareBtn.dataset.shareTitle || document.title;
+      const shareText = nativeShareBtn.dataset.shareText || '';
+      const rawUrl = nativeShareBtn.dataset.shareUrl || window.location.pathname;
+      const fullUrl = rawUrl.startsWith('http') ? rawUrl : `${window.location.origin}${rawUrl}`;
+      if (typeof navigator.share === 'function') {
+        void navigator
+          .share({ title: shareTitle, text: shareText, url: fullUrl })
+          .catch(() => {
+            // User canceled share sheet — no error toast needed
+          });
+      } else {
+        void copyToClipboard(fullUrl).then((ok) => {
+          showToast(ok ? 'Story link copied' : 'Couldn’t copy link', ok ? 'success' : 'danger');
+        });
+      }
+      return;
+    }
+
     // Copy story link
     const copyLinkBtn = target.closest<HTMLButtonElement>('[data-copy-link]');
     if (copyLinkBtn) {

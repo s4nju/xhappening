@@ -103,7 +103,7 @@ const PROFILE_DEFAULTS: Record<
     writer: {
       model: 'openai/gpt-6.2',
       reasoningEffort: 'medium',
-      temperature: 0.25,
+      temperature: 0.35,
       maxOutputTokens: 6000,
     },
     // Strictly cross-family from openai/* writer
@@ -157,7 +157,7 @@ const PROFILE_DEFAULTS: Record<
     writer: {
       model: 'openai/gpt-6.2',
       reasoningEffort: 'medium',
-      temperature: 0.25,
+      temperature: 0.35,
       maxOutputTokens: 6500,
     },
     // Separate cross-family passes for Verifier & Chief Editor in flagship mode
@@ -331,6 +331,8 @@ export const editorialConfig = {
   limits: {
     maxSignalsToCluster: 50,
     maxClustersPerSweep: parseEnvInt(process.env.MAX_CLUSTERS_PER_SWEEP, 6),
+    /** Minimum composite viral/controversy/search potency (0..1) required to draft a story */
+    minTriagePotencyScore: parseEnvFloat(process.env.MIN_TRIAGE_POTENCY_SCORE, 0.62),
     deskConcurrency: parseEnvInt(process.env.EDITORIAL_CONCURRENCY, 3),
     maxParallelDbQueriesPerStory: 2,
     clusterTimeoutMs: parseEnvInt(process.env.EDITORIAL_CLUSTER_TIMEOUT_MS, 180_000),
@@ -356,9 +358,9 @@ export const editorialConfig = {
       factual_precision: 25,
       whole_story_completeness: 20,
       narrative_clarity: 15,
-      neutrality_attribution: 15,
+      neutrality_attribution: 10,
       historical_continuity: 10,
-      headline_packaging: 10,
+      headline_packaging: 15,
       receipt_curation: 5,
     } as const,
     passScore: 88,
@@ -399,21 +401,19 @@ export const editorialConfig = {
       'fired back',
       'melted down',
       'blew up',
-      'ratioed',
       'all-timer',
       'iconic',
       'brutally',
       'sparked outrage',
       'relentless backlash',
-      'quietly',
-      'caught',
-      'debunked',
-      'misleading',
       'wholesome',
       'engagement-farming',
       'stan accounts',
       'shitposters',
     ] as const,
+    /** Weak, passive, or filler headline openers that bury the high-value hook */
+    weakHeadlineOpenersRegex:
+      /^(?:a\s+new|an?\s+viral|report:|breaking:|update:|watch:|users\s+on\s+x|x\s+users|twitter\s+users|people\s+are|netizens|the\s+internet|social\s+media|in\s+a\s+viral|today,|recently,|amid\s+)/i,
     bannedBoilerplatePhrases: [
       'online communities debated the development',
       'sparked intense debate online',

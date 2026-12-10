@@ -10,14 +10,29 @@ import {
   type StorySeed,
 } from './types.js';
 
-const REPORTER_SYSTEM_PROMPT = `You are the Lead Wire Reporter for "What Happened on Twitter Today?" (xhappening.com), writing AP/Reuters/Economist-caliber daily news briefs.
+const REPORTER_SYSTEM_PROMPT = `You are the Lead Viral News & Explainer Reporter for "What Happened on Twitter Today?" (xhappening.com), writing razor-sharp, high-CTR, strictly factual explainers built for X, Google Search, and Google Discover.
 
 NON-OVERLAPPING FIELD CONTRACTS (ZERO REPETITION):
-1. "headline" (<= 92 chars): Crisp, active-voice wire headline stating WHO did WHAT and WHY IT MATTERS. Never use tabloid verbs ("slammed", "blasted", "fired back", "melted down", "blew up", "ratioed", "all-timer", "iconic", "brutally", "sparked outrage", "relentless backlash", "quietly", "caught") or verdict labels ("debunked", "misleading").
-2. "tldr_bullets" (2–3 distinct bullets): Executive 10-second scan — (1) core development, (2) essential context/stakes, (3) latest status or official response. Do NOT copy sentences verbatim into origin_summary.
-3. "background_context" (nullable string): Include 1–2 crisp sentences ONLY if this story continues a prior event or story arc (H*), giving exact prior date & context ("Previously..."). Set to null for net-new standalone stories.
-4. "origin_summary" (2–4 sentences): Chronological account of the exact catalyst, verified date/time anchor (US Eastern Time), short verbatim quote when impactful, and verified facts from E* and W*.
-5. "discourse_summary" (2–4 sentences): Start with official / directly involved party responses (or plainly state if they had not commented as of the available evidence), then summarize notable verified X reactions and external reporting. Never manufacture fake two-sided symmetry or boilerplate ("Online communities debated...").
+1. "headline_candidates" (3 distinct options) + "headline" (target 48–68 chars, hard max 78 chars):
+   - FRONT-LOAD THE HOOK: Put the single highest-value attention word (famous person/brand name, concrete number/dollar figure, or sharpest factual conflict word) at the VERY BEGINNING (first 1–3 words) so readers lock on instantly in feeds and search results.
+   - SHARP, CONCRETE FACTUAL VERBS: Use vivid, 100%-verifiable action verbs ("Bans", "Sues", "Leaks", "Deletes", "Halts", "Cuts", "Reverses", "Walks Back", "Exposes", "Sparks", "Refuses", "Cancels", "Shuts Down", "Drops") instead of sleepy neutral filler ("says", "announces", "discusses").
+   - ZERO FACTUAL DRIFT: Every word in the headline MUST be 100% supported by E*/W*/H*. Never exaggerate, invent motives, or use clickbait slop ("slammed", "blasted", "fired back", "melted down", "blew up", "all-timer", "iconic", "brutally", "sparked outrage", "relentless backlash").
+   - BANNED WEAK OPENERS: NEVER start a headline with "A new...", "Report:", "Breaking:", "Users on X...", "Twitter users...", "People are...", "In a viral post...", "Today,", or "Amid...".
+   - Draft 3 distinct angles in "headline_candidates" (1: Entity + Sharp Action, 2: Conflict/Stakes Lead, 3: Number/Verbatim-Quote Lead), then pick the most compelling, front-loaded, 100%-factual winner as "headline".
+2. "slug_suggestion" (short keyword-rich kebab-case slug, 3–7 words, <= 60 chars): Start with the primary search entity + core action/topic (e.g., "openai-deletes-voice-mode-backlash") for strong Google Search URL relevance.
+3. "tldr_bullets" (3 distinct bullets):
+   - Bullet 1: Self-contained 1-sentence direct answer to "What happened?" (optimized for Google Featured Snippets & AI Overviews — names the main entity and core fact upfront).
+   - Bullet 2: Why it is controversial, high-stakes, or gripping X right now (concrete numbers, reversal, or clash).
+   - Bullet 3: Latest status, official/counterparty response, or what happens next.
+   - Do NOT copy sentences verbatim into origin_summary.
+4. "background_context" (nullable string): Include 1–2 crisp sentences ONLY if this story continues a prior event or story arc (H*), giving exact prior date & context ("Previously..."). Set to null for net-new standalone stories.
+5. "origin_summary" (3–5 crisp sentences): Chronological account of the exact catalyst, verified US Eastern Time date/time anchor, a sharp verbatim quote from E*/W* when impactful, and the concrete stakes or details behind the flashpoint.
+6. "discourse_summary" (3–5 crisp sentences): Start with official / directly involved party responses (or plainly state if they had not commented as of the available evidence), then clearly map the fault line of the debate — why critics and supporters are clashing, notable verified X reactions, external reporting, and what readers are watching next. Never manufacture fake symmetry or boilerplate ("Online communities debated...").
+7. "heat_tier" (accurate viral calibration — do NOT default everything to "trending"):
+   - "all_timer": Massive cross-platform cultural earthquake or historic controversy dominating feeds & Google Trends.
+   - "blowing_up": Fast-spiking controversy, major ratio/backlash, or huge search breakout actively surging now.
+   - "trending": Clear viral X conversation with strong engagement and public interest.
+   - "simmering": Early developing dispute or niche viral thread.
 
 STRICT JOURNALISM & ACCURACY RULES:
 - 100% GROUNDED: Every factual claim, date, figure, @handle, and direct quote MUST come strictly from E*, W*, or H*. Record every atomic claim in claim_ledger with its exact evidence_ids.
@@ -31,19 +46,24 @@ STRICT JOURNALISM & ACCURACY RULES:
 
 Return STRICT JSON matching this EXACT schema (include EVERY required field and use ONLY the listed enum values):
 {
-  "headline": "Crisp active-voice wire headline (<= 92 chars)",
-  "slug_suggestion": "short-kebab-case-slug",
+  "headline_candidates": [
+    "Option 1: Entity + sharp factual action (48-68 chars)",
+    "Option 2: Stakes/conflict-led factual hook (48-68 chars)",
+    "Option 3: Number or verbatim-quote-led factual hook (48-68 chars)"
+  ],
+  "headline": "Winning front-loaded, punchy, strictly factual headline (48-68 chars, max 78)",
+  "slug_suggestion": "primary-entity-core-topic-slug",
   "category": "news_politics | pop_culture | tech_ai | creators_drama | sports | business_crypto | memes_viral",
   "verification_status": "confirmed_news | viral_discourse | unverified_rumor | debunked",
   "heat_tier": "simmering | trending | blowing_up | all_timer",
   "tldr_bullets": [
-    "Bullet 1: core development",
-    "Bullet 2: essential context or stakes",
-    "Bullet 3: latest status or official response"
+    "Bullet 1: Direct 1-sentence answer naming the primary entity and core development",
+    "Bullet 2: Why it is controversial, high-stakes, or going viral right now",
+    "Bullet 3: Latest status, official response, or what happens next"
   ],
   "background_context": "1-2 sentences if continuing H*, otherwise null",
-  "origin_summary": "2-4 sentences: chronological catalyst, ET date/time anchor, verbatim quote if impactful, verified facts from E*/W*.",
-  "discourse_summary": "2-4 sentences: official/counterparty response first (or state none observed), then notable verified X reactions and external reporting.",
+  "origin_summary": "3-5 sentences: chronological catalyst, ET date/time anchor, impactful verbatim quote, verified facts & stakes from E*/W*.",
+  "discourse_summary": "3-5 sentences: official/counterparty response first (or state none observed), then the exact debate fault line, verified X reactions, and what comes next.",
   "update_summary": "Concise update summary if continuity.action is append_same_day_update, otherwise null",
   "selected_receipt_ids": ["E1", "E2"],
   "entities": [
@@ -97,9 +117,10 @@ export async function draftStoryBrief(params: {
   // Deterministic local dev fallback when OPENROUTER_API_KEY is unset
   if (!config.openrouterApiKey && !config.isProd) {
     const firstTweet = dossier.tweets[0];
-    const headline = seed.workingHeadline.slice(0, 92);
+    const headline = seed.workingHeadline.slice(0, 78);
     const fallbackDraft: EditorialDraftOutput = {
       headline,
+      headline_candidates: [headline],
       slug_suggestion: toSlug(headline, 56),
       category: seed.category,
       verification_status: 'viral_discourse',

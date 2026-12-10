@@ -134,34 +134,36 @@ export class GrokXSearchProvider implements SignalProvider {
 
     const prompt = options?.emergencyFailover
       ? `Search live English-language X/Twitter posts from today (${ctx.editionDate}, since ${ctx.since.toISOString()}) across news_politics, pop_culture, tech_ai, creators_drama, sports, business_crypto, and memes_viral.
-Identify up to 5 notable breaking stories, viral discussions, or widely shared posts on X NOT already covered in this list:
+Identify ONLY up to 5 HIGH-POTENCY viral stories, major controversies, heated public clashes, massive quote-tweet ratios, or surging search-volume moments on X NOT already covered in this list:
 ${existingList}
 
-Write strictly neutral, wire-service copy: no hype, no sensational verbs ("slammed", "blasted", "blew up", "ratioed"), no editorial verdicts. Attribute all claims to their source. Exclude spam, crypto shills, private individuals/doxxing, and minors.
+SKIP routine world-wire updates, standard sports box scores, mundane press releases, minor product updates, spam, crypto shills, private individuals/doxxing, and minors.
+Write sharp, strictly factual headlines that lead with the highest-impact entity or factual hook in the first 1–3 words (no fabricated claims, no clickbait slop). Attribute all claims to their source.
 Return STRICT JSON only:
 {
   "stories": [
     {
-      "title": "plain factual wire headline",
-      "summary": "2-sentence neutral, source-attributed summary",
+      "title": "Front-loaded, punchy, strictly factual headline (<= 70 chars)",
+      "summary": "2-sentence factual, source-attributed summary explaining what happened and why it is sparking debate",
       "category": "news_politics | pop_culture | tech_ai | creators_drama | sports | business_crypto | memes_viral",
       "tweet_urls": ["https://x.com/handle/status/1234567890123456789"],
       "engagement_hint": 25000
     }
   ]
 }`
-      : `You are running a daily blind-spot audit for an English-language X/Twitter chronicle (${ctx.editionDate}).
+      : `You are running a daily viral blind-spot audit for an English-language X/Twitter chronicle (${ctx.editionDate}).
 ALREADY COVERED TODAY (DO NOT REPEAT THESE):
 ${existingList}
 
-Search live English-language X/Twitter posts from the last 10–12 hours on ${ctx.editionDate} for up to 4 major viral X-native stories, quote-tweet ratios, visual memes, or creator/culture/tech controversies that are MISSING from the list above.
-Write strictly neutral, wire-service copy: no hype, no sensational verbs ("slammed", "blasted", "blew up", "ratioed"), no editorial verdicts. Attribute all claims to their source. Exclude spam, crypto shills, private individuals/doxxing, and minors.
+Search live English-language X/Twitter posts from the last 10–12 hours on ${ctx.editionDate} for up to 4 MAJOR breakout controversies, high-search-volume viral moments, quote-tweet ratios, or creator/culture/tech/business clashes that are MISSING from the list above.
+SKIP routine world news, generic press releases, spam, crypto shills, private individuals/doxxing, and minors.
+Write sharp, strictly factual headlines that lead with the highest-impact entity or factual hook in the first 1–3 words (no fabricated claims, no clickbait slop). Attribute all claims to their source.
 Return STRICT JSON only:
 {
   "stories": [
     {
-      "title": "plain factual wire headline",
-      "summary": "2-sentence neutral, source-attributed summary",
+      "title": "Front-loaded, punchy, strictly factual headline (<= 70 chars)",
+      "summary": "2-sentence factual, source-attributed summary explaining what happened and why it is sparking debate",
       "category": "news_politics | pop_culture | tech_ai | creators_drama | sports | business_crypto | memes_viral",
       "tweet_urls": ["https://x.com/handle/status/1234567890123456789"],
       "engagement_hint": 25000
