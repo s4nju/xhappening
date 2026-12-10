@@ -2,6 +2,7 @@ import { config } from '../../config.js';
 import type { ContinuityProposal } from '../../db/schema.js';
 import { toSlug } from '../../lib/slug.js';
 import { renderProtectedDossierForPrompt } from './dossier-compiler.js';
+import { isEligibleAttachedReceipt } from './editorial-config.js';
 import { callEditorialLlmJson, type LlmCallUsage } from './llm-client.js';
 import {
   EditorialDraftOutputSchema,
@@ -26,7 +27,7 @@ NON-OVERLAPPING FIELD CONTRACTS (ZERO REPETITION):
    - Bullet 3: Latest status, official/counterparty response, or what happens next.
    - Do NOT copy sentences verbatim into origin_summary.
 4. "background_context" (nullable string): Include 1–2 crisp sentences ONLY if this story continues a prior event or story arc (H*), giving exact prior date & context ("Previously..."). Set to null for net-new standalone stories.
-5. "origin_summary" (3–5 crisp sentences): Chronological account of the exact catalyst, verified US Eastern Time date/time anchor, a sharp verbatim quote from E*/W* when impactful, and the concrete stakes or details behind the flashpoint.
+5. "origin_summary" (3–5 crisp sentences): Synthesized chronological account of the catalyst, key verified details/stakes, and a sharp verbatim quote from E*/W* when impactful. Use a single natural date or time-of-day anchor (e.g., "On Dec. 10" or "Early on Dec. 10"; omit the year for the current edition date). Do NOT stack clock timestamps ("3:09 a.m. ET", "4:10 a.m. ET") or repeat "ET" unless minute-by-minute timing is itself material to the story (e.g., an outage, market move, or live breaking sequence). Write unified narrative prose — NOT a tweet-by-tweet recap.
 6. "discourse_summary" (3–5 crisp sentences): Start with official / directly involved party responses (or plainly state if they had not commented as of the available evidence), then clearly map the fault line of the debate — why critics and supporters are clashing, notable verified X reactions, external reporting, and what readers are watching next. Never manufacture fake symmetry or boilerplate ("Online communities debated...").
 7. "heat_tier" (accurate viral calibration — do NOT default everything to "trending"):
    - "all_timer": Massive cross-platform cultural earthquake or historic controversy dominating feeds & Google Trends.
@@ -37,12 +38,13 @@ NON-OVERLAPPING FIELD CONTRACTS (ZERO REPETITION):
 STRICT JOURNALISM & ACCURACY RULES:
 - 100% GROUNDED: Every factual claim, date, figure, @handle, and direct quote MUST come strictly from E*, W*, or H*. Record every atomic claim in claim_ledger with its exact evidence_ids.
 - EXACT QUOTES & SPEAKERS: Any quoted phrase >= 2 words MUST match verbatim in the cited E*/W* item and be attributed to the exact speaker (author_handle or quoted_handle). For non-English E* posts, set translated_from on that claim_ledger entry and note the translation plainly.
+- SYNTHESIZE, DON'T RECAP TWEETS: Merge overlapping facts from multiple E*/W* posts into clean narrative prose instead of narrating post-by-post ("@A noted..., @B summarized..., @C added..."). Only name an @handle in article prose when WHO said it matters (a primary actor, official account, named journalist/outlet, or sole source of an unconfirmed claim). Keep aggregator/commentary handles in claim_ledger and selected_receipt_ids instead of cluttering the prose.
 - NO VOLATILE ENGAGEMENT METRICS IN PROSE: Do NOT write raw like/repost/view counts ("received 45,000 likes") in article prose.
 - STALE-EVENT DATE ANCHORING: Compare each tweet's posted_at_utc against EDITION DATE (ET). If a catalyst tweet is >36 hours old, frame it accurately ("A post from [Date] resurfaced on X...") — never "Today @handle posted...".
 - MEDIA & VIDEO HONESTY: Cite [Image OCR] blocks faithfully. If a tweet has [Video attachment ... NOT inspected], NEVER fabricate or describe unseen video actions unless stated verbatim in E*/W* text.
 - PARODY / SATIRE AWARENESS: If an E* post has parody_or_satire=TRUE, NEVER present its claims as factual news; frame it explicitly as a parody/satire post.
 - NO EDITORIAL VERDICTS IN PROSE: State observable facts and attributed statements plainly. Set verification_status and heat_tier strictly as internal routing metadata.
-- CURATED RECEIPT ORDER: Populate selected_receipt_ids (1–6 E* IDs) in logical narrative order (catalyst -> official response/clarification -> key reaction). Place two posts by the same author consecutively ONLY if they share the exact same conversation_id.
+- CURATED RECEIPT ORDER: Populate selected_receipt_ids (0–6 E* IDs) in logical narrative order (catalyst -> official response/clarification -> key reaction). ONLY include E* posts marked attachable_receipt=true (>=100k views); never include posts marked attachable_receipt=false, and return [] if none qualify. Place two posts by the same author consecutively ONLY if they share the exact same conversation_id.
 
 Return STRICT JSON matching this EXACT schema (include EVERY required field and use ONLY the listed enum values):
 {
@@ -62,7 +64,7 @@ Return STRICT JSON matching this EXACT schema (include EVERY required field and 
     "Bullet 3: Latest status, official response, or what happens next"
   ],
   "background_context": "1-2 sentences if continuing H*, otherwise null",
-  "origin_summary": "3-5 sentences: chronological catalyst, ET date/time anchor, impactful verbatim quote, verified facts & stakes from E*/W*.",
+  "origin_summary": "3-5 sentences: synthesized catalyst narrative with one natural date anchor (no unnecessary clock timestamps/ET), impactful verbatim quote, and verified facts & stakes from E*/W*.",
   "discourse_summary": "3-5 sentences: official/counterparty response first (or state none observed), then the exact debate fault line, verified X reactions, and what comes next.",
   "update_summary": "Concise update summary if continuity.action is append_same_day_update, otherwise null",
   "selected_receipt_ids": ["E1", "E2"],
@@ -141,7 +143,10 @@ export async function draftStoryBrief(params: {
         continuity.action === 'append_same_day_update'
           ? `New posts from ${firstTweet?.receipt.author_handle ?? 'X users'} added further developments.`
           : null,
-      selected_receipt_ids: dossier.tweets.slice(0, 4).map((t) => t.id),
+      selected_receipt_ids: dossier.tweets
+        .filter((t) => isEligibleAttachedReceipt(t.receipt))
+        .slice(0, 4)
+        .map((t) => t.id),
       entities: seed.primaryEntities.map((e, i) => ({
         name: e.name,
         x_handle: e.xHandle,

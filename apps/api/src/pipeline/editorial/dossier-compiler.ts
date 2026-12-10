@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import { extractTweetUrls, parseTweetUrl } from '../providers/types.js';
-import { editorialConfig } from './editorial-config.js';
+import { editorialConfig, isEligibleAttachedReceipt } from './editorial-config.js';
 import { getSourceAuthorityTier, normalizeDomain } from './source-authority.js';
 import type {
   EditorialToolProvider,
@@ -218,6 +218,11 @@ export function renderProtectedDossierForPrompt(
       `conversation_id: ${t.conversationId ?? 'none'}`,
       `lang: ${t.lang ?? 'en'}`,
       `source_url: ${r.source_url}`,
+      `attachable_receipt: ${
+        isEligibleAttachedReceipt(r)
+          ? 'true'
+          : `false (<${editorialConfig.limits.minReceiptViews.toLocaleString('en-US')} views — cite for facts only, DO NOT include in selected_receipt_ids)`
+      }`,
       `parody_or_satire: ${t.parodyOrSatire ? `TRUE (${t.parodyReason})` : 'false'}`,
       t.authorFollowers !== null ? `author_followers: ${t.authorFollowers}` : null,
       t.authorBio ? `author_bio: ${sanitizeUntrustedEvidenceText(t.authorBio).slice(0, 180)}` : null,

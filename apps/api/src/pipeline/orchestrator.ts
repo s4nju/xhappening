@@ -27,7 +27,7 @@ import {
   runEditorialDeskBatch,
   runStoryDesk,
 } from './editorial/desk-runner.js';
-import { editorialConfig } from './editorial/editorial-config.js';
+import { editorialConfig, isEligibleAttachedReceipt } from './editorial/editorial-config.js';
 import { wrapReceiptAsEnriched } from './editorial/enrichment-utils.js';
 import { createLiveEditorialToolProvider } from './editorial/live-tools.js';
 import {
@@ -622,7 +622,7 @@ export async function runIngestionSweep(options?: {
           if (!parsed?.id || seenIds.has(parsed.id)) continue;
           seenIds.add(parsed.id);
           const rec = hydration.byId.get(parsed.id);
-          if (rec) clusterReceipts.push(rec);
+          if (rec && isEligibleAttachedReceipt(rec)) clusterReceipts.push(rec);
         }
 
         const [created] = await db
@@ -635,7 +635,11 @@ export async function runIngestionSweep(options?: {
             suggestedAction: cluster.suggestedAction,
             matchedEventId: cluster.matchedEventId,
             matchedStoryArcId: cluster.matchedStoryArcId,
-            llmDraft: { ...cluster.draft, missing_receipts: clusterReceipts.length === 0 },
+            llmDraft: {
+              ...cluster.draft,
+              candidate_tweet_urls: clusterReceipts.map((r) => r.source_url),
+              missing_receipts: clusterReceipts.length === 0,
+            },
             hydratedReceipts: clusterReceipts,
             hasPersonalAllegation: cluster.hasPersonalAllegation,
             confidenceScore: cluster.confidenceScore,

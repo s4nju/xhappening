@@ -343,6 +343,8 @@ export const editorialConfig = {
     staleSweepThresholdSeconds: 120,
     maxThreadExpansionTweets: 6,
     maxVisionImagesPerStory: 2,
+    /** Minimum X view count required before a tweet may be attached as a receipt on an article */
+    minReceiptViews: parseEnvInt(process.env.MIN_RECEIPT_VIEWS, 100_000),
     maxInvestigationRounds: 3,
     maxInvestigationToolCalls: 5,
     investigationWallCapMs: 18_000,
@@ -454,3 +456,21 @@ export const editorialConfig = {
     ]),
   },
 } as const;
+
+/**
+ * Returns true if a receipt is eligible to be attached to an article.
+ * Tweets (platform === 'x') must have at least `minViews` (default 100,000) views;
+ * non-tweet receipts (article, reddit, bluesky) are unaffected.
+ */
+export function isEligibleAttachedReceipt(
+  receipt: {
+    platform?: string | null;
+    engagement_snapshot?: { views?: number | null } | null;
+  },
+  minViews: number = editorialConfig.limits.minReceiptViews,
+): boolean {
+  const platform = receipt.platform ?? 'x';
+  if (platform !== 'x') return true;
+  const views = receipt.engagement_snapshot?.views;
+  return typeof views === 'number' && Number.isFinite(views) && views >= minViews;
+}

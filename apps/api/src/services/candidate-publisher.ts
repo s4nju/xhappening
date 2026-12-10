@@ -18,6 +18,7 @@ import {
 } from '../db/schema.js';
 import { normalizeHandle, toSlug, type Category, type HeatTier, type VerificationStatus } from '../lib/slug.js';
 import { todayET } from '../lib/time.js';
+import { isEligibleAttachedReceipt } from '../pipeline/editorial/editorial-config.js';
 import { archiveEventReceipts } from '../pipeline/wayback.js';
 import { mirrorReceiptMediaToR2 } from '../pipeline/x-hydrator.js';
 import { purgeCloudflareCache } from './cache-purge.js';
@@ -182,7 +183,10 @@ export async function publishCandidateTransaction(
   }
 
   // 1. Pre-transaction R2 media mirroring (never hold DB row locks during network fetch)
-  const rawHydrated = (preRow.hydratedReceipts ?? []) as HydratedReceiptDraft[];
+  // Enforce >=100k views on attached X tweets even for older pending candidates
+  const rawHydrated = ((preRow.hydratedReceipts ?? []) as HydratedReceiptDraft[]).filter(
+    (rec) => isEligibleAttachedReceipt(rec),
+  );
   const hydratedWithMedia = await Promise.all(
     rawHydrated.map(async (rec) => {
       const mirroredKey =

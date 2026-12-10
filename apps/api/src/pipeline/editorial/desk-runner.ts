@@ -18,7 +18,7 @@ import {
   createEmptyDossier,
   hydrateAndExpandPrimaryEvidence,
 } from './dossier-compiler.js';
-import { editorialConfig } from './editorial-config.js';
+import { editorialConfig, isEligibleAttachedReceipt } from './editorial-config.js';
 import { runCrossModelFactCheck, runDeterministicAudit } from './fact-checker.js';
 import { runInvestigativeEnrichment, runTargetedMicroResearch } from './investigator-agent.js';
 import { isBudgetDowngraded, type LlmCallUsage } from './llm-client.js';
@@ -138,7 +138,7 @@ export function passesEditorialAutopilotLocks(params: {
   return { allowed: true, blockedReason: null };
 }
 
-function curateReceiptsFromDossier(
+export function curateReceiptsFromDossier(
   draft: EditorialDraftOutput,
   dossier: EvidenceDossier,
 ): HydratedReceiptDraft[] {
@@ -148,7 +148,7 @@ function curateReceiptsFromDossier(
 
   for (const id of draft.selected_receipt_ids) {
     const item = byId.get(id);
-    if (!item) continue;
+    if (!item || !isEligibleAttachedReceipt(item.receipt)) continue;
     const pid = item.receipt.external_post_id ?? item.receipt.source_url;
     if (seenPostIds.has(pid)) continue;
     seenPostIds.add(pid);
@@ -157,11 +157,13 @@ function curateReceiptsFromDossier(
   }
 
   if (chosen.length === 0) {
-    for (const item of dossier.tweets.slice(0, 4)) {
+    for (const item of dossier.tweets) {
+      if (!isEligibleAttachedReceipt(item.receipt)) continue;
       const pid = item.receipt.external_post_id ?? item.receipt.source_url;
       if (seenPostIds.has(pid)) continue;
       seenPostIds.add(pid);
       chosen.push(item);
+      if (chosen.length >= 4) break;
     }
   }
 

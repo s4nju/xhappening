@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { dedupAndRankSignals } from '../drafter.js';
-import { parseWebSearchProvider } from '../editorial/editorial-config.js';
+import { curateReceiptsFromDossier } from '../editorial/desk-runner.js';
+import { isEligibleAttachedReceipt, parseWebSearchProvider } from '../editorial/editorial-config.js';
 import { runDeterministicAudit } from '../editorial/fact-checker.js';
 import { computeClusterPotencyScore } from '../editorial/triage-clusterer.js';
 import type { EditorialDraftOutput, EvidenceDossier } from '../editorial/types.js';
@@ -669,6 +670,114 @@ describe('Viral discovery, potency gating, front-loaded headlines & heat ranking
     assert.deepEqual(
       sorted.map((item) => item.id),
       ['pinned-first', 'all-timer-earlier', 'simmering-newest'],
+    );
+  });
+});
+
+describe('Attached tweet 100k view threshold', () => {
+  const makeTweet = (id: string, views?: number, platform: 'x' | 'article' = 'x') => ({
+    id,
+    receipt: {
+      platform,
+      external_post_id: id,
+      author_handle: '@tester',
+      author_name: 'Tester',
+      content_snapshot: `Post ${id}`,
+      source_url: `https://x.com/tester/status/${id}`,
+      engagement_snapshot: views === undefined ? {} : { views },
+    },
+    inReplyToStatusId: null,
+    conversationId: null,
+    lang: 'en',
+    mediaTypes: [],
+    photoUrls: [],
+    hasVideo: false,
+    expandedUrls: [],
+    authorFollowers: 1000,
+    authorBio: null,
+    authorVerifiedType: null,
+    authorCreatedAt: null,
+    parodyOrSatire: false,
+    parodyReason: null,
+    imageOcrNote: null,
+  });
+
+  const baseDraft: EditorialDraftOutput = {
+    headline: 'Acme Corp updates API pricing',
+    headline_candidates: [],
+    slug_suggestion: 'acme-corp-updates-api-pricing',
+    category: 'tech_ai',
+    verification_status: 'confirmed_news',
+    heat_tier: 'trending',
+    tldr_bullets: ['Acme Corp updated API pricing.', 'Developers reacted on X.'],
+    background_context: null,
+    origin_summary: 'Acme Corp announced new API pricing tiers on X.',
+    discourse_summary: 'Developers debated the changes across X.',
+    update_summary: null,
+    selected_receipt_ids: [],
+    entities: [],
+    claim_ledger: [],
+    safety_assessment: {
+      has_personal_allegation: false,
+      involves_minor: false,
+      involves_private_individual: false,
+      defamation_risk_level: 'none',
+      rationale: 'Routine product news.',
+    },
+  };
+
+  it('rejects X tweets under 100k views or missing views and allows >=100k views or non-X receipts', () => {
+    assert.equal(isEligibleAttachedReceipt({ platform: 'x', engagement_snapshot: { views: 0 } }), false);
+    assert.equal(isEligibleAttachedReceipt({ platform: 'x', engagement_snapshot: { views: 99_999 } }), false);
+    assert.equal(isEligibleAttachedReceipt({ platform: 'x', engagement_snapshot: {} }), false);
+    assert.equal(isEligibleAttachedReceipt({ platform: 'x', engagement_snapshot: { views: 100_000 } }), true);
+    assert.equal(isEligibleAttachedReceipt({ platform: 'x', engagement_snapshot: { views: 250_000 } }), true);
+    assert.equal(isEligibleAttachedReceipt({ platform: 'article', engagement_snapshot: { views: 0 } }), true);
+    assert.equal(isEligibleAttachedReceipt({ platform: 'reddit', engagement_snapshot: {} }), true);
+  });
+
+  it('curateReceiptsFromDossier strips selected tweets under 100k views and falls back only to >=100k tweets', () => {
+    const dossier: EvidenceDossier = {
+      nonce: 'abc123',
+      editionDate: '2026-12-11',
+      tweets: [
+        makeTweet('E1', 25_000),
+        makeTweet('E2', 99_999),
+        makeTweet('E3', 100_000),
+        makeTweet('E4', undefined),
+        makeTweet('E5', 500_000),
+      ],
+      webArticles: [],
+      historical: [],
+      discoveryLeads: [],
+      observedFetchableUrls: new Set(),
+    };
+
+    const selectedMixed = curateReceiptsFromDossier(
+      { ...baseDraft, selected_receipt_ids: ['E1', 'E3', 'E2', 'E5'] },
+      dossier,
+    );
+    assert.deepEqual(
+      selectedMixed.map((r) => r.external_post_id),
+      ['E3', 'E5'],
+    );
+
+    const selectedAllLow = curateReceiptsFromDossier(
+      { ...baseDraft, selected_receipt_ids: ['E1', 'E2'] },
+      dossier,
+    );
+    assert.deepEqual(
+      selectedAllLow.map((r) => r.external_post_id),
+      ['E3', 'E5'],
+    );
+
+    const noEligibleDossier: EvidenceDossier = {
+      ...dossier,
+      tweets: [makeTweet('E1', 50_000), makeTweet('E2', 12_000)],
+    };
+    assert.deepEqual(
+      curateReceiptsFromDossier({ ...baseDraft, selected_receipt_ids: ['E1', 'E2'] }, noEligibleDossier),
+      [],
     );
   });
 });
