@@ -137,8 +137,8 @@ export class GrokXSearchProvider implements SignalProvider {
 Identify ONLY up to 5 HIGH-POTENCY viral stories, major controversies, heated public clashes, massive quote-tweet ratios, or surging search-volume moments on X NOT already covered in this list:
 ${existingList}
 
-SKIP routine world-wire updates, standard sports box scores, mundane press releases, minor product updates, spam, crypto shills, private individuals/doxxing, and minors.
-Write sharp, strictly factual headlines that lead with the highest-impact entity or factual hook in the first 1–3 words (no fabricated claims, no clickbait slop). Attribute all claims to their source.
+SKIP sarcasm, deadpan jokes, parody/satire accounts, ironic shitposts, fake-screenshot gags, and prank posts posing as news (even if viral), as well as routine world-wire updates, standard sports box scores, mundane press releases, minor product updates, spam, crypto shills, private individuals/doxxing, and minors.
+Write click-worthy, scroll-stopping, strictly factual headlines (curiosity gap, sharp contrast, or high stakes) that lead with the highest-impact entity or hook in the first 1–3 words (zero fabricated claims). Attribute all claims to their source.
 Return STRICT JSON only:
 {
   "stories": [
@@ -156,8 +156,8 @@ ALREADY COVERED TODAY (DO NOT REPEAT THESE):
 ${existingList}
 
 Search live English-language X/Twitter posts from the last 10–12 hours on ${ctx.editionDate} for up to 4 MAJOR breakout controversies, high-search-volume viral moments, quote-tweet ratios, or creator/culture/tech/business clashes that are MISSING from the list above.
-SKIP routine world news, generic press releases, spam, crypto shills, private individuals/doxxing, and minors.
-Write sharp, strictly factual headlines that lead with the highest-impact entity or factual hook in the first 1–3 words (no fabricated claims, no clickbait slop). Attribute all claims to their source.
+SKIP sarcasm, deadpan jokes, parody/satire accounts, ironic shitposts, fake-screenshot gags, and prank posts posing as news (even if viral), as well as routine world news, generic press releases, spam, crypto shills, private individuals/doxxing, and minors.
+Write click-worthy, scroll-stopping, strictly factual headlines (curiosity gap, sharp contrast, or high stakes) that lead with the highest-impact entity or hook in the first 1–3 words (zero fabricated claims). Attribute all claims to their source.
 Return STRICT JSON only:
 {
   "stories": [

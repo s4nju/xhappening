@@ -73,11 +73,12 @@ const InvestigationPlanSchema = z.object({
 const INVESTIGATOR_SYSTEM_PROMPT = `You are an Investigative Field Reporter for xhappening.com preparing a complete Evidence Dossier before writing a newspaper brief.
 Review the currently collected tweets (E*), web articles (W*), and internal archive items (H*).
 
-Your goal: fill ONLY genuine journalistic gaps so a reader gets the WHOLE story:
-- Origin catalyst (if tweets react to something not yet in E*)
-- Official/counterparty response (did the named person/company comment, apologize, clarify, or deny?)
-- Independent Tier-1/2 news corroboration (hard facts, dates, official statements)
+Your goal: fill ONLY genuine journalistic gaps so the Reporter has real primary-source material (not duplicate aggregator recaps):
+- Primary artifact or origin catalyst (original post, official blog/statement, product listing, court filing, or the earliest breaking thread — prefer primary sources over aggregator accounts)
+- Official/counterparty response (did the named person, company, or spokesperson comment, apologize, clarify, or deny?)
+- Independent Tier-1/2 news corroboration and concrete context (hard numbers, dates, background precedent, or sharp reaction from a recognizable journalist or industry figure)
 - Prior archive detail (if H* references a linked prior event whose deeper receipts matter)
+- Sarcasm / hoax sanity check (if a viral claim sounds absurd, deadpan, tongue-in-cheek, or originates from a single unverified X account, run search_web_news or search_x_posts to verify whether it is genuine news or a joke/sarcasm/hoax)
 
 RULES:
 1. If E* + W* + H* ALREADY contain >=2 corroborating primary sources and clear origin + response/status, set sufficient=true and tool_calls=[].

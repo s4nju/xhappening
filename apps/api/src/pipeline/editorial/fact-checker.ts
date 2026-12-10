@@ -380,12 +380,12 @@ YOUR PROCESS:
    - PARTIALLY_SUPPORTED: Core is true but minor nuance missing.
    - UNSUPPORTED: Asserted in draft without backing in E*/W*/H*.
    - CONTRADICTED: Directly contradicted or retracted by a newer E*/W* item in the Dossier.
-   - OVERSTATED_CERTAINTY: Disputed allegation stated as settled fact without attribution.
+   - OVERSTATED_CERTAINTY: Disputed allegation, unconfirmed leak/rumor, or opinion stated as settled fact without attribution. (Do NOT flag clean, unattributed prose for undisputed facts directly verified in an official statement, product listing, filing, or Tier-1/2 news report.)
    - SPEAKER_CONFLATION: Quote or claim attributed to the wrong person/handle.
    - UNVERIFIED_VIDEO_CLAIM: Describes video action not stated in text when E* is marked [Video attachment ... NOT inspected].
 3. CHECK DATE ANCHORING: If the primary E* tweet posted_at_utc is >36 hours before EDITION DATE (ET), flag if the draft falsely implies it was posted "today".
-4. CHECK PARODY / SATIRE: If a primary E* post is marked parody_or_satire=TRUE, flag UNSUPPORTED/CONTRADICTED if the draft treats the joke as real news.
-5. INDEPENDENT LEGAL SAFETY AUDIT: Independently assess has_personal_allegation, involves_minor, involves_private_individual, defamation_risk_level, and hard_exclude (true for minors, private non-public individual doxxing, non-consensual content, or crypto spam).
+4. SARCASM, JOKES & SATIRE KILL SWITCH (CRITICAL): Do NOT rely only on parody_or_satire=TRUE. Inspect tone, exaggeration, meme templates, reply context, and lack of independent corroboration. If a primary E* post is sarcasm, deadpan humor, irony, parody, satire, or a prank/shitpost, flag UNSUPPORTED/CONTRADICTED if the draft treats it as real news — AND set hard_exclude=true with hard_exclude_reason="Sarcasm/satire/joke post mistaken for news" whenever the core story is just a joke/sarcastic post rather than a real news event.
+5. INDEPENDENT LEGAL SAFETY AUDIT: Independently assess has_personal_allegation, involves_minor, involves_private_individual, defamation_risk_level, and hard_exclude (true for minors, private non-public individual doxxing, non-consensual content, crypto spam, or sarcasm/satire/joke posts mistaken for real news).
 
 Return STRICT JSON matching this EXACT schema:
 {
