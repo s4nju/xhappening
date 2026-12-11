@@ -1009,6 +1009,10 @@ const getSitemapIndexRoute = createRoute({
   },
 });
 
+const MIN_ENTITY_INDEX_APPEARANCES = 2;
+const MIN_ENTITY_MC_BIO_LENGTH = 40;
+const MIN_STORY_INDEX_EVENTS = 2;
+
 publicRoutes.openapi(getSitemapIndexRoute, async (c) => {
   const [eventRows, storyRows, dateRows] = await Promise.all([
     db
@@ -1030,12 +1034,18 @@ publicRoutes.openapi(getSitemapIndexRoute, async (c) => {
       .orderBy(desc(events.publishedAt), desc(events.updatedAt))
       .limit(2000),
 
+    // Only include multi-event story arcs (matches /story/[slug] indexability gate)
     db
       .select({
         slug: storyArcs.slug,
         lastUpdatedAt: storyArcs.lastUpdatedAt,
+        latestEventUpdatedAt: sql<Date>`max(${events.updatedAt})`,
       })
       .from(storyArcs)
+      .innerJoin(events, eq(events.storyArcId, storyArcs.id))
+      .where(eq(events.editorialState, 'published'))
+      .groupBy(storyArcs.id, storyArcs.slug, storyArcs.lastUpdatedAt)
+      .having(sql`count(${events.id}) >= ${MIN_STORY_INDEX_EVENTS}`)
       .orderBy(desc(storyArcs.lastUpdatedAt))
       .limit(500),
 
@@ -1052,6 +1062,7 @@ publicRoutes.openapi(getSitemapIndexRoute, async (c) => {
   ]);
 
   const eventIds = eventRows.map((e) => e.id);
+  const eventUpdatedAtById = new Map(eventRows.map((e) => [e.id, e.updatedAt.getTime()]));
   const entityLinkRows =
     eventIds.length > 0
       ? await db
@@ -1059,6 +1070,8 @@ publicRoutes.openapi(getSitemapIndexRoute, async (c) => {
             eventId: eventEntities.eventId,
             entitySlug: entities.slug,
             entityName: entities.name,
+            entityShortBio: entities.shortBio,
+            entityMainCharacterCount: entities.mainCharacterCount,
             entityUpdatedAt: entities.updatedAt,
           })
           .from(eventEntities)
@@ -1067,15 +1080,56 @@ publicRoutes.openapi(getSitemapIndexRoute, async (c) => {
       : [];
 
   const entityNamesByEvent = new Map<string, string[]>();
-  const uniqueEntities = new Map<string, string>();
+  const entityStats = new Map<
+    string,
+    {
+      eventIds: Set<string>;
+      updatedAtMs: number;
+      mainCharacterCount: number;
+      shortBio: string | null;
+    }
+  >();
+
   for (const row of entityLinkRows) {
     const names = entityNamesByEvent.get(row.eventId) ?? [];
     if (!names.includes(row.entityName)) names.push(row.entityName);
     entityNamesByEvent.set(row.eventId, names);
-    if (!uniqueEntities.has(row.entitySlug)) {
-      uniqueEntities.set(row.entitySlug, row.entityUpdatedAt.toISOString());
+
+    const candidateUpdatedAtMs = Math.max(
+      row.entityUpdatedAt.getTime(),
+      eventUpdatedAtById.get(row.eventId) ?? 0,
+    );
+    const existing = entityStats.get(row.entitySlug);
+    if (existing) {
+      existing.eventIds.add(row.eventId);
+      if (candidateUpdatedAtMs > existing.updatedAtMs) {
+        existing.updatedAtMs = candidateUpdatedAtMs;
+      }
+    } else {
+      entityStats.set(row.entitySlug, {
+        eventIds: new Set([row.eventId]),
+        updatedAtMs: candidateUpdatedAtMs,
+        mainCharacterCount: row.entityMainCharacterCount,
+        shortBio: row.entityShortBio,
+      });
     }
   }
+
+  // Only include entities that pass the /who/[slug] indexability gate (avoids thin 1-mention stubs)
+  const indexableEntities = Array.from(entityStats.entries())
+    .filter(([, stats]) => {
+      const appearanceCount = stats.eventIds.size;
+      const hasSubstantialBio = (stats.shortBio?.trim().length ?? 0) >= MIN_ENTITY_MC_BIO_LENGTH;
+      return (
+        appearanceCount >= MIN_ENTITY_INDEX_APPEARANCES ||
+        (appearanceCount >= 1 && stats.mainCharacterCount >= 1 && hasSubstantialBio)
+      );
+    })
+    .sort((a, b) => b[1].updatedAtMs - a[1].updatedAtMs)
+    .map(([slug, stats]) => ({
+      slug,
+      updated_at: new Date(stats.updatedAtMs).toISOString(),
+    }));
 
   c.header('Cache-Control', 'public, s-maxage=300, stale-while-revalidate=600');
   return c.json(
@@ -1095,14 +1149,17 @@ publicRoutes.openapi(getSitemapIndexRoute, async (c) => {
           entity_names: (entityNamesByEvent.get(e.id) ?? []).slice(0, 5),
         };
       }),
-      entities: Array.from(uniqueEntities.entries()).map(([slug, updated_at]) => ({
-        slug,
-        updated_at,
-      })),
-      stories: storyRows.map((s) => ({
-        slug: s.slug,
-        last_updated_at: s.lastUpdatedAt.toISOString(),
-      })),
+      entities: indexableEntities,
+      stories: storyRows.map((s) => {
+        const latestMs = Math.max(
+          s.lastUpdatedAt.getTime(),
+          s.latestEventUpdatedAt ? new Date(s.latestEventUpdatedAt).getTime() : 0,
+        );
+        return {
+          slug: s.slug,
+          last_updated_at: new Date(latestMs).toISOString(),
+        };
+      }),
       dates: dateRows.map((d) => ({
         edition_date: d.editionDate,
         updated_at: new Date(d.updatedAt).toISOString(),

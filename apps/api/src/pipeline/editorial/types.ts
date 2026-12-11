@@ -95,7 +95,23 @@ export const EditorialClaimSchema = z.object({
   translated_from: z.string().nullable().optional(),
 });
 
+export const EditorialFactPlanSchema = z.object({
+  primary_hook_entity: z.string().trim().default(''),
+  verified_hook_angle: z.string().trim().default(''),
+  prior_history_from_H_or_W: z.string().nullable().optional(),
+  official_response_found: z.boolean().default(false),
+  origin_exclusive_details: z
+    .array(z.string().trim())
+    .nullish()
+    .transform((v) => (v ?? []).slice(0, 6)),
+  response_exclusive_details: z
+    .array(z.string().trim())
+    .nullish()
+    .transform((v) => (v ?? []).slice(0, 6)),
+});
+
 export const EditorialDraftOutputSchema = z.object({
+  fact_plan: EditorialFactPlanSchema.nullish().transform((v) => v ?? undefined),
   headline: z
     .string()
     .trim()
@@ -186,6 +202,15 @@ export interface FactCheckOutput {
     note?: string;
   }>;
   requiredFixes: string[];
+  advisoryWarnings?: string[];
+}
+
+export interface PriorRevisionNote {
+  pass: number;
+  score: number;
+  verdict: ChiefEditorOutput['verdict'];
+  rubricBreakdown: ChiefEditorOutput['rubricBreakdown'];
+  directives: string[];
 }
 
 export interface ChiefEditorOutput {

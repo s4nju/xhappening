@@ -73,10 +73,11 @@ const InvestigationPlanSchema = z.object({
 const INVESTIGATOR_SYSTEM_PROMPT = `You are an Investigative Field Reporter for xhappening.com preparing a complete Evidence Dossier before writing a newspaper brief.
 Review the currently collected tweets (E*), web articles (W*), and internal archive items (H*).
 
-Your goal: fill ONLY genuine journalistic gaps so the Reporter has real primary-source material (not duplicate aggregator recaps):
-- Primary artifact or origin catalyst (original post, official blog/statement, product listing, court filing, or the earliest breaking thread — prefer primary sources over aggregator accounts)
-- Official/counterparty response (did the named person, company, or spokesperson comment, apologize, clarify, or deny?)
-- Independent Tier-1/2 news corroboration and concrete context (hard numbers, dates, background precedent, or sharp reaction from a recognizable journalist or industry figure)
+Your goal: fill ONLY genuine journalistic gaps so the Reporter has real primary-source material on Pass 1 (not duplicate aggregator recaps):
+- Primary artifact or origin catalyst (original post, official blog/statement, product listing, court filing, or the earliest breaking thread — prefer primary sources over aggregator accounts like @WatcherGuru, @DiscussingFilm, @Wario64, @PopBase)
+- Official/counterparty response (ALWAYS check whether the named person, company, league, or spokesperson commented, apologized, clarified, or denied — run lookup_x_user_recent or search_web_news if missing!)
+- Essential prior history / background (earlier controversies, release announcements, or prior policy moves that belong in the article's "Previously" box)
+- Independent Tier-1/2 news corroboration and concrete context (hard numbers, dates, sharp reaction from a recognizable journalist or industry figure)
 - Prior archive detail (if H* references a linked prior event whose deeper receipts matter)
 - Sarcasm / hoax sanity check (if a viral claim sounds absurd, deadpan, tongue-in-cheek, or originates from a single unverified X account, run search_web_news or search_x_posts to verify whether it is genuine news or a joke/sarcasm/hoax)
 
@@ -103,10 +104,19 @@ Return STRICT JSON:
   ]
 }`;
 
+export interface InvestigationToolLogEntry {
+  round: number;
+  tool: string;
+  target: string;
+  reason: string;
+  addedCount: number;
+}
+
 export interface InvestigationStats {
   rounds: number;
   toolCallsExecuted: number;
   usage: LlmCallUsage[];
+  toolLog: InvestigationToolLogEntry[];
 }
 
 export async function runInvestigativeEnrichment(params: {
@@ -119,7 +129,7 @@ export async function runInvestigativeEnrichment(params: {
   abortSignal?: AbortSignal;
 }): Promise<InvestigationStats> {
   const { seed, dossier, continuity, tools, editionDate, steerInstruction, abortSignal } = params;
-  const stats: InvestigationStats = { rounds: 0, toolCallsExecuted: 0, usage: [] };
+  const stats: InvestigationStats = { rounds: 0, toolCallsExecuted: 0, usage: [], toolLog: [] };
 
   // Pre-fetch up to 2 allowlisted seed article URLs right away (zero LLM turns!)
   let preFetched = 0;
@@ -212,24 +222,41 @@ ${renderProtectedDossierForPrompt(dossier)}`;
         if (xSearchesUsed >= editorialConfig.limits.maxXSearchesPerStory) continue;
         xSearchesUsed += 1;
         stats.toolCallsExecuted += 1;
+        const before = dossier.tweets.length;
         const found = await tools.searchXPosts(call.query, editionDate);
         for (const t of found.slice(0, 5)) {
           addEnrichedTweetToDossier(dossier, t);
           roundMadeProgress = true;
         }
+        stats.toolLog.push({
+          round,
+          tool: call.tool,
+          target: call.query,
+          reason: call.reason,
+          addedCount: dossier.tweets.length - before,
+        });
       } else if (call.tool === 'lookup_x_user_recent') {
         if (userLookupsUsed >= editorialConfig.limits.maxUserLookupsPerStory) continue;
         const clean = sanitizeXHandleForLookup(call.handle);
         if (!clean) continue;
         userLookupsUsed += 1;
         stats.toolCallsExecuted += 1;
+        const before = dossier.tweets.length;
         const found = await tools.lookupXUserRecent(clean, editionDate);
         for (const t of found.slice(0, 3)) {
           addEnrichedTweetToDossier(dossier, t);
           roundMadeProgress = true;
         }
+        stats.toolLog.push({
+          round,
+          tool: call.tool,
+          target: `@${clean}`,
+          reason: call.reason,
+          addedCount: dossier.tweets.length - before,
+        });
       } else if (call.tool === 'search_web_news') {
         stats.toolCallsExecuted += 1;
+        const before = dossier.webArticles.length;
         const results = await tools.searchWebNews(call.query, editionDate);
         for (const item of results.slice(0, 4)) {
           const normalized = item.url.trim();
@@ -245,6 +272,13 @@ ${renderProtectedDossierForPrompt(dossier)}`;
           });
           roundMadeProgress = true;
         }
+        stats.toolLog.push({
+          round,
+          tool: call.tool,
+          target: call.query,
+          reason: call.reason,
+          addedCount: dossier.webArticles.length - before,
+        });
       } else if (call.tool === 'fetch_article_excerpt') {
         const normalized = call.url.trim();
         // STRICT URL PROVENANCE ALLOWLIST — blocks LLM-fabricated URLs & exfiltration
@@ -252,6 +286,7 @@ ${renderProtectedDossierForPrompt(dossier)}`;
         if (!validateExternalArticleUrl(normalized).ok) continue;
         stats.toolCallsExecuted += 1;
         const art = await tools.fetchArticleExcerpt(normalized);
+        let added = 0;
         if (art) {
           const existing = dossier.webArticles.find((w) => w.url === normalized);
           if (existing) {
@@ -268,19 +303,36 @@ ${renderProtectedDossierForPrompt(dossier)}`;
               metadataOnly: false,
             });
           }
+          added = 1;
           roundMadeProgress = true;
         }
+        stats.toolLog.push({
+          round,
+          tool: call.tool,
+          target: normalized,
+          reason: call.reason,
+          addedCount: added,
+        });
       } else if (call.tool === 'search_internal_archive') {
         if (!validArchiveEventIds.has(call.event_id)) continue;
         stats.toolCallsExecuted += 1;
         const detail = await tools.lookupArchiveEventDetails(call.event_id);
+        let added = 0;
         if (detail) {
           const hRow = dossier.historical.find((h) => h.eventId === call.event_id);
           if (hRow) {
             hRow.summary = detail;
+            added = 1;
             roundMadeProgress = true;
           }
         }
+        stats.toolLog.push({
+          round,
+          tool: call.tool,
+          target: call.event_id,
+          reason: call.reason,
+          addedCount: added,
+        });
       }
     }
 

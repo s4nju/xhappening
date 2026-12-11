@@ -197,36 +197,6 @@ const jsonLd = event
           { '@type': 'ListItem', position: 3, name: event.headline, item: canonicalUrl },
         ],
       },
-      ...(event.tldr_bullets.length > 0 && event.discourse_summary
-        ? [
-            {
-              '@context': 'https://schema.org',
-              '@type': 'FAQPage',
-              mainEntity: [
-                {
-                  '@type': 'Question',
-                  name: primaryEntity
-                    ? `What happened with ${primaryEntity.name} on X?`
-                    : `What happened: ${event.headline}?`,
-                  acceptedAnswer: {
-                    '@type': 'Answer',
-                    text: `${event.tldr_bullets[0]} ${event.origin_summary}`.trim(),
-                  },
-                },
-                {
-                  '@type': 'Question',
-                  name: primaryEntity
-                    ? `How are people reacting to ${primaryEntity.name}?`
-                    : 'How are people reacting on X?',
-                  acceptedAnswer: {
-                    '@type': 'Answer',
-                    text: event.discourse_summary,
-                  },
-                },
-              ],
-            },
-          ]
-        : []),
     ]
   : null;
 ---

@@ -35,8 +35,22 @@ function parseEnvInt(raw: string | undefined, fallback: number): number {
   return Number.isFinite(v) && v > 0 ? v : fallback;
 }
 
-function parseReasoningEffort(raw: string | undefined, fallback: ReasoningEffort): ReasoningEffort {
-  if (raw === 'none' || raw === 'low' || raw === 'medium' || raw === 'high') return raw;
+export function parseReasoningEffort(
+  raw: string | undefined,
+  fallback: ReasoningEffort,
+): ReasoningEffort {
+  const normalized = raw?.trim().toLowerCase();
+  if (
+    normalized === 'none' ||
+    normalized === 'low' ||
+    normalized === 'medium' ||
+    normalized === 'high'
+  ) {
+    return normalized;
+  }
+  if (normalized === 'max' || normalized === 'xhigh') {
+    return 'high';
+  }
   return fallback;
 }
 
@@ -352,6 +366,8 @@ export const editorialConfig = {
     maxUserLookupsPerStory: 1,
     maxRevisions: 2,
     dossierRetentionDays: 30,
+    /** Keep all editorial run dossiers & logs by default; opt in via EDITORIAL_PRUNE_DOSSIERS=true */
+    pruneOldDossiers: process.env.EDITORIAL_PRUNE_DOSSIERS === 'true',
   },
 
   // Chief Editor 7-Dimension 100-Point Rubric & Autopilot 8-Lock Thresholds

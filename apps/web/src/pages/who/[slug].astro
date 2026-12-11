@@ -15,6 +15,7 @@ import {
   formatShortDate,
   getCategoryUrlSlug,
 } from '@/lib/constants';
+import { isEntityIndexable } from '@/lib/sitemap';
 
 const { slug } = Astro.params;
 const [entity, allStories] = slug
@@ -137,6 +138,13 @@ const whoDescription = entity
       ? `${entity.name}${displayHandle ? ` (${displayHandle})` : ''} — ${entity.short_bio.trim().replace(/\.$/, '')}. Latest Twitter/X viral stories, quotes, and timeline on XHappening.`
       : `What happened with ${entity.name}${displayHandle ? ` (${displayHandle})` : ''} on Twitter/X? Viral stories, quotes, and timeline.`
   : 'Profile not found.';
+const shouldNoindex =
+  !entity ||
+  !isEntityIndexable({
+    appearanceCount: appearances.length,
+    mainCharacterCount: entity.main_character_count,
+    shortBio: entity.short_bio,
+  });
 ---
 
 <BaseLayout
@@ -149,7 +157,7 @@ const whoDescription = entity
   canonicalPath={entity ? `/who/${entity.slug}` : Astro.url.pathname}
   ogType={entity ? 'profile' : 'website'}
   ogImageUrl={entity?.avatar_url ?? null}
-  noindex={!entity}
+  noindex={shouldNoindex}
   hideCategories={true}
   editionDate={latestDate}
   searchInSidebar={Boolean(entity)}

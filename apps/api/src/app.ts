@@ -18,6 +18,18 @@ import { readDevR2Object } from './services/r2.js';
 export function createApp() {
   const app = new OpenAPIHono<AppEnv>();
 
+  // Prevent search engines from indexing the API subdomain
+  app.use('*', async (c, next) => {
+    await next();
+    c.header('X-Robots-Tag', 'noindex, nofollow');
+  });
+
+  app.get('/robots.txt', (c) => {
+    return c.text('User-agent: *\nDisallow: /\n', 200, {
+      'Cache-Control': 'public, max-age=86400',
+    });
+  });
+
   // Global error handler
   app.onError((err, c) => {
     console.error('[api:error]', err);

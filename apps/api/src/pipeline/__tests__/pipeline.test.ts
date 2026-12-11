@@ -1,8 +1,19 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { dedupAndRankSignals } from '../drafter.js';
-import { curateReceiptsFromDossier, passesEditorialAutopilotLocks } from '../editorial/desk-runner.js';
-import { isEligibleAttachedReceipt, parseWebSearchProvider } from '../editorial/editorial-config.js';
+import { formatPriorRevisionsForPrompt } from '../editorial/chief-editor.js';
+import {
+  curateReceiptsFromDossier,
+  passesEditorialAutopilotLocks,
+  shouldUseCombinedVerifyAndEdit,
+} from '../editorial/desk-runner.js';
+import { buildCompactDossierSummaryForDb } from '../editorial/dossier-compiler.js';
+import {
+  editorialConfig,
+  isEligibleAttachedReceipt,
+  parseReasoningEffort,
+  parseWebSearchProvider,
+} from '../editorial/editorial-config.js';
 import { runDeterministicAudit } from '../editorial/fact-checker.js';
 import { computeClusterPotencyScore } from '../editorial/triage-clusterer.js';
 import type { DeskRunResult, EditorialDraftOutput, EvidenceDossier } from '../editorial/types.js';
@@ -927,5 +938,360 @@ describe('Editorial Autopilot score thresholds (90+ articles, 80+ updates)', () 
     });
     assert.equal(blockUnsafeUpdate.allowed, false);
     assert.equal(blockUnsafeUpdate.blockedReason, 'personal_allegation_flagged');
+  });
+});
+
+describe('Editorial quality fixes: deterministic audit, stateful review, config & full run logs', () => {
+  const baseContinuity = {
+    action: 'net_new_standalone' as const,
+    matched_event_id: null,
+    matched_story_arc_id: null,
+    related_prior_event_ids: [],
+    related_event_ids: [],
+    continuity_confidence: 1,
+    continuity_rationale: 'Standalone.',
+  };
+
+  it('matches comma-formatted & decimal figures and ignores digits inside @handles', () => {
+    const dossier: EvidenceDossier = {
+      nonce: 'abc123',
+      editionDate: '2026-12-11',
+      tweets: [
+        {
+          id: 'E1',
+          receipt: {
+            platform: 'x',
+            external_post_id: '100',
+            author_handle: '@Awk20000',
+            author_name: 'Awk20000',
+            content_snapshot: 'Clip from stream drew 1.6 million viewers overnight.',
+            source_url: 'https://x.com/Awk20000/status/100',
+            engagement_snapshot: { views: 200_000 },
+          },
+          inReplyToStatusId: null,
+          conversationId: '100',
+          expandedUrls: [],
+          mediaTypes: [],
+          photoUrls: [],
+          hasVideo: false,
+          lang: 'en',
+          authorBio: null,
+          authorFollowers: 50_000,
+          authorVerifiedType: null,
+          authorCreatedAt: null,
+          parodyOrSatire: false,
+          parodyReason: null,
+        },
+      ],
+      webArticles: [
+        {
+          id: 'W1',
+          url: 'https://www.siliconera.com/example',
+          domain: 'siliconera.com',
+          title: 'Console Edition Announced',
+          publishedAt: '2026-12-11',
+          authorityTier: 3,
+          excerpt: 'That will cost 62,980 yen (~$389.60) in Japan.',
+          metadataOnly: false,
+        },
+      ],
+      historical: [],
+      discoveryLeads: [],
+      observedFetchableUrls: new Set(),
+    };
+
+    const draft: EditorialDraftOutput = {
+      headline: 'Nintendo Switch 2 Edition Listed at 62,980 Yen',
+      headline_candidates: ['Nintendo Switch 2 Edition Listed at 62,980 Yen'],
+      slug_suggestion: 'nintendo-switch-2-edition-62980-yen',
+      category: 'tech_ai',
+      verification_status: 'confirmed_news',
+      heat_tier: 'trending',
+      tldr_bullets: [
+        'Siliconera listed the console at 62,980 yen (~$389.60).',
+        'A stream clip reached 1.6 million viewers overnight, per @Awk20000.',
+      ],
+      background_context: null,
+      origin_summary:
+        'Siliconera reported a 62,980 yen price while @Awk20000 noted 1.6 million viewers watched the stream.',
+      discourse_summary: 'Nintendo has not publicly commented on U.S. pricing.',
+      update_summary: null,
+      selected_receipt_ids: ['E1'],
+      entities: [
+        { name: 'Nintendo Switch 2', x_handle: '@NintendoAmerica', entity_type: 'brand', role: 'primary' },
+      ],
+      claim_ledger: [],
+      safety_assessment: {
+        has_personal_allegation: false,
+        involves_minor: false,
+        involves_private_individual: false,
+        defamation_risk_level: 'none',
+        rationale: 'Clean.',
+      },
+    };
+
+    const audit = runDeterministicAudit({ draft, dossier, continuity: baseContinuity });
+    assert.equal(audit.passed, true);
+    assert.equal(
+      audit.warnings.some((w) => w.includes('Numeric figure')),
+      false,
+      `Unexpected numeric warnings: ${JSON.stringify(audit.warnings)}`,
+    );
+  });
+
+  it('strips leading articles and allows brand/franchise front-loading in headlines', () => {
+    const emptyDossier: EvidenceDossier = {
+      nonce: 'abc123',
+      editionDate: '2026-12-11',
+      tweets: [],
+      webArticles: [],
+      historical: [],
+      discoveryLeads: [],
+      observedFetchableUrls: new Set(),
+    };
+
+    const simpsonsDraft: EditorialDraftOutput = {
+      headline: "Simpsons Hit & Run Remake Is Real — Coming to Switch 2",
+      headline_candidates: ["Simpsons Hit & Run Remake Is Real — Coming to Switch 2"],
+      slug_suggestion: 'simpsons-hit-run-remake-switch-2',
+      category: 'pop_culture',
+      verification_status: 'confirmed_news',
+      heat_tier: 'blowing_up',
+      tldr_bullets: [
+        'The Simpsons: Hit & Run remake was announced for Summer 2027.',
+        'Nintendo confirmed a Switch 2 version.',
+      ],
+      background_context: null,
+      origin_summary: 'Nintendo and the game account unveiled the remake on Dec. 10.',
+      discourse_summary: 'Fans reacted to the Switch 2 announcement.',
+      update_summary: null,
+      selected_receipt_ids: [],
+      entities: [
+        {
+          name: 'The Simpsons: Hit & Run',
+          x_handle: '@SimpsonsHitNRun',
+          entity_type: 'brand',
+          role: 'primary',
+        },
+      ],
+      claim_ledger: [],
+      safety_assessment: {
+        has_personal_allegation: false,
+        involves_minor: false,
+        involves_private_individual: false,
+        defamation_risk_level: 'none',
+        rationale: 'Clean.',
+      },
+    };
+
+    const audit1 = runDeterministicAudit({
+      draft: simpsonsDraft,
+      dossier: emptyDossier,
+      continuity: baseContinuity,
+    });
+    assert.equal(
+      audit1.warnings.some((w) => w.includes('buries the primary entity')),
+      false,
+      `Unexpected entity warning: ${JSON.stringify(audit1.warnings)}`,
+    );
+
+    const brandLeadDraft: EditorialDraftOutput = {
+      ...simpsonsDraft,
+      headline: 'Goose Game Creator Told Gamers Live: Cancel Game Pass',
+      entities: [
+        { name: 'Jake Strasser', x_handle: null, entity_type: 'person', role: 'primary' },
+        { name: 'Untitled Goose Game', x_handle: null, entity_type: 'brand', role: 'mentioned' },
+      ],
+    };
+    const audit2 = runDeterministicAudit({
+      draft: brandLeadDraft,
+      dossier: emptyDossier,
+      continuity: baseContinuity,
+    });
+    assert.equal(
+      audit2.warnings.some((w) => w.includes('buries the primary entity')),
+      false,
+      `Unexpected brand-lead warning: ${JSON.stringify(audit2.warnings)}`,
+    );
+  });
+
+  it('does not raise critical speaker_conflation when an outlet tweet quotes a named person', () => {
+    const dossier: EvidenceDossier = {
+      nonce: 'abc123',
+      editionDate: '2026-12-11',
+      tweets: [
+        {
+          id: 'E1',
+          receipt: {
+            platform: 'x',
+            external_post_id: '200',
+            author_handle: '@Dexerto',
+            author_name: 'Dexerto',
+            content_snapshot: 'Ethan Klein said on stream: "I got fired from my own show."',
+            source_url: 'https://x.com/Dexerto/status/200',
+            engagement_snapshot: { views: 300_000 },
+          },
+          inReplyToStatusId: null,
+          conversationId: '200',
+          expandedUrls: [],
+          mediaTypes: [],
+          photoUrls: [],
+          hasVideo: false,
+          lang: 'en',
+          authorBio: null,
+          authorFollowers: 1_000_000,
+          authorVerifiedType: null,
+          authorCreatedAt: null,
+          parodyOrSatire: false,
+          parodyReason: null,
+        },
+      ],
+      webArticles: [],
+      historical: [],
+      discoveryLeads: [],
+      observedFetchableUrls: new Set(),
+    };
+
+    const draft: EditorialDraftOutput = {
+      headline: 'Ethan Klein Says He Got Fired From His Own Show',
+      headline_candidates: ['Ethan Klein Says He Got Fired From His Own Show'],
+      slug_suggestion: 'ethan-klein-fired-from-own-show',
+      category: 'creators_drama',
+      verification_status: 'viral_discourse',
+      heat_tier: 'blowing_up',
+      tldr_bullets: [
+        'Ethan Klein said on stream that he got fired from his own show.',
+        'Dexerto shared the clip from the livestream.',
+      ],
+      background_context: null,
+      origin_summary: 'Ethan Klein said on stream: "I got fired from my own show."',
+      discourse_summary: 'Viewers reacted across X after the clip circulated.',
+      update_summary: null,
+      selected_receipt_ids: ['E1'],
+      entities: [
+        { name: 'Ethan Klein', x_handle: '@h3h3productions', entity_type: 'person', role: 'primary' },
+      ],
+      claim_ledger: [
+        {
+          claim: 'Ethan Klein said "I got fired from my own show."',
+          evidence_ids: ['E1'],
+          claim_type: 'direct_quote',
+          speaker_handle: '@h3h3productions',
+          translated_from: null,
+        },
+      ],
+      safety_assessment: {
+        has_personal_allegation: false,
+        involves_minor: false,
+        involves_private_individual: false,
+        defamation_risk_level: 'none',
+        rationale: 'Public statement.',
+      },
+    };
+
+    const audit = runDeterministicAudit({ draft, dossier, continuity: baseContinuity });
+    assert.equal(audit.passed, true);
+    assert.equal(audit.criticalErrors.length, 0);
+  });
+
+  it('normalizes max reasoning effort, auto-combines same-family review, and keeps full dossier logs', () => {
+    assert.equal(parseReasoningEffort('max', 'medium'), 'high');
+    assert.equal(parseReasoningEffort('HIGH', 'low'), 'high');
+    assert.equal(parseReasoningEffort(undefined, 'medium'), 'medium');
+
+    assert.equal(
+      shouldUseCombinedVerifyAndEdit({
+        downgraded: false,
+        verifierModel: 'meta/muse-ember-1.1:free',
+        editorModel: 'meta/muse-ember-1.1:free',
+        explicitEnv: undefined,
+      }),
+      true,
+    );
+    assert.equal(
+      shouldUseCombinedVerifyAndEdit({
+        downgraded: false,
+        verifierModel: 'anthropic/claude-sonnet-4.5',
+        editorModel: 'google/gemini-3-pro',
+        explicitEnv: 'false',
+      }),
+      false,
+    );
+
+    const priorPrompt = formatPriorRevisionsForPrompt([
+      {
+        pass: 1,
+        score: 84,
+        verdict: 'revise',
+        rubricBreakdown: {
+          factual_precision: 23,
+          whole_story_completeness: 17,
+          narrative_clarity: 12,
+          neutrality_attribution: 9,
+          historical_continuity: 8,
+          headline_packaging: 11,
+          receipt_curation: 4,
+        },
+        directives: ['Tighten headline to <= 68 chars.'],
+      },
+    ]);
+    assert.ok(priorPrompt.includes('PRIOR_REVISION_HISTORY'));
+    assert.ok(priorPrompt.includes('Tighten headline'));
+
+    // Dossier pruning is disabled by default so all future run logs are retained
+    assert.equal(editorialConfig.limits.pruneOldDossiers, false);
+
+    const dbDossier = buildCompactDossierSummaryForDb({
+      nonce: 'n1',
+      editionDate: '2026-12-11',
+      tweets: [
+        {
+          id: 'E1',
+          receipt: {
+            platform: 'x',
+            external_post_id: '999',
+            author_handle: '@example',
+            author_name: 'Example',
+            content_snapshot: 'Full tweet text preserved in run log.',
+            source_url: 'https://x.com/example/status/999',
+            engagement_snapshot: { views: 250_000, likes: 5_000 },
+          },
+          inReplyToStatusId: null,
+          conversationId: '999',
+          expandedUrls: [],
+          mediaTypes: [],
+          photoUrls: [],
+          hasVideo: false,
+          lang: 'en',
+          authorBio: null,
+          authorFollowers: 100_000,
+          authorVerifiedType: null,
+          authorCreatedAt: null,
+          parodyOrSatire: false,
+          parodyReason: null,
+        },
+      ],
+      webArticles: [
+        {
+          id: 'W1',
+          url: 'https://reuters.com/test',
+          domain: 'reuters.com',
+          title: 'Reuters Report',
+          publishedAt: '2026-12-11',
+          authorityTier: 1,
+          excerpt: 'Detailed excerpt preserved for auditing.',
+          metadataOnly: false,
+        },
+      ],
+      historical: [],
+      discoveryLeads: [{ provider: 'rss', title: 'Lead', url: 'https://reuters.com/test' }],
+      observedFetchableUrls: new Set(),
+    });
+    const tweetsOut = dbDossier.tweets as Array<Record<string, unknown>>;
+    const webOut = dbDossier.web_articles as Array<Record<string, unknown>>;
+    assert.equal(tweetsOut[0]?.text, 'Full tweet text preserved in run log.');
+    assert.equal(tweetsOut[0]?.views, 250_000);
+    assert.equal(tweetsOut[0]?.attachable_receipt, true);
+    assert.equal(webOut[0]?.excerpt, 'Detailed excerpt preserved for auditing.');
   });
 });

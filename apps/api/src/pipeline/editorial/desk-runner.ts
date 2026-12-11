@@ -18,7 +18,11 @@ import {
   createEmptyDossier,
   hydrateAndExpandPrimaryEvidence,
 } from './dossier-compiler.js';
-import { editorialConfig, isEligibleAttachedReceipt } from './editorial-config.js';
+import {
+  editorialConfig,
+  getModelFamily,
+  isEligibleAttachedReceipt,
+} from './editorial-config.js';
 import { runCrossModelFactCheck, runDeterministicAudit } from './fact-checker.js';
 import { runInvestigativeEnrichment, runTargetedMicroResearch } from './investigator-agent.js';
 import { isBudgetDowngraded, type LlmCallUsage } from './llm-client.js';
@@ -31,8 +35,32 @@ import type {
   EnrichedTweetEvidence,
   EvidenceDossier,
   FactCheckOutput,
+  PriorRevisionNote,
   StorySeed,
 } from './types.js';
+
+/**
+ * Use unified Verify+Edit pass when configured, budget-downgraded, OR when
+ * Verifier and Editor share the same model family (avoids split-pass drift
+ * and halves review latency/cost unless EDITORIAL_COMBINED_VERIFY_EDIT=false
+ * is explicitly set).
+ */
+export function shouldUseCombinedVerifyAndEdit(opts?: {
+  downgraded?: boolean;
+  verifierModel?: string;
+  editorModel?: string;
+  explicitEnv?: string | undefined;
+}): boolean {
+  if (opts?.downgraded) return true;
+  const explicit =
+    opts && 'explicitEnv' in opts ? opts.explicitEnv : process.env.EDITORIAL_COMBINED_VERIFY_EDIT;
+  if (explicit === 'true') return true;
+  if (explicit === 'false') return false;
+  if (editorialConfig.combinedVerifyAndEdit) return true;
+  const verifier = opts?.verifierModel ?? editorialConfig.models.verifier.model;
+  const editor = opts?.editorModel ?? editorialConfig.models.editor.model;
+  return getModelFamily(verifier) === getModelFamily(editor);
+}
 
 const CORE_AUTOPILOT_CATEGORIES = new Set<Category>(['sports', 'tech_ai', 'memes_viral']);
 const TIER1_CONFIRMED_AUTOPILOT_CATEGORIES = new Set<Category>([
@@ -264,9 +292,10 @@ export async function runStoryDesk(params: {
       .where(eq(editorialRuns.id, editorialRunId));
   };
 
-  try {
-    const dossier = createEmptyDossier(seed, editionDate);
+  const dossier = createEmptyDossier(seed, editionDate);
+  const revisionHistory: Array<Record<string, unknown>> = [];
 
+  try {
     // --- Stage 2A: Pre-draft Hydration, Thread Expansion & Conditional Vision OCR ---
     const t2a = Date.now();
     await hydrateAndExpandPrimaryEvidence({
@@ -310,12 +339,20 @@ export async function runStoryDesk(params: {
     stageMetrics.investigate_ms = Date.now() - t2c;
     stageMetrics.investigate_rounds = invStats.rounds;
     stageMetrics.investigate_tool_calls = invStats.toolCallsExecuted;
+    stageMetrics.investigate_tool_log = invStats.toolLog;
 
     // Determine revision cap (tighten 2 -> 1 when OpenRouter spend >= 80%)
     const downgraded = await isBudgetDowngraded(editionDate).catch(() => false);
     const maxRevisions = downgraded ? 1 : editorialConfig.limits.maxRevisions;
+    const useCombinedReview = shouldUseCombinedVerifyAndEdit({ downgraded });
+    stageMetrics.review_mode = useCombinedReview ? 'combined' : 'split';
+    stageMetrics.micro_research_queries = [];
 
-    const revisionHistory: Array<Record<string, unknown>> = [];
+    console.info(
+      `[editorial:run] start runId=${editorialRunId} trigger=${triggerKind} topic=${JSON.stringify(seed.workingHeadline.slice(0, 80))} tweets=${dossier.tweets.length} web=${dossier.webArticles.length} hist=${dossier.historical.length} reviewMode=${stageMetrics.review_mode}`,
+    );
+
+    const priorRevisions: PriorRevisionNote[] = [];
     let bestAttempt: {
       draft: EditorialDraftOutput;
       factCheck: FactCheckOutput;
@@ -348,8 +385,21 @@ export async function runStoryDesk(params: {
       let det: ReturnType<typeof runDeterministicAudit>;
       let factCheck: FactCheckOutput;
       let review: ChiefEditorOutput;
+      let writerMs = 0;
+      let verifyMs = 0;
+      let editMs = 0;
+      let passInputTokens = 0;
+      let passOutputTokens = 0;
+      let passCostUsd = 0;
+      const addPassUsage = (u: LlmCallUsage | null) => {
+        if (!u) return;
+        passInputTokens += u.inputTokens;
+        passOutputTokens += u.outputTokens;
+        passCostUsd += u.costUsd;
+      };
 
       try {
+        const tWriter = Date.now();
         draftRes = await draftStoryBrief({
           seed,
           dossier,
@@ -360,7 +410,9 @@ export async function runStoryDesk(params: {
           steerInstruction,
           abortSignal: effectiveSignal,
         });
+        writerMs = Date.now() - tWriter;
         trackUsage('writer', draftRes.usage);
+        addPassUsage(draftRes.usage);
         currentDraft = draftRes.draft;
 
         // Layer 4A: Deterministic Grounding, Quote, Speaker, Lexicon & Defamation Gate
@@ -371,7 +423,8 @@ export async function runStoryDesk(params: {
           continuity,
         });
 
-        if (editorialConfig.combinedVerifyAndEdit || downgraded) {
+        if (useCombinedReview) {
+          const tCombined = Date.now();
           const combined = await runCombinedVerifyAndEdit({
             draft: currentDraft,
             dossier,
@@ -380,12 +433,16 @@ export async function runStoryDesk(params: {
             editionDate,
             revisionCount: rev,
             maxRevisions,
+            priorRevisions,
             abortSignal: effectiveSignal,
           });
+          verifyMs = Date.now() - tCombined;
           trackUsage('editor', combined.usage);
+          addPassUsage(combined.usage);
           factCheck = combined.factCheck;
           review = combined.review;
         } else {
+          const tVerify = Date.now();
           const fcRes = await runCrossModelFactCheck({
             draft: currentDraft,
             dossier,
@@ -393,10 +450,13 @@ export async function runStoryDesk(params: {
             editionDate,
             abortSignal: effectiveSignal,
           });
+          verifyMs = Date.now() - tVerify;
           trackUsage('verifier', fcRes.usage);
+          addPassUsage(fcRes.usage);
           factCheck = fcRes.result;
 
           await updateRunStage('edit', { revisionCount: rev });
+          const tEdit = Date.now();
           const edRes = await runChiefEditorReview({
             draft: currentDraft,
             dossier,
@@ -405,9 +465,12 @@ export async function runStoryDesk(params: {
             editionDate,
             revisionCount: rev,
             maxRevisions,
+            priorRevisions,
             abortSignal: effectiveSignal,
           });
+          editMs = Date.now() - tEdit;
           trackUsage('editor', edRes.usage);
+          addPassUsage(edRes.usage);
           review = edRes.review;
         }
       } catch (revErr) {
@@ -423,14 +486,62 @@ export async function runStoryDesk(params: {
         throw revErr;
       }
 
-      revisionHistory.push({
+      const passRecord: Record<string, unknown> = {
+        pass: rev + 1,
+        review_mode: useCombinedReview ? 'combined' : 'split',
+        score: review.totalScore,
+        verdict: review.verdict,
+        rubric_breakdown: review.rubricBreakdown,
+        critical_failures: factCheck.criticalFailures,
+        unsupported_claims: factCheck.unsupportedClaims,
+        contradicted_claims: factCheck.contradictedClaims,
+        speaker_conflations: factCheck.speakerConflations,
+        unverified_video_claims: factCheck.unverifiedVideoClaims,
+        quote_mismatches: det.quoteMismatches.length,
+        deterministic_critical_errors: det.criticalErrors,
+        deterministic_warnings: det.warnings,
+        editor_warnings: review.editorWarnings,
+        directives: review.editDirectives,
+        missing_info_query: review.missingInfoQuery,
+        non_supported_claims: factCheck.claims.filter((c) => c.verdict !== 'SUPPORTED'),
+        draft_snapshot: {
+          fact_plan: currentDraft.fact_plan ?? null,
+          headline: currentDraft.headline,
+          headline_candidates: currentDraft.headline_candidates,
+          tldr_bullets: currentDraft.tldr_bullets,
+          background_context: currentDraft.background_context ?? null,
+          origin_summary: currentDraft.origin_summary,
+          discourse_summary: currentDraft.discourse_summary,
+          selected_receipt_ids: currentDraft.selected_receipt_ids,
+        },
+        writer_ms: writerMs,
+        verify_ms: verifyMs,
+        edit_ms: editMs,
+        pass_input_tokens: passInputTokens,
+        pass_output_tokens: passOutputTokens,
+        pass_cost_usd: Number(passCostUsd.toFixed(6)),
+      };
+      revisionHistory.push(passRecord);
+
+      priorRevisions.push({
         pass: rev + 1,
         score: review.totalScore,
         verdict: review.verdict,
-        critical_failures: factCheck.criticalFailures,
-        directives: review.editDirectives.slice(0, 6),
-        missing_info_query: review.missingInfoQuery,
+        rubricBreakdown: review.rubricBreakdown,
+        directives: review.editDirectives,
       });
+
+      // Persist full per-pass history immediately so logs survive timeouts/errors on subsequent passes
+      await updateRunStage(review.verdict === 'pass' ? 'finalize' : 'edit', {
+        revisionCount: rev,
+        editorScore: review.totalScore,
+        rubricBreakdown: review.rubricBreakdown,
+        revisionHistory,
+      });
+
+      console.info(
+        `[editorial:run] pass=${rev + 1} runId=${editorialRunId} score=${review.totalScore} verdict=${review.verdict} crit=${factCheck.criticalFailures} directives=${review.editDirectives.length} rubric=${JSON.stringify(review.rubricBreakdown)} writerMs=${writerMs} verifyMs=${verifyMs} editMs=${editMs}`,
+      );
 
       // Convergence guard: keep the best draft by (criticalFailures ASC, editorScore DESC)
       const isBetter =
@@ -461,6 +572,7 @@ export async function runStoryDesk(params: {
           review.missingInfoQuery &&
           estimatedCostUsd < editorialConfig.budgets.maxCostPerStoryUsd * 0.8
         ) {
+          (stageMetrics.micro_research_queries as string[]).push(review.missingInfoQuery);
           await runTargetedMicroResearch({
             query: review.missingInfoQuery,
             dossier,
@@ -532,6 +644,10 @@ export async function runStoryDesk(params: {
 
     const durationMs = Date.now() - startedAt;
 
+    console.info(
+      `[editorial:run] done runId=${editorialRunId} status=${finalStatus} tier=${qualityTier} score=${review.totalScore} revisions=${bestAttempt.revisionCount} passes=${revisionHistory.length} durationMs=${durationMs} costUsd=${estimatedCostUsd.toFixed(4)} headline=${JSON.stringify(draft.headline)}`,
+    );
+
     if (persistAuditRow) {
       await db
         .update(editorialRuns)
@@ -593,12 +709,17 @@ export async function runStoryDesk(params: {
   } catch (err) {
     const errMsg = err instanceof Error ? err.message : String(err);
     const durationMs = Date.now() - startedAt;
+    console.error(
+      `[editorial:run] failed runId=${editorialRunId} passes=${revisionHistory.length} durationMs=${durationMs} err=${JSON.stringify(errMsg.slice(0, 200))}`,
+    );
     if (persistAuditRow) {
       await db
         .update(editorialRuns)
         .set({
           status: 'failed',
           errorMessage: errMsg.slice(0, 500),
+          evidenceDossier: buildCompactDossierSummaryForDb(dossier),
+          revisionHistory,
           stageMetrics,
           modelsUsed,
           totalInputTokens,
@@ -658,10 +779,14 @@ export async function runEditorialDeskBatch(params: {
 }
 
 /**
- * 30-day retention cleanup: strips heavy raw excerpts from old editorial_runs
- * while preserving compact scores, citations, and final_draft metadata.
+ * Optional retention cleanup for old editorial_runs dossiers.
+ * Disabled by default (`EDITORIAL_PRUNE_DOSSIERS=false`) so all future run logs,
+ * dossiers, revision histories, and audit traces are preserved indefinitely.
  */
 export async function pruneOldEditorialDossiers(): Promise<void> {
+  if (!editorialConfig.limits.pruneOldDossiers) {
+    return;
+  }
   const cutoff = new Date(
     Date.now() - editorialConfig.limits.dossierRetentionDays * 24 * 60 * 60 * 1000,
   );

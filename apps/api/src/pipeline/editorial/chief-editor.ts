@@ -3,6 +3,12 @@ import { config } from '../../config.js';
 import type { ContinuityProposal } from '../../db/schema.js';
 import { renderProtectedDossierForPrompt } from './dossier-compiler.js';
 import { editorialConfig } from './editorial-config.js';
+import {
+  SHARED_ATTRIBUTION_CONTRACT,
+  SHARED_FIELD_OWNERSHIP_CONTRACT,
+  SHARED_HEADLINE_CONTRACT,
+  SHARED_NO_COMMENT_CONTRACT,
+} from './editorial-rules.js';
 import { callEditorialLlmJson, type LlmCallUsage } from './llm-client.js';
 import type {
   ChiefEditorOutput,
@@ -10,6 +16,7 @@ import type {
   EditorialDraftOutput,
   EvidenceDossier,
   FactCheckOutput,
+  PriorRevisionNote,
 } from './types.js';
 
 const RubricBreakdownSchema = z.object({
@@ -79,23 +86,36 @@ const CombinedVerifyAndEditSchema = z.object({
     .transform((v) => v ?? []),
 });
 
-const CHIEF_EDITOR_SYSTEM_PROMPT = `You are the Managing & Copy Editor of xhappening.com — a fast, authoritative newsroom desk covering viral X stories with Reuters-level accuracy, senior-editor prose quality, and high-click viral headlines.
+const REVISION_CONVERGENCE_RULE = `ANTI-OSCILLATION CONVERGENCE RULE (REVISION PASSES):
+- If PRIOR_REVISION_HISTORY is provided, FIRST check whether the Writer cleanly resolved the prior pass's directives.
+- NEVER contradict or penalize phrasing, headlines, or structural choices you explicitly instructed in a prior pass unless the Writer introduced a genuine factual error.
+- Do NOT invent brand-new stylistic nitpicks on Pass 2/3 when all prior directives are resolved and the draft is accurate, crisp, and human-sounding — award full credit and let it pass.`;
 
-Score the draft strictly on a 7-Dimension 100-Point Rubric:
-1. factual_precision (0..25): Every claim grounded, zero quote/date/number drift, clean incorporation of fact-check findings.
+const CHIEF_EDITOR_SYSTEM_PROMPT = `You are the Managing & Copy Editor of xhappening.com — a fast, authoritative newsroom desk covering viral X stories with Reuters-level accuracy, senior-editor prose quality, and sharp front-loaded factual headlines.
+
+${SHARED_NO_COMMENT_CONTRACT}
+
+${SHARED_HEADLINE_CONTRACT}
+
+${SHARED_FIELD_OWNERSHIP_CONTRACT}
+
+${SHARED_ATTRIBUTION_CONTRACT}
+
+${REVISION_CONVERGENCE_RULE}
+
+Score the draft fairly and rigorously on the 7-Dimension 100-Point Rubric:
+1. factual_precision (0..25): Every claim grounded, zero quote/date/number drift, clean incorporation of fact-check findings. If ANY genuine critical fact failure exists (excluding allowed plain no-comment status lines), cap factual_precision <= 14.
 2. whole_story_completeness (0..20): Answers who/what/when/why-it-matters/status; maps the real fault line and states official/counterparty response (or plainly notes none has been issued).
-3. narrative_clarity (0..15): HUMAN NEWSROOM VOICE GATE — Must read like a seasoned human editor wrote it: varied sentence rhythm, synthesized prose, Bullet 1 gives a direct plain-English answer, zero repetition between tldr_bullets and origin_summary. CAP narrative_clarity <= 9 and emit concrete line-level rewrite directives if the draft:
-   - Reads like a tweet-by-tweet log ("@A noted..., @B summarized...") or clutters prose with aggregator @handles;
-   - Stacks unnecessary clock timestamps ("3:09 a.m. ET", "4:10 a.m. ET") or repeats "ET";
-   - Uses AI clichés or meta-evidence leaks ("as of the available evidence", "in the captured posts", "sparking debate", "drawing mixed reactions", "underscoring", "highlighting broader concerns", "it remains to be seen", "readers are watching", "took to X", "weighed in");
-   - Overuses robotic attribution verbs ("noted", "stressed", "summarized") or formulaic pivots ("Not just X — it's Y").
-4. neutrality_attribution (0..10): Zero tabloid slop, zero mind-reading, zero editorial verdicts; natural, fair attribution (state undisputed primary-source facts cleanly; attribute disputed claims and opinions clearly).
-5. historical_continuity (0..10): Accurately connects to prior events/sagas when relevant (and abstains from false merges); clear background_context.
-6. headline_packaging (0..15): HIGH-CLICK VIRAL PACKAGING GATE — The body must stay senior-editor crisp, but the headline MUST be genuinely clickbaity and scroll-stopping: front-load the primary entity, figure, or hook in the FIRST 1–3 WORDS; target 48–68 chars (hard max 78); use a curiosity gap, sharp contrast/irony, or high-stakes tension with a vivid verifiable verb; zero weak openers ("Report:", "Users on X...", "A new..."); zero stale tabloid words ("slammed", "blasted"); 100% factually supported; keyword-rich slug & accurate heat_tier. If the headline reads like a dry, boring wire summary with no curiosity pull or buries the hook, cap headline_packaging <= 9 and emit a concrete clickbait rewrite directive.
+3. narrative_clarity (0..15): HUMAN NEWSROOM VOICE GATE — Varied sentence rhythm, synthesized prose, crisp Quick Summary bullets, natural flow across sections.
+   - Thematic overlap between Quick Summary (tldr_bullets) and the body is EXPECTED and NORMAL. Deduct only 1–2 pts if exact clauses, quotes, or identical lists are copy-pasted verbatim across sections.
+   - Reserve CAP narrative_clarity <= 9 STRICTLY for drafts that read like a tweet-by-tweet log ("@A noted..., @B summarized..."), clutter prose with aggregator @handles, stack unnecessary clock timestamps / "ET", or contain AI clichés / meta-evidence leaks ("as of the available evidence", "in the captured posts", "in the dossier", "sparking debate", "drawing mixed reactions", "underscoring", "it remains to be seen", "readers are watching", "took to X", "weighed in", "Not just X — it's Y").
+4. neutrality_attribution (0..10): Zero tabloid slop, zero mind-reading, zero editorial verdicts; natural, fair attribution.
+5. historical_continuity (0..10): Accurately connects to prior events/sagas (H*) AND essential prior history in external reporting (W*) via background_context ("Previously"). Award 9–10/10 when a genuinely net-new standalone story with no prior history in H* or W* cleanly sets background_context=null; penalize only when obvious prior history in H* or W* is ignored, or when background_context repeats today's event.
+6. headline_packaging (0..15): SHARP FACTUAL HEADLINE GATE — Front-load the most recognizable subject/brand/figure in the first 1–4 words; 48–68 chars (hard max 78); vivid 100%-verifiable verb; clear scroll tension; zero weak openers or stale tabloid slop; keyword-rich slug & accurate heat_tier. Award 13–15/15 for crisp, accurate, front-loaded headlines (even if they state a verified date or outcome); cap <= 9 ONLY for dry/passive wire blurbs, buried hooks, weak openers, >78 chars, or factual overclaims.
 7. receipt_curation (0..5): Best 0–6 primary posts marked attachable_receipt=true (>=100k views) in logical order (catalyst -> response -> reaction), clean thread grouping. Never penalize excluding posts marked attachable_receipt=false (<100k views).
 
-BE STRICT. Do not inflate scores. If the draft fails any factual check, cap factual_precision <= 14.
-If score < 88, emit concrete line-level edit_directives (quote the exact awkward/AI-sounding phrase to cut or rewrite) AND (only if an external fact/response is genuinely missing) a short missing_info_query (e.g., "@handle" or targeted search phrase).
+BE CALIBRATED: Do not inflate weak drafts, and do not invent nitpicks to hold a genuinely clean, accurate, human-sounding draft below 90.
+If score < 88, emit concise, concrete, non-contradictory edit_directives AND (only if an external fact/response is genuinely missing) a short missing_info_query.
 
 Return STRICT JSON matching this EXACT schema:
 {
@@ -113,27 +133,39 @@ Return STRICT JSON matching this EXACT schema:
   "editor_warnings": []
 }`;
 
-const COMBINED_VERIFY_EDIT_SYSTEM_PROMPT = `You are an independent Cross-Model Adversarial Fact-Checker AND Managing Copy Editor for xhappening.com — a fast, authoritative newsroom desk covering viral X stories with strict factual accuracy, senior-editor prose quality, and high-click viral headlines.
-Perform BOTH audits thoroughly in one structured pass:
+const COMBINED_VERIFY_EDIT_SYSTEM_PROMPT = `You are an independent Cross-Model Adversarial Fact-Checker AND Managing Copy Editor for xhappening.com — a fast, authoritative newsroom desk covering viral X stories with strict factual accuracy, senior-editor prose quality, and sharp front-loaded factual headlines.
+Perform BOTH audits thoroughly in one unified, self-consistent pass (NEVER contradict yourself between Part 1 and Part 2):
+
+${SHARED_NO_COMMENT_CONTRACT}
+
+${SHARED_HEADLINE_CONTRACT}
+
+${SHARED_FIELD_OWNERSHIP_CONTRACT}
+
+${SHARED_ATTRIBUTION_CONTRACT}
+
+${REVISION_CONVERGENCE_RULE}
 
 PART 1 — INDEPENDENT FACT-CHECK & LEGAL SAFETY:
-- Decompose EVERY sentence of headline, tldr_bullets, background_context, origin_summary, discourse_summary, and update_summary into atomic factual assertions and audit each against <ev_*> Dossier blocks.
+- Decompose headline, tldr_bullets, background_context, origin_summary, discourse_summary, and update_summary into atomic factual assertions and audit each against <ev_*> Dossier blocks.
 - Flag UNSUPPORTED, CONTRADICTED, OVERSTATED_CERTAINTY, SPEAKER_CONFLATION, or UNVERIFIED_VIDEO_CLAIM.
-- Distinguish undisputed facts from primary documents/announcements/listings (which may be stated directly without naming aggregator @handles) vs. disputed allegations, rumors, or opinions (which MUST be clearly attributed).
+- Remember the NO-COMMENT EXEMPTION above: plain absence-of-response lines ("X hasn't commented publicly") are SUPPORTED whenever no response from X appears in E*/W*.
+- Distinguish undisputed primary-source facts (state directly without aggregator @handles) vs. disputed allegations, rumors, or opinions (attribute clearly).
 - Check 36-hour stale-event date anchoring vs EDITION DATE (ET).
-- SARCASM, JOKES & SATIRE KILL SWITCH (CRITICAL): Do NOT rely only on parody_or_satire=TRUE. Independently judge whether the catalyst post(s) are sarcasm, deadpan humor, ironic shitposting, meme gags, fake-screenshot pranks, or satire — especially if an extraordinary claim comes from a single X post with zero Tier-1/2 corroboration or replies treating it as a joke. If the draft treats sarcasm, a joke, or satire as real news — OR if the entire story is just a sarcastic/joke post with no genuine real-world news event — set hard_exclude=true and hard_exclude_reason="Sarcasm/satire/joke post mistaken for news".
+- SARCASM, JOKES & SATIRE KILL SWITCH (CRITICAL): Do NOT rely only on parody_or_satire=TRUE. Judge whether the catalyst post(s) are sarcasm, deadpan humor, ironic shitposting, meme gags, fake-screenshot pranks, or satire — especially if an extraordinary claim comes from a single X post with zero Tier-1/2 corroboration or replies treating it as a joke. If the entire story is just a joke/sarcastic post with no real-world news event, set hard_exclude=true and hard_exclude_reason="Sarcasm/satire/joke post mistaken for news".
 - Independently assess has_personal_allegation, involves_minor, involves_private_individual, defamation_risk_level, and hard_exclude.
 
 PART 2 — 7-DIMENSION 100-POINT MANAGING EDITOR RUBRIC:
-1. factual_precision (0..25): Every claim grounded, zero quote/date/number drift.
+1. factual_precision (0..25): Every claim grounded, zero quote/date/number drift. If ANY critical fact failure exists, cap factual_precision <= 14.
 2. whole_story_completeness (0..20): Answers who/what/when/why-it-matters/official-response/status cleanly.
-3. narrative_clarity (0..15): HUMAN NEWSROOM VOICE GATE — Synthesized, natural prose with varied sentence rhythm; Bullet 1 is a direct plain-English answer; zero repetition. CAP narrative_clarity <= 9 and emit concrete line-level rewrite directives if the draft reads like a tweet-by-tweet recap ("@A noted..., @B summarized..."), clutters prose with aggregator @handles, stacks unnecessary clock timestamps / "ET" tags, or uses AI clichés/meta-evidence leaks ("as of the available evidence", "in the captured posts", "sparking debate", "drawing mixed reactions", "underscoring", "it remains to be seen", "readers are watching", "took to X", "weighed in", "Not just X — it's Y").
+3. narrative_clarity (0..15): HUMAN NEWSROOM VOICE GATE — Varied sentence rhythm, synthesized prose, crisp Quick Summary bullets. Thematic overlap between Quick Summary and body is EXPECTED; deduct 1–2 pts only for verbatim copy-pasted clauses/quotes/lists. Reserve CAP narrative_clarity <= 9 STRICTLY for tweet-by-tweet logs ("@A noted..., @B summarized..."), aggregator @handle clutter, stacked timestamps/"ET", or AI clichés/meta-evidence leaks ("as of the available evidence", "in the captured posts", "in the dossier", "sparking debate", "drawing mixed reactions", "underscoring", "it remains to be seen", "readers are watching", "took to X", "weighed in", "Not just X — it's Y").
 4. neutrality_attribution (0..10): Natural, fair attribution; zero tabloid slop or mind-reading.
-5. historical_continuity (0..10): Accurate saga/archive linking without false merges.
-6. headline_packaging (0..15): HIGH-CLICK VIRAL PACKAGING GATE — The body must stay senior-editor crisp, but the headline MUST be genuinely clickbaity and scroll-stopping: front-load the primary entity, figure, or hook in the FIRST 1–3 WORDS; target 48–68 chars (hard max 78); use a curiosity gap, sharp contrast/irony, or high-stakes tension with a vivid verifiable verb; zero weak openers ("Report:", "Users on X...", "A new..."); zero stale tabloid words ("slammed", "blasted"); 100% factually supported; keyword-rich slug & accurate heat_tier. If the headline reads like a dry, boring wire summary with no curiosity pull or buries the hook, cap headline_packaging <= 9 and emit a concrete clickbait rewrite directive.
+5. historical_continuity (0..10): Accurate saga/archive (H*) and external prior-history (W*) linking in background_context ("Previously"). Award 9–10/10 when a genuinely standalone story with no prior history in H* or W* cleanly sets background_context=null.
+6. headline_packaging (0..15): SHARP FACTUAL HEADLINE GATE — Front-load primary recognizable subject/brand/figure in first 1–4 words; 48–68 chars (max 78); vivid 100%-verifiable verb; zero weak openers or tabloid slop; keyword-rich slug & accurate heat_tier. Award 13–15/15 for crisp, accurate, front-loaded headlines; cap <= 9 ONLY for dry/passive wire blurbs, buried hooks, weak openers, >78 chars, or factual overclaims.
 7. receipt_curation (0..5): Best 0–6 primary posts marked attachable_receipt=true (>=100k views) in logical narrative order. Never penalize excluding posts marked attachable_receipt=false (<100k views).
 
-If ANY critical fact failure exists, cap factual_precision <= 14. Emit concrete line-level edit_directives (quoting the exact weak or AI-sounding phrase to fix) and optional missing_info_query when score < 88.
+BE CALIBRATED: Do not inflate weak drafts, and do not invent nitpicks to hold a genuinely clean, accurate, human-sounding draft below 90.
+Emit concise, concrete, self-consistent edit_directives and optional missing_info_query ONLY when score < 88 or critical failures exist.
 Keep your reasoning concise and output compact JSON (at most 15 atomic claims; keep each claim/note <= 140 chars).
 
 Return STRICT JSON matching this EXACT schema:
@@ -222,6 +254,14 @@ export function evaluateRubricVerdict(params: {
   return { totalScore, verdict: 'quarantine', lowestDimensionRatio };
 }
 
+export function formatPriorRevisionsForPrompt(priorRevisions?: PriorRevisionNote[]): string {
+  if (!priorRevisions || priorRevisions.length === 0) return '';
+  return `PRIOR_REVISION_HISTORY (DO NOT CONTRADICT YOUR OWN PRIOR DIRECTIVES UNLESS FACTUALLY WRONG):
+${JSON.stringify(priorRevisions)}
+
+`;
+}
+
 /**
  * Flagship dedicated Stage 5 Chief Editor pass (runs after Stage 4B).
  */
@@ -233,10 +273,20 @@ export async function runChiefEditorReview(params: {
   editionDate: string;
   revisionCount: number;
   maxRevisions: number;
+  priorRevisions?: PriorRevisionNote[];
   abortSignal?: AbortSignal;
 }): Promise<{ review: ChiefEditorOutput; usage: LlmCallUsage | null }> {
-  const { draft, dossier, continuity, factCheck, editionDate, revisionCount, maxRevisions, abortSignal } =
-    params;
+  const {
+    draft,
+    dossier,
+    continuity,
+    factCheck,
+    editionDate,
+    revisionCount,
+    maxRevisions,
+    priorRevisions,
+    abortSignal,
+  } = params;
 
   if (!config.openrouterApiKey && !config.isProd) {
     const breakdown = {
@@ -273,7 +323,7 @@ REVISION NUMBER: ${revisionCount} / ${maxRevisions}
 CONTINUITY DECISION: ${JSON.stringify(continuity)}
 FACT-CHECKER REPORT: ${JSON.stringify(factCheck)}
 
-DRAFT:
+${formatPriorRevisionsForPrompt(priorRevisions)}DRAFT:
 ${JSON.stringify(draft)}
 
 ${renderProtectedDossierForPrompt(dossier)}`;
@@ -321,6 +371,7 @@ export async function runCombinedVerifyAndEdit(params: {
   editionDate: string;
   revisionCount: number;
   maxRevisions: number;
+  priorRevisions?: PriorRevisionNote[];
   abortSignal?: AbortSignal;
 }): Promise<{
   factCheck: FactCheckOutput;
@@ -335,6 +386,7 @@ export async function runCombinedVerifyAndEdit(params: {
     editionDate,
     revisionCount,
     maxRevisions,
+    priorRevisions,
     abortSignal,
   } = params;
 
@@ -361,7 +413,8 @@ export async function runCombinedVerifyAndEdit(params: {
         verdict: 'SUPPORTED' as const,
         evidence_ids: c.evidence_ids,
       })),
-      requiredFixes: [...deterministic.criticalErrors, ...deterministic.warnings],
+      requiredFixes: [...deterministic.criticalErrors],
+      advisoryWarnings: [...deterministic.warnings],
     };
     const breakdown = {
       factual_precision: factCheck.criticalFailures === 0 ? 23 : 12,
@@ -398,11 +451,11 @@ REVISION NUMBER: ${revisionCount} / ${maxRevisions}
 CONTINUITY DECISION: ${JSON.stringify(continuity)}
 DETERMINISTIC VALIDATOR FINDINGS: ${JSON.stringify({
     criticalErrors: deterministic.criticalErrors,
-    warnings: deterministic.warnings,
+    advisoryWarnings: deterministic.warnings,
     defamationBackstopTriggered: deterministic.defamationBackstopTriggered,
   })}
 
-DRAFT TO VERIFY & GRADE:
+${formatPriorRevisionsForPrompt(priorRevisions)}DRAFT TO VERIFY & GRADE:
 ${JSON.stringify(draft)}
 
 ${renderProtectedDossierForPrompt(dossier)}`;
@@ -468,9 +521,8 @@ ${renderProtectedDossierForPrompt(dossier)}`;
     hardExclude,
     hardExcludeReason: data.hard_exclude_reason ?? deterministic.hardExclusionReason ?? null,
     claims: data.claims,
-    requiredFixes: Array.from(
-      new Set([...deterministic.criticalErrors, ...deterministic.warnings, ...data.edit_directives]),
-    ),
+    requiredFixes: Array.from(new Set([...deterministic.criticalErrors, ...data.edit_directives])),
+    advisoryWarnings: [...deterministic.warnings],
   };
 
   const evalRes = evaluateRubricVerdict({

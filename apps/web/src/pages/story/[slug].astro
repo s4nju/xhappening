@@ -14,6 +14,7 @@ import {
   formatShortDate,
   formatTimeET,
 } from '@/lib/constants';
+import { isStoryIndexable } from '@/lib/sitemap';
 
 const { slug } = Astro.params;
 const [story, allStories] = slug
@@ -130,13 +131,14 @@ const jsonLd = story
       },
     ]
   : null;
+const shouldNoindex = !story || !isStoryIndexable(story.events.length);
 ---
 
 <BaseLayout
   title={story ? `${story.title} — Full Timeline` : 'Story Timeline Not Found'}
   description={story ? story.current_summary : 'Ongoing story timeline not found.'}
   canonicalPath={story ? `/story/${story.slug}` : Astro.url.pathname}
-  noindex={!story}
+  noindex={shouldNoindex}
   hideCategories={true}
   editionDate={latestEventDate}
   searchInSidebar={Boolean(story)}

@@ -3,6 +3,11 @@ import { config } from '../../config.js';
 import type { ContinuityProposal } from '../../db/schema.js';
 import { renderProtectedDossierForPrompt } from './dossier-compiler.js';
 import { editorialConfig } from './editorial-config.js';
+import {
+  SHARED_ATTRIBUTION_CONTRACT,
+  SHARED_HEADLINE_CONTRACT,
+  SHARED_NO_COMMENT_CONTRACT,
+} from './editorial-rules.js';
 import { callEditorialLlmJson, type LlmCallUsage } from './llm-client.js';
 import type {
   DeterministicAuditResult,
@@ -97,6 +102,15 @@ export function runDeterministicAudit(params: {
       `Headline opens with a weak/filler phrase ("${draft.headline.slice(0, 28)}..."). Front-load the highest-value entity, figure, or factual action word in the first 1–3 words.`,
     );
   }
+  const LEADING_ARTICLES = new Set(['the', 'a', 'an']);
+  const entitySignificantTokens = (name: string): string[] =>
+    name
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9\s'-]/g, ' ')
+      .split(/\s+/)
+      .filter((tok) => tok.length >= 3 && !LEADING_ARTICLES.has(tok));
+
   const primaryEntities = draft.entities.filter((e) => e.role === 'primary');
   if (primaryEntities.length > 0) {
     const openingSlice = draft.headline
@@ -104,11 +118,18 @@ export function runDeterministicAudit(params: {
       .slice(0, 4)
       .join(' ')
       .toLowerCase();
-    const hasFrontLoadedEntity = primaryEntities.some((e) => {
-      const firstToken = e.name.trim().toLowerCase().split(/\s+/)[0] ?? '';
+    // Accept front-loading any primary entity OR any brand/group entity (e.g. "UFC", "Simpsons", "Goose Game")
+    const frontLoadCandidates = [
+      ...primaryEntities,
+      ...draft.entities.filter(
+        (e) => e.role !== 'primary' && (e.entity_type === 'brand' || e.entity_type === 'group'),
+      ),
+    ];
+    const hasFrontLoadedEntity = frontLoadCandidates.some((e) => {
+      const tokens = entitySignificantTokens(e.name).slice(0, 3);
       const handleNoAt = e.x_handle?.replace(/^@/, '').toLowerCase() ?? '';
       return (
-        (firstToken.length >= 3 && openingSlice.includes(firstToken)) ||
+        tokens.some((tok) => openingSlice.includes(tok)) ||
         (handleNoAt.length >= 3 && openingSlice.includes(handleNoAt))
       );
     });
@@ -163,6 +184,7 @@ export function runDeterministicAudit(params: {
 
   // 4. Exact Quote & Speaker Alignment (>= 2 words)
   const evidenceTextById = new Map<string, string>();
+  const evidenceRawTextById = new Map<string, string>();
   const evidenceSpeakersById = new Map<string, Set<string>>();
   for (const t of dossier.tweets) {
     const combined = [
@@ -170,19 +192,24 @@ export function runDeterministicAudit(params: {
       t.receipt.quoted_snapshot ?? '',
       t.imageOcrNote ?? '',
     ].join(' ');
+    evidenceRawTextById.set(t.id, combined);
     evidenceTextById.set(t.id, normalizeForQuoteMatch(combined));
     const speakers = new Set<string>([t.receipt.author_handle.toLowerCase()]);
     if (t.receipt.quoted_handle) speakers.add(t.receipt.quoted_handle.toLowerCase());
     evidenceSpeakersById.set(t.id, speakers);
   }
   for (const w of dossier.webArticles) {
-    evidenceTextById.set(w.id, normalizeForQuoteMatch(`${w.title} ${w.excerpt}`));
+    const combined = `${w.title} ${w.excerpt}`;
+    evidenceRawTextById.set(w.id, combined);
+    evidenceTextById.set(w.id, normalizeForQuoteMatch(combined));
   }
   for (const h of dossier.historical) {
-    evidenceTextById.set(h.id, normalizeForQuoteMatch(`${h.titleOrHeadline} ${h.summary}`));
+    const combined = `${h.titleOrHeadline} ${h.summary}`;
+    evidenceRawTextById.set(h.id, combined);
+    evidenceTextById.set(h.id, normalizeForQuoteMatch(combined));
   }
 
-  const allEvidenceCorpusNorm = Array.from(evidenceTextById.values()).join(' ');
+  const allEvidenceCorpusRaw = Array.from(evidenceRawTextById.values()).join(' ');
   const hasTranslatedNonEnglishClaim = draft.claim_ledger.some(
     (c) => Boolean(c.translated_from && c.translated_from.toLowerCase() !== 'en'),
   );
@@ -222,18 +249,45 @@ export function runDeterministicAudit(params: {
   }
 
   // Speaker alignment check on direct_quote claims in claim_ledger
+  const entityNameTokensByHandle = new Map<string, string[]>();
+  for (const ent of draft.entities) {
+    if (!ent.x_handle) continue;
+    const h = ent.x_handle.toLowerCase().startsWith('@')
+      ? ent.x_handle.toLowerCase()
+      : `@${ent.x_handle.toLowerCase()}`;
+    entityNameTokensByHandle.set(h, entitySignificantTokens(ent.name));
+  }
+
   for (const claim of draft.claim_ledger) {
     if (claim.claim_type === 'direct_quote' && claim.speaker_handle) {
       const targetHandle = claim.speaker_handle.toLowerCase().startsWith('@')
         ? claim.speaker_handle.toLowerCase()
         : `@${claim.speaker_handle.toLowerCase()}`;
       const tweetCites = claim.evidence_ids.filter((id) => id.startsWith('E'));
+      const hasWebCite = claim.evidence_ids.some((id) => id.startsWith('W'));
       if (tweetCites.length > 0) {
         const speakerFound = tweetCites.some((id) => evidenceSpeakersById.get(id)?.has(targetHandle));
         if (!speakerFound) {
-          criticalErrors.push(
-            `Speaker conflation: quote attributed to ${targetHandle} is not authored/quoted by that handle in cited ${tweetCites.join(',')}.`,
-          );
+          // If an outlet/clip tweet quotes a named person in text (or a W* article backs it),
+          // avoid false-positive criticalError and let Stage 4B verify speaker attribution.
+          const targetTokens = entityNameTokensByHandle.get(targetHandle) ?? [];
+          const handleBare = targetHandle.replace(/^@/, '');
+          const mentionedInCitedTweetText = tweetCites.some((id) => {
+            const body = evidenceTextById.get(id) ?? '';
+            return (
+              body.includes(handleBare) ||
+              targetTokens.some((tok) => tok.length >= 4 && body.includes(tok))
+            );
+          });
+          if (hasWebCite || mentionedInCitedTweetText) {
+            warnings.push(
+              `Speaker check: quote attributed to ${targetHandle} appears via secondary/outlet citation (${claim.evidence_ids.join(',')}); verify speaker wording.`,
+            );
+          } else {
+            criticalErrors.push(
+              `Speaker conflation: quote attributed to ${targetHandle} is not authored/quoted by that handle in cited ${tweetCites.join(',')}.`,
+            );
+          }
         }
       }
     }
@@ -250,13 +304,18 @@ export function runDeterministicAudit(params: {
     );
   }
 
-  const evidenceNumbers = extractNumericTokens(allEvidenceCorpusNorm)
+  // Extract from RAW evidence text so commas ("62,980") and decimals ("1.6 million") stay intact!
+  const evidenceNumbers = extractNumericTokens(allEvidenceCorpusRaw)
     .map(parseNumericMagnitude)
     .filter((n): n is number => n !== null);
   const editionYear = Number.parseInt(dossier.editionDate.slice(0, 4), 10);
   const editionDay = Number.parseInt(dossier.editionDate.slice(8, 10), 10);
+  // Strip @handles (e.g. @Awk20000) and URLs before checking prose numbers
+  const proseWithoutHandlesOrUrls = allProse
+    .replace(/https?:\/\/\S+/gi, ' ')
+    .replace(/@[A-Za-z0-9_]{1,20}/g, ' ');
 
-  for (const rawNum of extractNumericTokens(allProse)) {
+  for (const rawNum of extractNumericTokens(proseWithoutHandlesOrUrls)) {
     const val = parseNumericMagnitude(rawNum);
     if (val === null) continue;
     if (val === editionYear || val === editionDay) continue; // Edition date anchor allowed
@@ -387,6 +446,12 @@ YOUR PROCESS:
 4. SARCASM, JOKES & SATIRE KILL SWITCH (CRITICAL): Do NOT rely only on parody_or_satire=TRUE. Inspect tone, exaggeration, meme templates, reply context, and lack of independent corroboration. If a primary E* post is sarcasm, deadpan humor, irony, parody, satire, or a prank/shitpost, flag UNSUPPORTED/CONTRADICTED if the draft treats it as real news — AND set hard_exclude=true with hard_exclude_reason="Sarcasm/satire/joke post mistaken for news" whenever the core story is just a joke/sarcastic post rather than a real news event.
 5. INDEPENDENT LEGAL SAFETY AUDIT: Independently assess has_personal_allegation, involves_minor, involves_private_individual, defamation_risk_level, and hard_exclude (true for minors, private non-public individual doxxing, non-consensual content, crypto spam, or sarcasm/satire/joke posts mistaken for real news).
 
+${SHARED_NO_COMMENT_CONTRACT}
+
+${SHARED_HEADLINE_CONTRACT}
+
+${SHARED_ATTRIBUTION_CONTRACT}
+
 Return STRICT JSON matching this EXACT schema:
 {
   "claims": [
@@ -439,7 +504,8 @@ export async function runCrossModelFactCheck(params: {
           verdict: 'SUPPORTED' as const,
           evidence_ids: c.evidence_ids,
         })),
-        requiredFixes: [...deterministic.criticalErrors, ...deterministic.warnings],
+        requiredFixes: [...deterministic.criticalErrors],
+        advisoryWarnings: [...deterministic.warnings],
       },
       usage: null,
     };
@@ -449,7 +515,7 @@ export async function runCrossModelFactCheck(params: {
   const userPayload = `EDITION DATE (ET): ${editionDate}
 DETERMINISTIC VALIDATOR FINDINGS: ${JSON.stringify({
     criticalErrors: deterministic.criticalErrors,
-    warnings: deterministic.warnings,
+    advisoryWarnings: deterministic.warnings,
     defamationBackstopTriggered: deterministic.defamationBackstopTriggered,
   })}
 
@@ -536,9 +602,8 @@ ${protectedDossier}`;
             ? 'involves_private_individual'
             : null),
       claims: data.claims,
-      requiredFixes: Array.from(
-        new Set([...deterministic.criticalErrors, ...deterministic.warnings, ...data.required_fixes]),
-      ),
+      requiredFixes: Array.from(new Set([...deterministic.criticalErrors, ...data.required_fixes])),
+      advisoryWarnings: [...deterministic.warnings],
     },
     usage,
   };
