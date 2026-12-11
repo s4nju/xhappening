@@ -97,6 +97,7 @@ export function EventArticleEditor({ id, stories, entities, onNotify, onChanged 
   const [loadFailed, setLoadFailed] = useState(false);
   const [editing, setEditing] = useState<ArticleSectionId | null>(null);
   const [busy, setBusy] = useState(false);
+  const [removingReceiptIndex, setRemovingReceiptIndex] = useState<number | null>(null);
 
   async function load(signal?: AbortSignal) {
     const { data } = await api.GET('/admin/events/{id}', { params: { path: { id } }, signal });
@@ -160,6 +161,23 @@ export function EventArticleEditor({ id, stories, entities, onNotify, onChanged 
     }
   }
 
+  async function removeReceipt(receiptId: string, index: number) {
+    if (busy || removingReceiptIndex !== null) return;
+    setRemovingReceiptIndex(index);
+    try {
+      const { error } = await api.DELETE('/admin/events/{id}/receipts/{receiptId}', {
+        params: { path: { id, receiptId } },
+      });
+      if (error) throw error;
+      onNotify('Attached post removed.');
+      await refresh();
+    } catch {
+      onNotify('Couldn’t remove the attached post.', 'err');
+    } finally {
+      setRemovingReceiptIndex(null);
+    }
+  }
+
   async function publish() {
     setBusy(true);
     try {
@@ -199,7 +217,14 @@ export function EventArticleEditor({ id, stories, entities, onNotify, onChanged 
           </Button>
         </div>
       </div>
-      <ArticlePreview article={event} onEdit={setEditing} />
+      <ArticlePreview
+        article={event}
+        onEdit={setEditing}
+        removingReceiptIndex={removingReceiptIndex}
+        onRemoveReceipt={(receipt, index) => {
+          if (receipt.id) void removeReceipt(receipt.id, index);
+        }}
+      />
       {editing === 'updates' && <EventUpdatesEditor event={event} onNotify={onNotify} onRefresh={refresh} onClose={() => setEditing(null)} />}
       {editing === 'receipts' && <EventReceiptsEditor event={event} onNotify={onNotify} onRefresh={refresh} onClose={() => setEditing(null)} />}
       {editing && editing !== 'updates' && editing !== 'receipts' && (

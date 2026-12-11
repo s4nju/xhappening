@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { dedupAndRankSignals } from '../drafter.js';
-import { curateReceiptsFromDossier } from '../editorial/desk-runner.js';
+import { curateReceiptsFromDossier, passesEditorialAutopilotLocks } from '../editorial/desk-runner.js';
 import { isEligibleAttachedReceipt, parseWebSearchProvider } from '../editorial/editorial-config.js';
 import { runDeterministicAudit } from '../editorial/fact-checker.js';
 import { computeClusterPotencyScore } from '../editorial/triage-clusterer.js';
-import type { EditorialDraftOutput, EvidenceDossier } from '../editorial/types.js';
+import type { DeskRunResult, EditorialDraftOutput, EvidenceDossier } from '../editorial/types.js';
 import { searchWebNewsWithFallback } from '../editorial/web-search.js';
 import { isDuplicateCluster, passesAutopilotSafetyGates } from '../orchestrator.js';
 import { parseApproxTraffic, parseFeedItems } from '../providers/trends-rss.js';
@@ -779,5 +779,153 @@ describe('Attached tweet 100k view threshold', () => {
       curateReceiptsFromDossier({ ...baseDraft, selected_receipt_ids: ['E1', 'E2'] }, noEligibleDossier),
       [],
     );
+  });
+});
+
+describe('Editorial Autopilot score thresholds (90+ articles, 80+ updates)', () => {
+  const makeDeskResult = (overrides: Partial<DeskRunResult> = {}): DeskRunResult => ({
+    editorialRunId: '00000000-0000-0000-0000-000000000001',
+    clusterHash: 'cluster-hash-1',
+    status: 'passed',
+    qualityTier: 'chief_editor',
+    editorScore: 90,
+    revisionCount: 0,
+    suggestedAction: 'new_event',
+    matchedEventId: null,
+    matchedStoryArcId: null,
+    hasPersonalAllegation: false,
+    continuityProposal: {
+      action: 'net_new_standalone',
+      matched_event_id: null,
+      matched_story_arc_id: null,
+      related_prior_event_ids: [],
+      related_event_ids: [],
+      continuity_confidence: 1,
+      continuity_rationale: 'Standalone story.',
+    },
+    verificationReport: {
+      passed: true,
+      critical_failures: 0,
+      unsupported_claims: 0,
+      contradicted_claims: 0,
+      quote_mismatches: 0,
+      defamation_backstop_triggered: false,
+      defamation_risk_level: 'none',
+      parody_or_satire_catalyst: false,
+      tier1_news_corroborated: true,
+      tier2_news_corroborated: false,
+      deterministic_warnings: [],
+      editor_warnings: [],
+      rubric_breakdown: {
+        factual_precision: 23,
+        whole_story_completeness: 18,
+        narrative_clarity: 13,
+        neutrality_attribution: 9,
+        historical_continuity: 9,
+        headline_packaging: 14,
+        receipt_curation: 4,
+      },
+      claims: [],
+    },
+    draft: {
+      headline: 'Acme Corp cuts API prices by 50%',
+      slug_suggestion: 'acme-corp-cuts-api-prices',
+      category: 'tech_ai',
+      verification_status: 'confirmed_news',
+      heat_tier: 'blowing_up',
+      tldr_bullets: ['Acme Corp cut API prices by 50%.'],
+      background_context: null,
+      origin_summary: 'Acme Corp announced new API pricing.',
+      discourse_summary: 'Developers celebrated the change.',
+      update_summary: null,
+      entities: [],
+      candidate_tweet_urls: ['https://x.com/acmecorp/status/1'],
+      missing_receipts: false,
+    },
+    hydratedReceipts: [
+      {
+        platform: 'x',
+        external_post_id: '1',
+        author_handle: '@acmecorp',
+        author_name: 'Acme Corp',
+        content_snapshot: 'API prices are now 50% lower.',
+        source_url: 'https://x.com/acmecorp/status/1',
+        engagement_snapshot: { views: 250_000 },
+      },
+    ],
+    signalSources: [
+      { provider: 'twitterapi_io', url: 'https://x.com/acmecorp/status/1', title: 'Acme' },
+      { provider: 'rss', url: 'https://example.com/acme', title: 'Acme cuts prices' },
+    ],
+    sourceCount: 2,
+    totalInputTokens: 100,
+    totalOutputTokens: 100,
+    estimatedCostUsd: 0.01,
+    durationMs: 500,
+    ...overrides,
+  });
+
+  it('auto-publishes new articles at editor score >= 90 and blocks below 90', () => {
+    const pass90 = passesEditorialAutopilotLocks({
+      autopilotEnabled: true,
+      autoPublishedThisSweep: 0,
+      todayAutoPublishedCount: 0,
+      deskResult: makeDeskResult({ editorScore: 90, status: 'passed' }),
+    });
+    assert.deepEqual(pass90, { allowed: true, blockedReason: null });
+
+    const block89 = passesEditorialAutopilotLocks({
+      autopilotEnabled: true,
+      autoPublishedThisSweep: 0,
+      todayAutoPublishedCount: 0,
+      deskResult: makeDeskResult({ editorScore: 89, status: 'passed' }),
+    });
+    assert.equal(block89.allowed, false);
+    assert.equal(block89.blockedReason, 'editor_score_below_90');
+  });
+
+  it('auto-publishes same-day updates at editor score >= 80 and blocks below 80 or unsafe updates', () => {
+    const passUpdate80 = passesEditorialAutopilotLocks({
+      autopilotEnabled: true,
+      autoPublishedThisSweep: 0,
+      todayAutoPublishedCount: 0,
+      deskResult: makeDeskResult({
+        suggestedAction: 'append_update',
+        matchedEventId: '00000000-0000-0000-0000-000000000099',
+        status: 'needs_review',
+        editorScore: 80,
+        hydratedReceipts: [],
+      }),
+    });
+    assert.deepEqual(passUpdate80, { allowed: true, blockedReason: null });
+
+    const blockUpdate79 = passesEditorialAutopilotLocks({
+      autopilotEnabled: true,
+      autoPublishedThisSweep: 0,
+      todayAutoPublishedCount: 0,
+      deskResult: makeDeskResult({
+        suggestedAction: 'append_update',
+        matchedEventId: '00000000-0000-0000-0000-000000000099',
+        status: 'needs_review',
+        editorScore: 79,
+      }),
+    });
+    assert.equal(blockUpdate79.allowed, false);
+    assert.equal(blockUpdate79.blockedReason, 'editor_score_below_80');
+
+    const blockUnsafeUpdate = passesEditorialAutopilotLocks({
+      autopilotEnabled: true,
+      autoPublishedThisSweep: 0,
+      todayAutoPublishedCount: 0,
+      deskResult: makeDeskResult({
+        suggestedAction: 'append_update',
+        matchedEventId: '00000000-0000-0000-0000-000000000099',
+        status: 'needs_review',
+        editorScore: 85,
+        hasPersonalAllegation: true,
+      }),
+    });
+    assert.equal(blockUnsafeUpdate.allowed, false);
+    assert.equal(blockUnsafeUpdate.blockedReason, 'personal_allegation_flagged');
   });
 });

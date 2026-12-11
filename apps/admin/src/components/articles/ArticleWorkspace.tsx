@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { ChevronDown } from 'lucide-react';
+import { articleStyles } from '../../../../web/src/lib/article-styles';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/primitives';
 
@@ -40,7 +41,9 @@ export function ArticleWorkspace({
         </div>
       </aside>
       <section ref={readingPane} aria-label="Article workspace" className="min-w-0 lg:overflow-y-auto">
-        {children}
+        <div className={cn('min-h-full w-full md:border-r md:border-line', articleStyles.columnMaxWidth)}>
+          {children}
+        </div>
       </section>
     </div>
   );

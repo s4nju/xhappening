@@ -64,6 +64,18 @@ const articleDescription = event
 
 const leadReceipt = event && event.receipts.length > 0 ? event.receipts[0]! : null;
 const remainingReceipts = event && event.receipts.length > 1 ? event.receipts.slice(1) : [];
+const tldrBullets = event ? event.tldr_bullets.map((bullet) => bullet.trim()).filter(Boolean) : [];
+const correctionNote = event?.correction_note?.trim() ?? '';
+const backgroundContext = event?.background_context?.trim() ?? '';
+const originSummary = event?.origin_summary?.trim() ?? '';
+const discourseSummary = event?.discourse_summary?.trim() ?? '';
+const visibleUpdates = event ? event.updates.filter((upd) => upd.summary.trim().length > 0) : [];
+const hasBodyStream =
+  tldrBullets.length > 0 ||
+  Boolean(leadReceipt) ||
+  backgroundContext.length > 0 ||
+  originSummary.length > 0 ||
+  discourseSummary.length > 0;
 
 const heatBadge =
   event?.heat_tier === 'all_timer'
@@ -455,7 +467,7 @@ const jsonLd = event
                     </a>
                   )}
                 </>
-              ) : (
+              ) : event.receipts.length > 0 ? (
                 <a
                   href="#receipts"
                   class="text-muted hover:text-ink transition-colors"
@@ -464,15 +476,15 @@ const jsonLd = event
                     ? '1 linked post'
                     : `${event.receipts.length} linked posts`}
                 </a>
-              )}
+              ) : null}
 
-              {event.updates.length > 0 && (
+              {visibleUpdates.length > 0 && (
                 <a
                   href="#updates"
                   class="inline-flex items-center gap-1.5 text-muted hover:text-ink transition-colors"
                 >
                   <span class="h-1.5 w-1.5 rounded-full bg-[var(--x-green)]" aria-hidden="true"></span>
-                  <span>{event.updates.length} update{event.updates.length === 1 ? '' : 's'}</span>
+                  <span>{visibleUpdates.length} update{visibleUpdates.length === 1 ? '' : 's'}</span>
                 </a>
               )}
             </div>
@@ -594,7 +606,7 @@ const jsonLd = event
             </div>
           </div>
 
-          {event.correction_note && (
+          {correctionNote && (
             <div class="mt-4 rounded-xl p-3.5 tone-warn text-sm space-y-1">
               <div class="font-semibold text-xs">
                 Updated
@@ -606,7 +618,7 @@ const jsonLd = event
                   </span>
                 )}
               </div>
-              <p class="leading-relaxed">{event.correction_note}</p>
+              <p class="leading-relaxed">{correctionNote}</p>
             </div>
           )}
 
@@ -627,81 +639,83 @@ const jsonLd = event
         </header>
 
         {/* Flat X-Style Article Reading Stream on Pure #000000 */}
-        <div class="px-4 sm:px-6 py-5 space-y-7">
-          {/* Quick Summary / Key Takeaways (Featured-Snippet Answer First) */}
-          {event.tldr_bullets.length > 0 && (
-            <section aria-label="Quick summary" class="space-y-3">
-              <div class={articleStyles.sectionLabel}>
-                Quick summary
-              </div>
-              <ol class={articleStyles.summary}>
-                {event.tldr_bullets.map((bullet, idx) => (
-                  <li class={articleStyles.bullet}>
-                    <span class={articleStyles.bulletNumber}>
-                      {idx + 1}.
-                    </span>
-                    <span>{bullet}</span>
-                  </li>
-                ))}
-              </ol>
-            </section>
-          )}
+        {hasBodyStream && (
+          <div class="px-4 sm:px-6 py-5 space-y-7">
+            {/* Quick Summary / Key Takeaways (Featured-Snippet Answer First) */}
+            {tldrBullets.length > 0 && (
+              <section aria-label="Quick summary" class="space-y-3">
+                <div class={articleStyles.sectionLabel}>
+                  Quick summary
+                </div>
+                <ol class={articleStyles.summary}>
+                  {tldrBullets.map((bullet, idx) => (
+                    <li class={articleStyles.bullet}>
+                      <span class={articleStyles.bulletNumber}>
+                        {idx + 1}.
+                      </span>
+                      <span>{bullet}</span>
+                    </li>
+                  ))}
+                </ol>
+              </section>
+            )}
 
-          {/* Lead Catalyst Post Surfaced Above Long Prose for Immediate Visual Engagement */}
-          {leadReceipt && (
-            <section aria-label="The post that started it" class="space-y-2">
-              <div class={articleStyles.sectionLabel}>
-                The post driving the story
-              </div>
-              <ReceiptCard receipt={leadReceipt} variant="compact" />
-            </section>
-          )}
+            {/* Lead Catalyst Post Surfaced Above Long Prose for Immediate Visual Engagement */}
+            {leadReceipt && (
+              <section aria-label="The post that started it" class="space-y-2">
+                <div class={articleStyles.sectionLabel}>
+                  The post driving the story
+                </div>
+                <ReceiptCard receipt={leadReceipt} variant="compact" />
+              </section>
+            )}
 
-          {/* Background Context ("Previously") when continuing an earlier story */}
-          {event.background_context && (
-            <section class:list={['space-y-2', articleStyles.context]}>
-              <div class={articleStyles.sectionLabel}>
-                Previously
-              </div>
-              <p class={articleStyles.contextText}>
-                {event.background_context}
-              </p>
-            </section>
-          )}
+            {/* Background Context ("Previously") when continuing an earlier story */}
+            {backgroundContext && (
+              <section class:list={['space-y-2', articleStyles.context]}>
+                <div class={articleStyles.sectionLabel}>
+                  Previously
+                </div>
+                <p class={articleStyles.contextText}>
+                  {backgroundContext}
+                </p>
+              </section>
+            )}
 
-          {/* Background / How It Started */}
-          {event.origin_summary && (
-            <section class="space-y-2.5">
-              <h2 class={articleStyles.sectionTitle}>
-                How it started
-              </h2>
-              <p class={articleStyles.prose}>
-                {event.origin_summary}
-              </p>
-            </section>
-          )}
+            {/* Background / How It Started */}
+            {originSummary && (
+              <section class="space-y-2.5">
+                <h2 class={articleStyles.sectionTitle}>
+                  How it started
+                </h2>
+                <p class={articleStyles.prose}>
+                  {originSummary}
+                </p>
+              </section>
+            )}
 
-          {/* Public Responses */}
-          {event.discourse_summary && (
-            <section class="space-y-2.5">
-              <h2 class={articleStyles.sectionTitle}>
-                Responses
-              </h2>
-              <p class={articleStyles.prose}>
-                {event.discourse_summary}
-              </p>
-            </section>
-          )}
-        </div>
+            {/* Public Responses */}
+            {discourseSummary && (
+              <section class="space-y-2.5">
+                <h2 class={articleStyles.sectionTitle}>
+                  Responses
+                </h2>
+                <p class={articleStyles.prose}>
+                  {discourseSummary}
+                </p>
+              </section>
+            )}
+          </div>
+        )}
 
         {/* Same-Day Updates */}
-        {event.updates.length > 0 && (
+        {visibleUpdates.length > 0 && (
           <section id="updates" class="border-t border-line px-4 sm:px-6 py-5">
             <h2 class="font-display text-lg sm:text-xl font-bold text-ink mb-4">
               Later updates
             </h2>
             <ol class={articleStyles.updates}>
-              {event.updates.map((upd) => (
+              {visibleUpdates.map((upd) => (
                 <li class="pl-5 relative">
                   <span
                     class={articleStyles.updateDot}
@@ -720,28 +734,28 @@ const jsonLd = event
         )}
 
         {/* Native X Timeline / Thread Stream for Linked Posts */}
-        <section id="receipts" class="border-t border-line">
-          <div class="flex items-center justify-between gap-2 border-b border-line px-4 sm:px-6 py-3.5">
-            <h2 class="font-display text-base sm:text-lg font-bold text-ink">
-              {event.receipts.length === 1
-                ? 'Source post'
-                : remainingReceipts.length > 0
-                  ? `More key posts (${event.receipts.length} total)`
-                  : `Key posts (${event.receipts.length})`}
-            </h2>
-            <button
-              type="button"
-              data-open-submission
-              data-submission-kind="tweet_submission"
-              data-event-id={event.id}
-              data-event-headline={event.headline}
-              class="text-xs font-semibold text-accent-text hover:underline cursor-pointer"
-            >
-              + Add a post
-            </button>
-          </div>
+        {event.receipts.length > 0 && (
+          <section id="receipts" class="border-t border-line">
+            <div class="flex items-center justify-between gap-2 border-b border-line px-4 sm:px-6 py-3.5">
+              <h2 class="font-display text-base sm:text-lg font-bold text-ink">
+                {event.receipts.length === 1
+                  ? 'Source post'
+                  : remainingReceipts.length > 0
+                    ? `More key posts (${event.receipts.length} total)`
+                    : `Key posts (${event.receipts.length})`}
+              </h2>
+              <button
+                type="button"
+                data-open-submission
+                data-submission-kind="tweet_submission"
+                data-event-id={event.id}
+                data-event-headline={event.headline}
+                class="text-xs font-semibold text-accent-text hover:underline cursor-pointer"
+              >
+                + Add a post
+              </button>
+            </div>
 
-          {event.receipts.length > 0 ? (
             <div>
               {(remainingReceipts.length > 0 ? remainingReceipts : event.receipts).map((receipt, idx, list) => {
                 const prevReceipt = list[idx - 1];
@@ -768,22 +782,8 @@ const jsonLd = event
                 );
               })}
             </div>
-          ) : (
-            <div class="px-6 py-8 text-center space-y-2">
-              <p class="text-sm text-secondary">No posts linked to this story yet.</p>
-              <button
-                type="button"
-                data-open-submission
-                data-submission-kind="tweet_submission"
-                data-event-id={event.id}
-                data-event-headline={event.headline}
-                class="text-sm font-medium text-accent-text hover:underline cursor-pointer"
-              >
-                Submit the original post →
-              </button>
-            </div>
-          )}
-        </section>
+          </section>
+        )}
 
         {/* Bottom-of-Article Internal Linking Strip (boosts mobile session depth & crawl equity) */}
         {event.related_events.length > 0 && (

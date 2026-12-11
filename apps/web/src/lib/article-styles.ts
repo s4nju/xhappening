@@ -1,4 +1,7 @@
 export const articleStyles = {
+  // Matches the desktop lg:col-span-8 column inside BaseLayout's max-w-5xl (64rem)
+  // minus sm:px-6 (3rem) with lg:gap-8 (2rem): (2 * 61rem - 2rem) / 3 = 40rem (640px).
+  columnMaxWidth: 'max-w-[40rem]',
   headline: 'font-display text-[26px] font-bold leading-[1.18] tracking-[-0.025em] text-ink sm:text-[32px]',
   sectionTitle: 'font-display text-lg font-bold leading-snug text-ink sm:text-[21px]',
   sectionLabel: 'font-mono text-xs font-semibold uppercase tracking-wider text-muted',

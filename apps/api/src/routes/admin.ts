@@ -853,6 +853,104 @@ adminRoutes.openapi(redraftCandidateRoute, async (c) => {
   }
 });
 
+const deleteCandidateReceiptRoute = createRoute({
+  method: 'delete',
+  path: '/candidates/{id}/receipts/{index}',
+  tags: ['Admin Triage'],
+  summary: 'Remove an attached receipt from a pending ingestion candidate',
+  request: {
+    params: z.object({
+      id: z.string().uuid(),
+      index: z.coerce.number().int().min(0),
+    }),
+  },
+  responses: {
+    200: {
+      description: 'Receipt removed from candidate',
+      content: {
+        'application/json': {
+          schema: z.object({
+            id: z.string().uuid(),
+            hydrated_receipts: z.array(z.record(z.any())),
+          }),
+        },
+      },
+    },
+    404: {
+      description: 'Candidate or receipt not found',
+      content: { 'application/json': { schema: ErrorResponseSchema } },
+    },
+    409: {
+      description: 'Candidate is not pending',
+      content: { 'application/json': { schema: ErrorResponseSchema } },
+    },
+  },
+});
+
+adminRoutes.openapi(deleteCandidateReceiptRoute, async (c) => {
+  const { id, index } = c.req.valid('param');
+
+  try {
+    const result = await db.transaction(async (tx) => {
+      const locked = await tx.execute(sql`
+        SELECT id, triage_status FROM ingestion_candidates
+        WHERE id = ${id}::uuid
+        FOR UPDATE
+      `);
+      const row = locked.rows?.[0] as { id: string; triage_status: string } | undefined;
+      if (!row) {
+        throw new CandidateNotFoundError('Candidate not found');
+      }
+      if (row.triage_status !== 'pending') {
+        throw new CandidateConflictError(
+          `Candidate is already ${row.triage_status} and cannot be edited.`,
+        );
+      }
+
+      const candidate = (await tx.query.ingestionCandidates.findFirst({
+        where: eq(ingestionCandidates.id, id),
+      }))!;
+
+      const currentReceipts = candidate.hydratedReceipts ?? [];
+      if (index < 0 || index >= currentReceipts.length) {
+        throw new CandidateNotFoundError('Attached post not found');
+      }
+
+      const nextReceipts = currentReceipts.filter((_, idx) => idx !== index);
+      const nextDraft = {
+        ...candidate.llmDraft,
+        candidate_tweet_urls: nextReceipts
+          .map((rec) => rec.source_url)
+          .filter((url): url is string => typeof url === 'string' && url.length > 0),
+        missing_receipts: nextReceipts.length === 0,
+      };
+
+      await tx
+        .update(ingestionCandidates)
+        .set({
+          hydratedReceipts: nextReceipts,
+          llmDraft: nextDraft,
+        })
+        .where(eq(ingestionCandidates.id, id));
+
+      return {
+        id: candidate.id,
+        hydrated_receipts: nextReceipts as unknown as Array<Record<string, unknown>>,
+      };
+    });
+
+    return c.json(result, 200);
+  } catch (err) {
+    if (err instanceof CandidateNotFoundError) {
+      return c.json({ error: err.message }, 404);
+    }
+    if (err instanceof CandidateConflictError) {
+      return c.json({ error: err.message }, 409);
+    }
+    throw err;
+  }
+});
+
 // ============================================================================
 // 2. Events CRUD + Publish + Updates + Receipts
 // ============================================================================

@@ -44,7 +44,8 @@ const TIER1_CONFIRMED_AUTOPILOT_CATEGORIES = new Set<Category>([
 /**
  * 8-Lock Autopilot Safety Gate (Defense-in-Depth):
  *  1. Autopilot enabled + sweep/daily blast-radius volume caps not reached
- *  2. editorScore >= 92 AND lowest rubric dimension >= 75%
+ *  2. New articles: editorScore >= 90 AND status === 'passed' AND lowest rubric dimension >= 75%.
+ *     Same-day updates (append_update): editorScore >= 80 AND not discarded/failed.
  *  3. Zero critical fact failures, zero unsupported claims, NOT a parody/satire catalyst
  *  4. At least 1 hydrated primary receipt
  *  5. At least 2 independent platform families (or Tier-1/2 news corroboration + X)
@@ -72,17 +73,28 @@ export function passesEditorialAutopilotLocks(params: {
 
   const r = params.deskResult;
   const vr = r.verificationReport;
+  const isUpdate = r.suggestedAction === 'append_update' && Boolean(r.matchedEventId);
+  const minScore = isUpdate
+    ? editorialConfig.rubric.autopilotUpdateMinScore
+    : editorialConfig.rubric.autopilotMinScore;
 
-  if (r.status !== 'passed' || r.editorScore < editorialConfig.rubric.autopilotMinScore) {
-    return { allowed: false, blockedReason: `editor_score_below_${editorialConfig.rubric.autopilotMinScore}` };
+  if (
+    r.status === 'discarded' ||
+    r.status === 'failed' ||
+    (!isUpdate && r.status !== 'passed') ||
+    r.editorScore < minScore
+  ) {
+    return { allowed: false, blockedReason: `editor_score_below_${minScore}` };
   }
 
-  // Check every rubric dimension meets >= 75%
-  const w = editorialConfig.rubric.weights;
-  for (const [dim, maxPts] of Object.entries(w)) {
-    const earned = vr.rubric_breakdown[dim] ?? 0;
-    if (earned / maxPts < editorialConfig.rubric.autopilotMinDimensionRatio) {
-      return { allowed: false, blockedReason: `rubric_dimension_low:${dim}` };
+  // Check every rubric dimension meets >= 75% for new articles
+  if (!isUpdate) {
+    const w = editorialConfig.rubric.weights;
+    for (const [dim, maxPts] of Object.entries(w)) {
+      const earned = vr.rubric_breakdown[dim] ?? 0;
+      if (earned / maxPts < editorialConfig.rubric.autopilotMinDimensionRatio) {
+        return { allowed: false, blockedReason: `rubric_dimension_low:${dim}` };
+      }
     }
   }
 
@@ -92,7 +104,7 @@ export function passesEditorialAutopilotLocks(params: {
   if (vr.parody_or_satire_catalyst) {
     return { allowed: false, blockedReason: 'parody_or_satire_catalyst' };
   }
-  if (r.hydratedReceipts.length < 1) {
+  if (!isUpdate && r.hydratedReceipts.length < 1) {
     return { allowed: false, blockedReason: 'no_hydrated_receipts' };
   }
 
@@ -496,7 +508,7 @@ export async function runStoryDesk(params: {
           : 'needs_review';
 
     const qualityTier: DeskRunResult['qualityTier'] =
-      finalStatus === 'passed' && review.totalScore >= 92
+      finalStatus === 'passed' && review.totalScore >= editorialConfig.rubric.autopilotMinScore
         ? 'chief_editor'
         : finalStatus === 'passed'
           ? 'standard'

@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { BarChart3, Heart, MessageCircle, Pencil, Repeat2 } from 'lucide-react';
+import { BarChart3, Heart, MessageCircle, Pencil, Plus, Repeat2, Trash2 } from 'lucide-react';
 import { articleReadTime, articleStyles } from '../../../../web/src/lib/article-styles';
 import { CATEGORY_MAP, formatCompactNumber, formatDisplayDate, formatTimeET, tokenizeTweetText } from '../../../../web/src/lib/constants';
 import { PUBLIC_SITE_URL, type EventDetail, type Receipt } from '@/lib/api';
@@ -75,23 +75,43 @@ function Avatar({ name, src }: { name: string; src?: string | null }) {
   );
 }
 
-function ReceiptPreview({ receipt }: { receipt: PreviewReceipt }) {
+function ReceiptPreview({ receipt, onRemove, removing = false }: {
+  receipt: PreviewReceipt;
+  onRemove?: () => void;
+  removing?: boolean;
+}) {
   const name = receipt.author_name || receipt.author_handle || 'Unknown author';
   const handle = receipt.author_handle ? `@${receipt.author_handle.replace(/^@/, '')}` : null;
   return (
     <div className="flex gap-3 border-b border-line py-3.5 last:border-b-0">
       <Avatar name={name} src={receipt.author_avatar_url} />
       <div className="min-w-0 flex-1">
-        <div className="mb-1.5 flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 text-sm text-muted">
+        <div className="mb-1.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-sm text-muted">
           <span className="font-semibold text-ink">{name}</span>
           {handle && <span>{handle}</span>}
           {receipt.posted_at && <time dateTime={receipt.posted_at}>· {formatTimeET(receipt.posted_at)}</time>}
-          {receipt.source_url && (
-            <a href={receipt.is_deleted && receipt.archive_url ? receipt.archive_url : receipt.source_url}
-              target="_blank" rel="noreferrer" className="ml-auto text-xs text-accent hover:underline">
-              {receipt.is_deleted ? 'Archived post' : 'Original post'}
-            </a>
-          )}
+          <div className="ml-auto flex items-center gap-2">
+            {receipt.source_url && (
+              <a href={receipt.is_deleted && receipt.archive_url ? receipt.archive_url : receipt.source_url}
+                target="_blank" rel="noreferrer" className="text-xs text-accent hover:underline">
+                {receipt.is_deleted ? 'Archived post' : 'Original post'}
+              </a>
+            )}
+            {onRemove && (
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                disabled={removing}
+                aria-label={`Remove post by ${name}`}
+                onClick={onRemove}
+                className="h-7 px-2 text-xs text-muted hover:text-danger"
+              >
+                <Trash2 aria-hidden="true" className="size-3.5" />
+                <span>{removing ? 'Removing…' : 'Remove'}</span>
+              </Button>
+            )}
+          </div>
         </div>
         <p className={cn(articleStyles.receiptText, 'sm:text-[15.5px]')}>
           {tokenizeTweetText(receipt.content_snapshot).map((token, index) =>
@@ -123,16 +143,44 @@ function ReceiptPreview({ receipt }: { receipt: PreviewReceipt }) {
   );
 }
 
-export function ArticlePreview({ article, onEdit, updateOnly = false }: {
+export function ArticlePreview({ article, onEdit, onRemoveReceipt, removingReceiptIndex = null, updateOnly = false }: {
   article: PreviewArticle;
   onEdit?: (section: ArticleSectionId) => void;
+  onRemoveReceipt?: (receipt: PreviewReceipt, index: number) => void;
+  removingReceiptIndex?: number | null;
   updateOnly?: boolean;
 }) {
   const entities = article.entities ?? [];
   const author = entities.find((entity) => entity.role === 'primary') ?? entities[0];
   const category = CATEGORY_MAP[article.category];
-  const updates = article.updates ?? [];
+  const tldrBullets = article.tldr_bullets.map((bullet) => bullet.trim()).filter(Boolean);
+  const correctionNote = article.correction_note?.trim() ?? '';
+  const backgroundContext = article.background_context?.trim() ?? '';
+  const visibleTextSections = textSections
+    .map(([section, field]) => [section, article[field]?.trim() ?? ''] as const)
+    .filter(([, text]) => text.length > 0);
+  const hasBodySections = !updateOnly && (
+    tldrBullets.length > 0
+    || backgroundContext.length > 0
+    || visibleTextSections.length > 0
+  );
+  const visibleUpdates = (article.updates ?? []).filter((update) => update.summary.trim().length > 0);
   const canEdit = Boolean(onEdit);
+  const isEventArticle = 'correction_note' in article;
+
+  const missingSections: Array<{ section: ArticleSectionId; label: string }> = [];
+  if (canEdit) {
+    if (!updateOnly) {
+      if (tldrBullets.length === 0) missingSections.push({ section: 'summary', label: 'Add quick summary' });
+      if (!backgroundContext) missingSections.push({ section: 'context', label: 'Add previously' });
+      if (!article.origin_summary?.trim()) missingSections.push({ section: 'origin', label: 'Add how it started' });
+      if (!article.discourse_summary?.trim()) missingSections.push({ section: 'responses', label: 'Add responses' });
+    }
+    if (isEventArticle && !correctionNote) missingSections.push({ section: 'correction', label: 'Add correction' });
+    if (article.updates && visibleUpdates.length === 0) missingSections.push({ section: 'updates', label: 'Add update' });
+    if (!updateOnly && isEventArticle && article.receipts.length === 0) missingSections.push({ section: 'receipts', label: 'Add post' });
+  }
+
   return (
     <article className="border-y border-line bg-bg">
       <header className="px-4 pt-4 sm:px-6">
@@ -148,9 +196,6 @@ export function ArticlePreview({ article, onEdit, updateOnly = false }: {
             {article.published_at && <time dateTime={article.published_at}>{formatTimeET(article.published_at)}</time>}
           </div>
           <div className="flex flex-wrap justify-end gap-1">
-            {canEdit && 'correction_note' in article && !article.correction_note && (
-              <Button type="button" size="sm" variant="ghost" onClick={() => onEdit?.('correction')}>Add correction</Button>
-            )}
             <EditButton title={articleSectionTitles.headline} onEdit={onEdit && (() => onEdit('headline'))} />
           </div>
         </div>
@@ -164,15 +209,17 @@ export function ArticlePreview({ article, onEdit, updateOnly = false }: {
               </span>
             );
           })}
-          <span>{article.receipts.length} linked {article.receipts.length === 1 ? 'post' : 'posts'}</span>
-          {updates.length > 0 && <span>{updates.length} {updates.length === 1 ? 'update' : 'updates'}</span>}
+          {article.receipts.length > 0 && (
+            <span>{article.receipts.length} linked {article.receipts.length === 1 ? 'post' : 'posts'}</span>
+          )}
+          {visibleUpdates.length > 0 && <span>{visibleUpdates.length} {visibleUpdates.length === 1 ? 'update' : 'updates'}</span>}
           <span className="ml-auto font-mono">{articleReadTime(article)}</span>
         </div>
-        {article.correction_note && (
+        {correctionNote && (
           <ArticleSection section="correction" label title="Updated" className="mt-2" onEdit={onEdit}>
             <p className="rounded-xl bg-warning/10 px-3 py-2 text-sm whitespace-pre-line">
               {article.corrected_at && <time dateTime={article.corrected_at} className="mr-2 text-xs">{formatTimeET(article.corrected_at)}</time>}
-              {article.correction_note}
+              {correctionNote}
             </p>
           </ArticleSection>
         )}
@@ -183,56 +230,68 @@ export function ArticlePreview({ article, onEdit, updateOnly = false }: {
           </a>
         )}
       </header>
-      {!updateOnly && (
+      {hasBodySections && (
         <div className="space-y-4 px-4 py-4 sm:px-6">
-          {(article.tldr_bullets.length > 0 || canEdit) && (
+          {tldrBullets.length > 0 && (
             <ArticleSection section="summary" label onEdit={onEdit}>
-              {article.tldr_bullets.length > 0 && (
-                <ol className={articleStyles.summary}>
-                  {article.tldr_bullets.map((bullet, index) => (
-                    <li key={index} className={articleStyles.bullet}>
-                      <span aria-hidden="true" className={articleStyles.bulletNumber}>{index + 1}.</span>
-                      <span>{bullet}</span>
-                    </li>
-                  ))}
-                </ol>
-              )}
+              <ol className={articleStyles.summary}>
+                {tldrBullets.map((bullet, index) => (
+                  <li key={index} className={articleStyles.bullet}>
+                    <span aria-hidden="true" className={articleStyles.bulletNumber}>{index + 1}.</span>
+                    <span>{bullet}</span>
+                  </li>
+                ))}
+              </ol>
             </ArticleSection>
           )}
-          {(article.background_context || canEdit) && (
-            <ArticleSection section="context" label onEdit={onEdit} className={article.background_context ? articleStyles.context : undefined}>
-              {article.background_context && <p className={articleStyles.contextText}>{article.background_context}</p>}
+          {backgroundContext && (
+            <ArticleSection section="context" label onEdit={onEdit} className={articleStyles.context}>
+              <p className={articleStyles.contextText}>{backgroundContext}</p>
             </ArticleSection>
           )}
-          {textSections.map(([section, field]) => (article[field] || canEdit) && (
+          {visibleTextSections.map(([section, text]) => (
             <ArticleSection key={section} section={section} onEdit={onEdit}>
-              {article[field] && <p className={articleStyles.prose}>{article[field]}</p>}
+              <p className={articleStyles.prose}>{text}</p>
             </ArticleSection>
           ))}
         </div>
       )}
-      {article.updates && (
+      {visibleUpdates.length > 0 && (
         <ArticleSection section="updates" onEdit={onEdit} className="border-t border-line px-4 py-3 sm:px-6">
-          {updates.length > 0 && (
-            <ol className={articleStyles.updates}>
-              {updates.map((update, index) => (
-                <li key={index} className="relative pl-5">
-                  <span className={articleStyles.updateDot} aria-hidden="true" />
-                  <time dateTime={update.occurred_at} className="mb-1 block text-xs text-muted">{formatTimeET(update.occurred_at)}</time>
-                  <p className={articleStyles.prose}>{update.summary}</p>
-                </li>
-              ))}
-            </ol>
-          )}
+          <ol className={articleStyles.updates}>
+            {visibleUpdates.map((update, index) => (
+              <li key={index} className="relative pl-5">
+                <span className={articleStyles.updateDot} aria-hidden="true" />
+                <time dateTime={update.occurred_at} className="mb-1 block text-xs text-muted">{formatTimeET(update.occurred_at)}</time>
+                <p className={articleStyles.prose}>{update.summary}</p>
+              </li>
+            ))}
+          </ol>
         </ArticleSection>
       )}
-      <ArticleSection section="receipts" title={article.receipts.length === 1 ? 'The post' : `Key posts (${article.receipts.length})`}
-        onEdit={!updateOnly && 'correction_note' in article ? onEdit : undefined}
-        className="border-t border-line px-4 py-3 sm:px-6">
-        {article.receipts.length === 0
-          ? <p className="text-sm text-secondary">No posts linked to this story yet.</p>
-          : article.receipts.map((receipt, index) => <ReceiptPreview key={receipt.id ?? index} receipt={receipt} />)}
-      </ArticleSection>
+      {article.receipts.length > 0 && (
+        <ArticleSection section="receipts" title={article.receipts.length === 1 ? 'The post' : `Key posts (${article.receipts.length})`}
+          onEdit={!updateOnly && isEventArticle ? onEdit : undefined}
+          className="border-t border-line px-4 py-3 sm:px-6">
+          {article.receipts.map((receipt, index) => (
+            <ReceiptPreview
+              key={receipt.id ?? receipt.source_url ?? index}
+              receipt={receipt}
+              onRemove={onRemoveReceipt ? () => onRemoveReceipt(receipt, index) : undefined}
+              removing={removingReceiptIndex === index}
+            />
+          ))}
+        </ArticleSection>
+      )}
+      {missingSections.length > 0 && (
+        <div className="flex flex-wrap items-center gap-1.5 border-t border-line px-4 py-2 sm:px-6">
+          {missingSections.map(({ section, label }) => (
+            <Button key={section} type="button" size="sm" variant="ghost" onClick={() => onEdit?.(section)} className="text-xs text-secondary hover:text-ink">
+              <Plus aria-hidden="true" className="size-3.5" /> {label}
+            </Button>
+          ))}
+        </div>
+      )}
     </article>
   );
 }
