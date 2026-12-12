@@ -189,6 +189,7 @@ export interface HumanEditMetrics {
 }
 
 export interface LlmCandidateDraft {
+  announcement_tweet?: string;
   headline: string;
   slug_suggestion: string;
   category: (typeof categoryEnum.enumValues)[number];
@@ -288,6 +289,7 @@ export const events = pgTable(
     backgroundContext: text('background_context'),
     originSummary: text('origin_summary').notNull(),
     discourseSummary: text('discourse_summary').notNull(),
+    announcementTweet: text('announcement_tweet'),
     editorialState: editorialStateEnum('editorial_state').notNull().default('draft'),
     isAutopilot: boolean('is_autopilot').notNull().default(false),
     ogImageR2Key: text('og_image_r2_key'),

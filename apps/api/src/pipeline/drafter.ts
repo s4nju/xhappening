@@ -1,5 +1,7 @@
 import crypto from 'node:crypto';
 import { z } from 'zod';
+import { ANNOUNCEMENT_TWEET_SPEC } from './editorial/editorial-rules.js';
+import { AnnouncementTweetSchema } from './editorial/types.js';
 import { config } from '../config.js';
 import type { LlmCandidateDraft, SignalSourceItem } from '../db/schema.js';
 import { CATEGORIES, HEAT_TIERS, toSlug, VERIFICATION_STATUSES } from '../lib/slug.js';
@@ -27,6 +29,7 @@ export const PipelineClusterSchema = z.object({
   signal_indices: z.array(z.number().int().nonnegative()).min(1),
   draft: z.object({
     headline: z.string().min(8).max(180),
+    announcement_tweet: AnnouncementTweetSchema,
     slug_suggestion: z.string().min(3).max(80),
     category: z.enum(CATEGORIES),
     verification_status: z.enum(VERIFICATION_STATUSES).optional().default('viral_discourse'),
@@ -91,6 +94,8 @@ STRICT EDITORIAL GUARDRAILS:
 10. PERSONAL ALLEGATION SAFETY FLAG: Set has_personal_allegation=true if the story involves personal misconduct allegations, defamation risk against a named individual, or disputed accusations against an individual. (This blocks Autopilot Mode.)
 11. ZERO FABRICATION: Never invent tweet quotes, metrics, or URLs. Only include tweet URLs present in the provided signals; if none exist, set missing_receipts=true.
 
+${ANNOUNCEMENT_TWEET_SPEC}
+
 Return STRICT JSON matching:
 {
   "clusters": [
@@ -111,6 +116,7 @@ Return STRICT JSON matching:
         "tldr_bullets": ["Direct 1-sentence answer to what happened", "Key stakes or why it is controversial", "Latest official status or response"],
         "origin_summary": "3-4 crisp sentences: synthesized newsroom account of what happened, one natural date anchor, concrete details/stakes, and verbatim quote only when sharp.",
         "discourse_summary": "3-4 crisp sentences: official/counterparty response in plain English, real fault line with specific arguments/voices, and a concrete closing detail.",
+        "announcement_tweet": "Emoji and hook\\n\\nConcrete payoff\\n\\nStory-specific teaser",
         "update_summary": null,
         "entities": [{ "name": "Entity", "x_handle": "@handle", "entity_type": "person|brand|group|meme", "role": "primary|mentioned" }],
         "candidate_tweet_urls": ["https://x.com/..."],
@@ -299,6 +305,7 @@ function buildMockClusters(ctx: DrafterContext): DraftedCluster[] {
       sourceCount: 1,
       draft: {
         headline: sig.title.slice(0, 120),
+        announcement_tweet: `🔎 ${sig.title.slice(0, 120)}\n\nHere’s what we know so far.`,
         slug_suggestion: slug,
         category: sig.categoryHint ?? 'memes_viral',
         verification_status: 'viral_discourse',

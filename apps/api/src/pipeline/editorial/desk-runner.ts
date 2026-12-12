@@ -541,6 +541,7 @@ export async function runStoryDesk(params: {
         draft_snapshot: {
           fact_plan: currentDraft.fact_plan ?? null,
           headline: currentDraft.headline,
+          announcement_tweet: currentDraft.announcement_tweet,
           headline_candidates: currentDraft.headline_candidates,
           tldr_bullets: currentDraft.tldr_bullets,
           background_context: currentDraft.background_context ?? null,
@@ -707,6 +708,7 @@ export async function runStoryDesk(params: {
 
     const candidateDraft: LlmCandidateDraft = {
       headline: draft.headline,
+      announcement_tweet: draft.announcement_tweet,
       slug_suggestion: draft.slug_suggestion,
       category: draft.category,
       verification_status: draft.verification_status,

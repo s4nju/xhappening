@@ -1,0 +1,578 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>xhappening · Story Arcs · Feature prototype</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --paper: #12151b;
+        --ink: #f8f8fc;
+        --muted: #b3b9c8;
+        --line: #343845;
+        --lilac: #c5b7ff;
+        --mint: #abf4cb;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: var(--paper);
+        color: var(--ink);
+        font:
+          16px/1.55 -apple-system,
+          BlinkMacSystemFont,
+          "Segoe UI",
+          sans-serif;
+      }
+      main,
+      header,
+      footer,
+      .bar {
+        max-width: 810px;
+        padding: 0 24px;
+        margin: auto;
+      }
+      button,
+      summary {
+        cursor: pointer;
+        color: inherit;
+        font: inherit;
+        font-size: 14px;
+        font-weight: 600;
+      }
+      button {
+        background: none;
+        border: 0;
+        padding: 9px 0;
+      }
+      button:hover,
+      summary:hover {
+        color: white;
+        text-decoration: underline;
+        text-underline-offset: 4px;
+      }
+      :focus-visible {
+        outline: 3px solid var(--mint);
+        outline-offset: 4px;
+      }
+      header,
+      .bar,
+      nav,
+      .actions,
+      footer {
+        display: flex;
+        align-items: center;
+        gap: 20px;
+        justify-content: space-between;
+      }
+      header {
+        height: 75px;
+        border-bottom: 1px solid var(--line);
+      }
+      header strong {
+        font-size: 24px;
+        letter-spacing: -1.3px;
+      }
+      header strong i {
+        font-style: normal;
+        color: var(--lilac);
+      }
+      nav {
+        height: 100%;
+        color: var(--muted);
+      }
+      nav button {
+        height: 100%;
+        border-bottom: 3px solid transparent;
+        padding: 3px 0 0;
+      }
+      [aria-current="page"] {
+        color: var(--lilac);
+        border-color: currentColor;
+      }
+      .demo {
+        background: #272b35;
+      }
+      .bar {
+        min-height: 42px;
+        font-size: 13px;
+        color: var(--muted);
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+      .bar button {
+        font-size: 13px;
+        color: var(--mint);
+      }
+      .intro {
+        padding: 36px 0 25px;
+      }
+      .intro p {
+        margin: 6px 0 0;
+        color: var(--muted);
+      }
+      h1,
+      h2 {
+        line-height: 1.09;
+        text-wrap: balance;
+        margin: 0;
+        letter-spacing: -0.045em;
+      }
+      h1 {
+        font-size: clamp(36px, 6vw, 57px);
+      }
+      h2 {
+        font-size: clamp(23px, 3.3vw, 29px);
+        letter-spacing: -0.032em;
+        line-height: 1.14;
+        margin: 4px 0 10px;
+      }
+      article {
+        display: grid;
+        grid-template-columns: 1fr 112px;
+        gap: 0 26px;
+        border-top: 1px solid var(--line);
+        padding: 24px 0 17px;
+        align-items: start;
+      }
+      .art {
+        width: 100%;
+        border-radius: 16%;
+        grid-column: 2;
+        grid-row: 1/3;
+        margin-top: 5px;
+      }
+      p {
+        margin: 0 0 7px;
+        text-wrap: pretty;
+      }
+      .answer {
+        color: #e1e3ec;
+        font-size: 17px;
+        max-width: 62ch;
+      }
+      small {
+        font-size: 13px;
+        color: var(--muted);
+        font-weight: 550;
+      }
+      small b {
+        color: var(--mint);
+        margin-left: 8px;
+      }
+      .actions {
+        grid-column: 1/-1;
+        gap: 18px;
+        justify-content: flex-start;
+        flex-wrap: wrap;
+        margin-top: 5px;
+      }
+      .follow {
+        padding: 6px 13px;
+        min-height: 38px;
+        border-radius: 24px;
+        border: 1px solid #666981;
+        color: var(--ink);
+      }
+      .follow[aria-pressed="true"] {
+        background: var(--lilac);
+        color: #171428;
+        border-color: transparent;
+      }
+      .open {
+        color: var(--lilac);
+      }
+      .read {
+        color: var(--mint);
+      }
+      .context {
+        grid-column: 1/-1;
+        margin-top: 17px;
+        border-left: 2px solid #58576f;
+        padding-left: 19px;
+      }
+      .context p {
+        margin: 4px 0 14px;
+        max-width: 62ch;
+      }
+      .context strong {
+        font-size: 14px;
+        color: var(--lilac);
+      }
+      footer {
+        color: var(--muted);
+        border-top: 1px solid var(--line);
+        padding-top: 22px;
+        padding-bottom: 65px;
+        flex-wrap: wrap;
+      }
+      footer button,
+      .go {
+        color: var(--lilac);
+      }
+      .new {
+        background: var(--mint);
+        color: #15251c;
+        font-size: 12px;
+        border-radius: 12px;
+        padding: 2px 6px;
+      }
+      #notice {
+        position: fixed;
+        bottom: 16px;
+        left: 50%;
+        transform: translateX(-50%);
+        color: var(--paper);
+        background: var(--mint);
+        font-size: 14px;
+        font-weight: 600;
+        border-radius: 8px;
+        text-align: center;
+        width: max-content;
+        max-width: 90%;
+      }
+      #notice:not(:empty) {
+        padding: 10px 18px;
+      }
+      @media (max-width: 580px) {
+        header,
+        main,
+        .bar,
+        footer {
+          padding-inline: 17px;
+        }
+        header strong {
+          font-size: 20px;
+        }
+        nav,
+        header {
+          gap: 13px;
+        }
+        header {
+          height: 62px;
+        }
+        .bar {
+          font-size: 12px;
+        }
+        .bar button {
+          font-size: 12px;
+        }
+        .intro {
+          padding: 26px 0 22px;
+        }
+        article {
+          grid-template-columns: 1fr 68px;
+          gap: 0 12px;
+          padding-top: 19px;
+        }
+        .art {
+          grid-row: 1;
+        }
+        .answer {
+          grid-column: 1/-1;
+          font-size: 16px;
+        }
+        .actions {
+          gap: 8px 16px;
+        }
+        .intro p {
+          font-size: 15px;
+        }
+      }
+
+      .panel {
+        padding: 18px;
+        background: #252739;
+        border-radius: 14px;
+        margin: 20px 0;
+      }
+      .panel strong {
+        color: var(--lilac);
+      }
+      .panel button {
+        margin-right: 16px;
+      }
+      .panel p {
+        margin: 6px 0;
+      }
+      .category {
+        color: var(--lilac);
+      }
+      .updates {
+        grid-column: 1/-1;
+        margin-top: 8px;
+      }
+      .updates p {
+        margin: 0.45em 0;
+      }
+      .bar {
+        padding-block: 5px;
+      }
+      .bar button {
+        padding: 6px 0;
+      }
+      .bar span {
+        margin-right: auto;
+      }
+      .intro {
+        padding-block: 26px 20px;
+      }
+      .intro h1 {
+        font-size: clamp(31px, 5vw, 42px);
+      }
+    </style>
+  </head>
+  <body>
+    <div class="demo">
+      <div class="bar">
+        <span>Fictional demo · Editor controls</span
+        ><button id="advance"></button><button id="reset">Restart</button>
+      </div>
+    </div>
+    <header>
+      <strong><i>x</i>happening</strong>
+      <nav aria-label="Sections">
+        <button id="today">Today</button
+        ><button id="following">Following</button>
+      </nav>
+    </header>
+    <main></main>
+    <footer></footer>
+    <div role="status" id="notice"></div>
+    <script>
+      const stories = [
+        {
+          beat: "Internet culture",
+          title: "Why is everyone saying “let the chair finish”?",
+          color: "#c5b7ff",
+          art: '<path d="M36 54V26Q36 20 42 20H67Q73 20 73 26V54M30 55H78V65H30ZM38 66L34 90M70 66L74 90M53 27V47M20 29L12 23M87 31L96 25M84 18L88 9"/>',
+          answer:
+            "A host stepped out of frame while her microphone stayed on. When a guest interrupted, chat defended the empty chair. The phrase now means “give them a second.”",
+          origin:
+            "During Late Lobby, the camera stayed on the chair while Nia kept talking offscreen. The line works anywhere someone gets cut off.",
+          proof:
+            "Late Lobby replay, 18:42–19:06 · The chair is visible and Nia is audible. The first person to use the phrase is unknown.",
+        },
+        {
+          beat: "Sports",
+          title: "Northbank appoints retiring keeper Ivo Vale as coach",
+          color: "#ace6ff",
+          art: '<path d="M18 76V30H90V76M19 43H89M19 56H89M33 30V75M47 30V75M61 30V75M75 30V75M10 77H98"/><circle cx="64" cy="68" r="18" fill="#ace6ff"/><path d="M56 64L65 59L73 66L69 75H59ZM65 59V51M73 66L81 64M56 64L49 60M69 75L74 81"/>',
+          answer:
+            "Vale will join the coaching staff in July after his final season as Northbank’s goalkeeper.",
+          origin:
+            "The club announced the move after fans recreated Vale’s penalty ritual at his last home match.",
+          proof: "Northbank club announcement · Monday",
+        },
+        {
+          beat: "News",
+          title: "Westport opens its first tool library at East Pier",
+          color: "#abf4cb",
+          art: '<path d="M17 85V28H32V85ZM32 85V18H48V85ZM16 72H48M65 84V47Q47 35 63 20V34H76V20Q93 35 74 47V84ZM10 86H98"/>',
+          answer:
+            "Local cardholders can borrow drills and other tools at the East Pier branch. The city will review demand before expanding.",
+          origin:
+            "Residents can reserve a tool online and pick it up at the library desk.",
+          proof: "Westport library catalog · Monday",
+        },
+        {
+          beat: "Creators",
+          title: "Studio Relay replay skips 11 minutes of a surprise duet",
+          color: "#ffd2e8",
+          art: '<rect x="11" y="23" width="86" height="60" rx="8"/><path d="M42 39L65 52L42 66ZM20 75H85M74 69V81"/>',
+          answer:
+            "The stream went quiet during the song. Viewers spotted an 11-minute jump in the replay.",
+          origin:
+            "The livestream and the edited replay show two different versions of the same performance.",
+          proof:
+            "Studio Relay replay · Monday at 8 pm · The clock jumps at 42:10.",
+        },
+      ];
+      const changes = [
+        [
+          "Monday, 9 pm",
+          "Both musicians confirm they played a new song during the missing segment.",
+          "Guest statements",
+        ],
+        [
+          "Monday, 10 pm",
+          "The producer says the artists asked for a delay until the single came out.",
+          "Producer’s statement",
+        ],
+        [
+          "Tuesday, 9 am",
+          "The label announces a Friday release for the duet.",
+          "Label announcement",
+        ],
+        [
+          "Friday, noon",
+          "Studio Relay has restored the full duet to the replay after the single’s release.",
+          "Full replay at 42:10",
+        ],
+      ];
+      const $ = (s) => document.querySelector(s);
+      let step = 0,
+        arc = false,
+        following = false,
+        seen = 0,
+        view = "today",
+        decided = false;
+      const expanded = new Set();
+      function render() {
+        const fresh = following && seen < step;
+        const review = step === 3 && !decided;
+        const actions = [
+          "Add first update",
+          "Add second update",
+          "Add third update",
+          "Publish final update",
+          "Demo complete",
+        ];
+        $("#advance").textContent = review
+          ? "Review suggestion ↓"
+          : actions[step];
+        $("#advance").disabled = review || step === 4;
+        $("#today").setAttribute(
+          "aria-current",
+          view === "today" ? "page" : "false",
+        );
+        $("#following").setAttribute(
+          "aria-current",
+          view === "following" ? "page" : "false",
+        );
+        $("#following").innerHTML =
+          "Following" + (fresh ? ' <span class="new">1</span>' : "");
+        const main = $("main");
+        const headline =
+          view === "today"
+            ? "Today’s articles"
+            : view === "following"
+              ? "Following"
+              : "The missing Studio Relay duet";
+        const intro =
+          view === "today"
+            ? "News, explainers and updates"
+            : view === "following"
+              ? following
+                ? fresh
+                  ? "One arc has a new development."
+                  : "You’re caught up."
+                : "Follow a Story Arc to see its next update here."
+              : "Story Arc · " + (step === 4 ? "Resolved" : "Developing");
+        main.innerHTML =
+          '<div class="intro"><h1>' +
+          headline +
+          "</h1><p>" +
+          intro +
+          "</p></div>";
+        if (review)
+          main.insertAdjacentHTML(
+            "beforeend",
+            '<aside class="panel"><strong>Editor preview · Start a Story Arc?</strong><p>Three separate developments explain the missing duet. Group the article and its updates in a timeline? The original stays published either way.</p><button class="follow" id="accept">Create Story Arc</button><button id="decline">Keep as article</button></aside>',
+          );
+        function timeline() {
+          return changes
+            .slice(0, step)
+            .reverse()
+            .map(
+              ([time, body, source]) =>
+                `<strong>${time}</strong><p>${body}<br><small>${source}</small></p>`,
+            )
+            .join("");
+        }
+        const followButton = `<button class="follow" id="follow" aria-pressed="${following}">${following ? "Following ✓" : "+ Follow arc"}</button>`;
+        if (view === "today") {
+          for (const i of [3, 1, 0, 2]) {
+            const s = stories[i],
+              open = expanded.has(i),
+              primary = i === 3;
+            main.insertAdjacentHTML(
+              "beforeend",
+              `<article><div><small>${s.beat}${primary && step ? " · " + step + " update" + (step === 1 ? "" : "s") : ""}${primary && arc ? "<b>Story Arc</b>" : ""}</small><h2>${s.title}</h2></div>
+<svg class="art" viewBox="0 0 108 108" aria-hidden="true" style="background:${s.color};color:#191b29" stroke="currentColor" stroke-width="4" stroke-linejoin="round" stroke-linecap="round" fill="none">${s.art}</svg>
+<p class="answer">${s.answer}</p>
+${primary && step ? `<div class="updates"><small><b style="margin:0">Latest · ${changes[step - 1][0]}</b></small><p>${changes[step - 1][1]}</p></div>` : ""}
+<div class="actions"><button class="open" data-id="${i}" aria-expanded="${open}">${open ? "Close article −" : "Read article +"}</button>${primary && arc ? '<button class="go" id="arc">View timeline →</button>' + followButton : ""}</div>
+${open ? `<div class="context"><p>${s.origin}</p><p><small>${s.proof}</small></p>${primary ? timeline() : ""}</div>` : ""}</article>`,
+            );
+          }
+        } else if (view === "arc") {
+          main.insertAdjacentHTML(
+            "beforeend",
+            `<div class="panel"><strong>Where things stand</strong><p>${step === 4 ? changes[3][1] : "The artists asked Studio Relay to hold the recording until Friday’s release. The performance is still missing from the replay."}</p>${followButton}</div>
+<div class="context">${timeline()}<strong>Monday, 8 pm · Original article</strong><p>${stories[3].answer}</p><button id="original" class="open">${stories[3].title} →</button></div>`,
+          );
+        } else if (following) {
+          main.insertAdjacentHTML(
+            "beforeend",
+            `<div class="panel"><strong>${fresh ? "New since you left" : step === 4 ? "Resolved" : "Developing"}</strong><h2>The missing Studio Relay duet</h2><p>${changes[step - 1][1]}</p><button id="arc">View timeline →</button>${fresh ? '<button id="read" class="read">Mark read</button>' : ""}${followButton}</div>`,
+          );
+        }
+        $("footer").innerHTML =
+          '<span>Fictional stories · Changes last for this session.</span><button id="back">' +
+          (view === "today" ? "View Following" : "Back to articles") +
+          " →</button>";
+      }
+      function navigate(to) {
+        view = to;
+        render();
+        window.scrollTo(0, 0);
+      }
+      document.addEventListener("click", (e) => {
+        const b = e.target.closest("button");
+        if (!b || b.disabled) return;
+        if (b.dataset.id !== undefined) {
+          const i = Number(b.dataset.id);
+          if (expanded.has(i)) expanded.delete(i);
+          else expanded.add(i);
+          render();
+          $('[data-id="' + i + '"]').focus({ preventScroll: true });
+          return;
+        }
+        switch (b.id) {
+          case "advance":
+            if (step < 4) step++;
+            return navigate("today");
+          case "reset":
+            step = seen = 0;
+            arc = following = decided = false;
+            expanded.clear();
+            return navigate("today");
+          case "accept":
+            arc = decided = true;
+            return navigate("arc");
+          case "decline":
+            decided = true;
+            return navigate("today");
+          case "follow":
+            following = !following;
+            seen = step;
+            render();
+            $("#notice").textContent = following
+              ? "Following this arc"
+              : "Unfollowed";
+            setTimeout(() => ($("#notice").textContent = ""), 1800);
+            return;
+          case "read":
+            seen = step;
+            return render();
+          case "arc":
+            if (following) seen = step;
+            return navigate("arc");
+          case "original":
+            expanded.add(3);
+            return navigate("today");
+          case "today":
+          case "following":
+            return navigate(b.id);
+          case "back":
+            return navigate(view === "today" ? "following" : "today");
+        }
+      });
+      render();
+    </script>
+  </body>
+</html>

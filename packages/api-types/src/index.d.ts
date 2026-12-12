@@ -1585,7 +1585,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["EventDetail"];
+                        "application/json": components["schemas"]["AdminEventDetail"];
                     };
                 };
                 /** @description Not found */
@@ -3263,6 +3263,9 @@ export interface components {
             triage_status: string;
             created_at: string;
             reviewed_at: string | null;
+        };
+        AdminEventDetail: components["schemas"]["EventDetail"] & {
+            announcement_tweet: string | null;
         };
         /**
          * @default ongoing

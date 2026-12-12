@@ -232,6 +232,8 @@ export async function publishCandidateTransaction(
       (candidate.suggestedAction === 'append_update' ? 'append_update' : 'new_event');
     const targetEventId = opts.matchedEventId ?? candidate.matchedEventId;
     const humanMetrics = isAutopilot ? null : computeHumanEditMetrics(draft, opts);
+    const copyChanged = humanMetrics?.edited_fields.some((field) => field !== 'category' && field !== 'update_summary')
+      || (opts.verificationStatus !== undefined && opts.verificationStatus !== draft.verification_status);
     const nextTriageStatus = isAutopilot ? 'auto_published' : 'approved';
 
     // --- Branch A: Append Same-Day Update ---
@@ -498,6 +500,8 @@ export async function publishCandidateTransaction(
             : (draft.background_context ?? null),
         originSummary: opts.originSummary ?? draft.origin_summary,
         discourseSummary: opts.discourseSummary ?? draft.discourse_summary,
+        // After a rewrite the admin builds a fresh announcement from the saved article.
+        announcementTweet: copyChanged ? null : draft.announcement_tweet,
         editorialState: publishNow ? 'published' : 'draft',
         isAutopilot,
         posterR2Key: opts.posterR2Key ?? null,

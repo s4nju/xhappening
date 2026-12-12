@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { CHECK_INTERVAL, initialSignals, publishAdvice, summarizeReplies } from '../publish-advice.js';
 import { observe } from '../publish-watch.js';
-import { dedupAndRankSignals } from '../drafter.js';
+import { dedupAndRankSignals, PipelineClusterSchema } from '../drafter.js';
+import { EditorialDraftOutputSchema } from '../editorial/types.js';
 import { formatPriorRevisionsForPrompt } from '../editorial/chief-editor.js';
 import {
   curateReceiptsFromDossier,
@@ -28,6 +29,33 @@ import { extractTweetUrls, parseTweetUrl, type RawSignal } from '../providers/ty
 import { normalizeTimeEt } from '../state.js';
 import { isAllowedTweetMediaUrl, mirrorReceiptMediaToR2 } from '../x-hydrator.js';
 import { sortEventsForWire } from '../../services/queries.js';
+
+describe('Article announcements', () => {
+  const draft = {
+    headline: 'The city plans to expand late-night train service',
+    slug_suggestion: 'late-night-trains',
+    category: 'news_politics',
+    tldr_bullets: ['The city proposed extra trains.', 'The vote is on Monday.'],
+    origin_summary: 'The city unveiled the proposal on Friday.',
+    discourse_summary: 'The council will vote on Monday.',
+    safety_assessment: {},
+    announcement_tweet: '🚆 Missed the last train?\n\nThe city wants to add late-night service.\n\nWhat’s on the ballot Monday?',
+  };
+
+  it('retains the standalone tweet in both generation paths', () => {
+    const cluster = PipelineClusterSchema.parse({ cluster_key: 'trains', signal_indices: [0], draft });
+    assert.equal(cluster.draft.announcement_tweet, draft.announcement_tweet);
+    assert.equal(EditorialDraftOutputSchema.parse(draft).announcement_tweet, draft.announcement_tweet);
+  });
+
+  it('discards unusable tweets without rejecting the article', () => {
+    for (const value of [undefined, null, '  ', 'a'.repeat(221), 'See https://example.org']) {
+      const output = EditorialDraftOutputSchema.parse({ ...draft, announcement_tweet: value });
+      assert.equal(output.announcement_tweet, undefined);
+      assert.equal(output.headline, draft.headline);
+    }
+  });
+});
 
 describe('Tweet URL parsing & extraction', () => {
   it('parses standard, /i/status/, and /i/web/status/ URLs cleanly', () => {
@@ -647,6 +675,13 @@ describe('Viral discovery, potency gating, front-loaded headlines & heat ranking
       ...weakDraft,
       headline: 'Acme Corp cancels free API access for third-party apps',
     };
+    const tweetAudit = runDeterministicAudit({
+      draft: { ...strongDraft, announcement_tweet: 'Read the full story at https://t.co/unverified' },
+      dossier,
+      continuity,
+    });
+    assert.ok(tweetAudit.criticalErrors.some((error) => error.includes('t.co')));
+
     const strongAudit = runDeterministicAudit({ draft: strongDraft, dossier, continuity });
     assert.equal(
       strongAudit.warnings.some(

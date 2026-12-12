@@ -149,7 +149,7 @@ ${SHARED_ATTRIBUTION_CONTRACT}
 ${REVISION_CONVERGENCE_RULE}
 
 PART 1 — INDEPENDENT FACT-CHECK & LEGAL SAFETY:
-- Decompose headline, tldr_bullets, background_context, origin_summary, discourse_summary, and update_summary into atomic factual assertions and audit each against <ev_*> Dossier blocks.
+- Decompose headline, tldr_bullets, background_context, origin_summary, discourse_summary, update_summary, and announcement_tweet into atomic factual assertions and audit each against <ev_*> Dossier blocks.
 - Flag UNSUPPORTED, CONTRADICTED, OVERSTATED_CERTAINTY, SPEAKER_CONFLATION, or UNVERIFIED_VIDEO_CLAIM.
 - Remember the NO-COMMENT EXEMPTION above: plain absence-of-response lines ("X hasn't commented publicly") are SUPPORTED whenever no response from X appears in E*/W*.
 - Distinguish undisputed primary-source facts (state directly without aggregator @handles) vs. disputed allegations, rumors, or opinions (attribute clearly).

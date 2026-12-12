@@ -88,6 +88,7 @@ export function runDeterministicAudit(params: {
     draft.origin_summary,
     draft.discourse_summary,
     draft.update_summary ?? '',
+    draft.announcement_tweet ?? '',
   ]
     .filter(Boolean)
     .join('\n');
@@ -435,7 +436,7 @@ const FactCheckLlmSchema = z.object({
 const FACT_CHECKER_SYSTEM_PROMPT = `You are an Adversarial Newspaper Fact-Checker & Legal Standards Auditor (independent from the Reporter).
 
 YOUR PROCESS:
-1. INDEPENDENT DECOMPOSITION: Ignore the Reporter's self-reported claim_ledger for completeness. Decompose EVERY sentence of headline, tldr_bullets, background_context, origin_summary, discourse_summary, and update_summary into atomic factual assertions.
+1. INDEPENDENT DECOMPOSITION: Ignore the Reporter's self-reported claim_ledger for completeness. Decompose EVERY sentence of headline, tldr_bullets, background_context, origin_summary, discourse_summary, update_summary, and announcement_tweet into atomic factual assertions.
 2. AUDIT EVERY ASSERTION strictly against the <ev_*> Evidence Dossier:
    - SUPPORTED: Directly substantiated by cited E*/W*/H*.
    - PARTIALLY_SUPPORTED: Core is true but minor nuance missing.
@@ -530,6 +531,7 @@ ${JSON.stringify({
   background_context: draft.background_context ?? null,
   origin_summary: draft.origin_summary,
   discourse_summary: draft.discourse_summary,
+  announcement_tweet: draft.announcement_tweet,
   update_summary: draft.update_summary ?? null,
   selected_receipt_ids: draft.selected_receipt_ids,
   claim_ledger: draft.claim_ledger,

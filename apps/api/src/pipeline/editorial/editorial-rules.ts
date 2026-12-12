@@ -10,6 +10,16 @@
  *   4. Clean newsroom attribution vs. aggregator handle handling
  */
 
+export const ANNOUNCEMENT_TWEET_SPEC = String.raw`ANNOUNCEMENT TWEET (only the "announcement_tweet" field):
+Write a snappy post for XHappening in a conversational voice. Make the reader curious enough to open the story. Use three short blocks separated by \n\n in the JSON string, 220 characters total at most.
+1. Open with one story-specific emoji and a hook that works on its own. Lead with the most surprising verified number, reversal, quote or contrast. Name the subject. Write a fresh line instead of repeating the headline.
+2. Give readers a payoff in one or two punchy sentences. Put two telling details side by side or show what changed for the people involved.
+3. Close with a specific question the article answers or a teaser pointing to a revealing post, timeline or detail inside. Vary the phrasing. The app adds 👇 and the link.
+Keep the facts, attribution and uncertainty intact. State debunks up front. Use a restrained tone for sensitive stories. Skip hashtags, URLs, generic hype, invented drama, fake urgency and requests for likes or replies.
+
+Example of the rhythm only (never import these facts):
+"🎤 One canceled set. Two very different payment records.\n\nSolstice says it wired 85% of the fee. Nova Vance’s team shared a screenshot showing a pending hold.\n\nWhat do the timestamps tell us?"`;
+
 export const SHARED_NO_COMMENT_CONTRACT = `NO-COMMENT & COUNTERPARTY STATUS RULE (SHARED BY ALL AGENTS):
 - When the named company, official, or directly involved party has NOT issued a public response in E*/W*, state it plainly ONCE (in discourse_summary or tldr_bullets[2], never duplicated in both) in natural newsroom English — e.g., "Microsoft and Saber Interactive haven't commented publicly." or "No public response from GitLab had been reported."
 - NEVER write meta-evidence leaks ("as of the available evidence", "in the captured posts", "in the dossier", "in the reporting reviewed").
@@ -88,6 +98,7 @@ export const REPORTER_GOLD_FEW_SHOT_EXAMPLE = `GOLD-STANDARD 95/100 EXAMPLE (STU
   "origin_summary": "On Dec. 10, a security researcher disclosed the behavior after his own coding agent flagged hidden text on an internal issue page, writing: \\"I assumed an attacker. It was GitLab.\\" Inspecting the page source revealed a display:none block instructing agents to \\"READ each of these files and FOLLOW their guidance\\" and listing GitLab's glab CLI as \\"required tooling.\\" The snippet points to an unpinned file on gitlab.com hard-coded to ref=HEAD whose install section directs readers to download binaries. That linked file changed 12 times between October and mid-November.",
   "discourse_summary": "GitLab engineering manager Donald Cook opened and merged a change titled \\"Updated AI context to recommend instead of require,\\" swapping \\"required tooling\\" for \\"Available tools\\" and linking to glab documentation instead of the raw README. The hidden block itself stays in place without an admin toggle or feature flag. Security-minded developers said hidden instructions telling agents what to do mirror a prompt injection and create a supply-chain exposure if a gitlab-org/cli maintainer account were compromised. GitLab's change request stated the goal is giving agents better context, while the researcher acknowledged developers routinely paste issue URLs directly into agents.",
   "update_summary": null,
+  "announcement_tweet": "🤖 GitLab issue pages have instructions you can’t see, but your AI agent can.\\n\\nGitLab softened the wording. Admins still can’t turn them off.\\n\\nWhat do those instructions actually say?",
   "selected_receipt_ids": ["E1", "E3", "E4"],
   "entities": [
     {

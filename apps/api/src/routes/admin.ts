@@ -1044,6 +1044,10 @@ adminRoutes.openapi(listAdminEventsRoute, async (c) => {
   return c.json({ events: hydrated, next_offset: rows.length > limit ? offset + limit : null }, 200);
 });
 
+const AdminEventDetailSchema = EventDetailSchema.extend({
+  announcement_tweet: z.string().nullable(),
+}).openapi('AdminEventDetail');
+
 const getAdminEventByIdRoute = createRoute({
   method: 'get',
   path: '/events/{id}',
@@ -1055,7 +1059,7 @@ const getAdminEventByIdRoute = createRoute({
   responses: {
     200: {
       description: 'Event detail',
-      content: { 'application/json': { schema: EventDetailSchema } },
+      content: { 'application/json': { schema: AdminEventDetailSchema } },
     },
     404: {
       description: 'Not found',
@@ -1089,6 +1093,7 @@ adminRoutes.openapi(getAdminEventByIdRoute, async (c) => {
   return c.json(
     {
       ...hydrated[0]!,
+      announcement_tweet: eventRow.announcementTweet,
       story_arc: storyArc,
       updates: updatesList.map(serializeEventUpdate),
       receipts: receiptsList.map(serializeReceipt),
@@ -1297,6 +1302,17 @@ adminRoutes.openapi(updateEventRoute, async (c) => {
   if (body.correction_note !== undefined) {
     patch.correctionNote = body.correction_note;
     patch.correctedAt = body.correction_note ? new Date() : null;
+  }
+
+  // Invalidate social copy only when the text or its factual status actually changes.
+  const copyFields = [
+    'headline', 'verificationStatus', 'backgroundContext', 'originSummary', 'discourseSummary', 'correctionNote',
+  ] as const;
+  if (
+    copyFields.some((key) => patch[key] !== undefined && patch[key] !== existing[key]) ||
+    (patch.tldrBullets && patch.tldrBullets.join('\n') !== existing.tldrBullets.join('\n'))
+  ) {
+    patch.announcementTweet = null;
   }
 
   const updated = await db

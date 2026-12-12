@@ -2,9 +2,11 @@ import type { ReactNode } from 'react';
 import { BarChart3, Heart, MessageCircle, Pencil, Plus, Repeat2, Trash2 } from 'lucide-react';
 import { articleReadTime, articleStyles } from '../../../../web/src/lib/article-styles';
 import { CATEGORY_MAP, formatCompactNumber, formatDisplayDate, formatTimeET, tokenizeTweetText } from '../../../../web/src/lib/constants';
-import { PUBLIC_SITE_URL, type EventDetail, type Receipt } from '@/lib/api';
+import { PUBLIC_SITE_URL } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/primitives';
+import { ArticleCopyTools } from './ArticleCopyTools';
+import type { PreviewArticle, PreviewReceipt } from './articleCopy';
 
 export type ArticleSectionId = 'headline' | 'poster' | 'summary' | 'context' | 'origin' | 'responses' | 'correction' | 'updates' | 'receipts';
 
@@ -19,11 +21,6 @@ export const articleSectionTitles: Record<ArticleSectionId, string> = {
   updates: 'Later updates',
   receipts: 'Key posts',
 };
-
-export type PreviewReceipt = Partial<Receipt> & { content_snapshot: string };
-type PreviewArticle = Pick<EventDetail, 'headline' | 'edition_date' | 'category' | 'tldr_bullets' | 'origin_summary' | 'discourse_summary'>
-  & Partial<Pick<EventDetail, 'background_context' | 'poster_url' | 'correction_note' | 'corrected_at' | 'published_at' | 'entities' | 'story_arc'>>
-  & { receipts: PreviewReceipt[]; updates?: Pick<EventDetail['updates'][number], 'summary' | 'occurred_at'>[] };
 
 const textSections = [
   ['origin', 'origin_summary'],
@@ -190,7 +187,7 @@ export function ArticlePreview({ article, onEdit, onRemoveReceipt, removingRecei
       <header className="px-4 pt-4 sm:px-6">
         <div className="flex items-start justify-between gap-2">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
-            {author && (
+            {author?.slug && (
               <a href={`${PUBLIC_SITE_URL}/who/${author.slug}`} target="_blank" rel="noreferrer" className="flex items-center gap-2">
                 <Avatar name={author.name} src={author.avatar_url} />
                 <span><strong className="block text-[15px] text-ink">{author.name}</strong>{author.x_handle}</span>
@@ -219,6 +216,7 @@ export function ArticlePreview({ article, onEdit, onRemoveReceipt, removingRecei
           {visibleUpdates.length > 0 && <span>{visibleUpdates.length} {visibleUpdates.length === 1 ? 'update' : 'updates'}</span>}
           <span className="ml-auto font-mono">{articleReadTime(article)}</span>
         </div>
+        {!updateOnly && <ArticleCopyTools article={article} />}
         {correctionNote && (
           <ArticleSection section="correction" label title="Updated" className="mt-2" onEdit={onEdit}>
             <p className="rounded-xl bg-warning/10 px-3 py-2 text-sm whitespace-pre-line">

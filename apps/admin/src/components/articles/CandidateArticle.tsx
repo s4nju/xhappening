@@ -5,7 +5,8 @@ import type { EventListItem, IngestionCandidate, StoryArcSummary } from '@/lib/a
 import { cn } from '@/lib/utils';
 import { Badge, Button, Input } from '@/components/ui/primitives';
 import { ArticleEditDialog } from './ArticleEditDialog';
-import { ArticlePreview, type ArticleSectionId, type PreviewReceipt } from './ArticlePreview';
+import { ArticlePreview, type ArticleSectionId } from './ArticlePreview';
+import type { PreviewReceipt } from './articleCopy';
 import { CandidateEvidence } from './CandidateEvidence';
 import { CandidateSectionEditor, isCandidateSection, type CandidateSection } from './CandidateSectionEditor';
 import { extractDraft, type DraftFields, type ParsedContinuityProposal, type ParsedVerificationReport } from './candidateDraft';
@@ -51,9 +52,15 @@ export function CandidateArticle({
   const pending = candidate.triage_status === 'pending';
   const busy = pendingAction !== null;
   // Reviewed candidates are read-only snapshots, including changes from a reloaded list.
-  const draft = pending ? (draftOverride ?? extractDraft(candidate)) : extractDraft(candidate);
+  const original = extractDraft(candidate);
+  const draft = pending && draftOverride ? draftOverride : original;
+  const edited = draft.headline !== original.headline || draft.tldrText !== original.tldrText
+    || draft.originSummary !== original.originSummary || draft.discourseSummary !== original.discourseSummary
+    || draft.backgroundContext !== original.backgroundContext;
+  const generated = candidate.llm_draft ?? {};
   const continuity = candidate.continuity_proposal as ParsedContinuityProposal | null;
   const verification = candidate.verification_report as ParsedVerificationReport | null;
+  const sources = verification?.reviewed_evidence?.sources ?? [];
   const partial = verification?.claims?.filter(c => c.verdict === 'PARTIALLY_SUPPORTED').length ?? 0;
   const issues = (verification?.critical_failures ?? 0) + partial;
   const tldr = draft.tldrText.split('\n').map((line) => line.trim()).filter(Boolean);
@@ -144,6 +151,10 @@ export function CandidateArticle({
         removingReceiptIndex={removingReceiptIndex}
         article={{
           headline: draft.headline,
+          announcement_tweet: !edited && typeof generated.announcement_tweet === 'string' ? generated.announcement_tweet : null,
+          verification_status: typeof generated.verification_status === 'string' ? generated.verification_status : null,
+          entities: Array.isArray(generated.entities) ? generated.entities : [],
+          sources: [...sources, ...candidate.signal_sources.filter(s => !sources.some(source => source.url === s.url))],
           edition_date: candidate.edition_date,
           category: draft.category,
           tldr_bullets: tldr,

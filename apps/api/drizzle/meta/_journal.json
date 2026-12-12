@@ -50,6 +50,13 @@
       "when": 1797080000000,
       "tag": "0006_publish_signals",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797090000000,
+      "tag": "0007_announcement_tweet",
+      "breakpoints": true
     }
   ]
 }

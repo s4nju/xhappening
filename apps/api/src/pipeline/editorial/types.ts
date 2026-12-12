@@ -112,7 +112,13 @@ export const EditorialFactPlanSchema = z.object({
     .transform((v) => (v ?? []).slice(0, 6)),
 });
 
+// Missing or unusable social copy should never discard an otherwise valid article.
+export const AnnouncementTweetSchema = z.string().trim().min(1).max(220)
+  .refine((text) => !/https?:\/\/|www\./i.test(text))
+  .optional().catch(undefined);
+
 export const EditorialDraftOutputSchema = z.object({
+  announcement_tweet: AnnouncementTweetSchema,
   fact_plan: EditorialFactPlanSchema.nullish().transform((v) => v ?? undefined),
   headline: z
     .string()
