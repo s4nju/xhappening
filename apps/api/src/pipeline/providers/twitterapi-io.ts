@@ -10,7 +10,6 @@ import {
 import type { EnrichedTweetEvidence } from '../editorial/types.js';
 import {
   canSpendProviderBudget,
-  canSpendTwitterInvestigationBudget,
   isProviderCircuitOpen,
   recordProviderFailure,
   recordProviderSuccess,
@@ -508,8 +507,7 @@ export async function fetchTwitterApiIoTweetsByIds(
 }
 
 /**
- * Investigative X Search (Stage 2C) — strictly gated by the 50% TwitterAPI.io
- * investigation sub-budget lock so Stage 0 discovery is never blinded.
+ * Investigative X Search (Stage 2C).
  */
 export async function searchTwitterApiIoPosts(
   rawQuery: string,
@@ -517,14 +515,6 @@ export async function searchTwitterApiIoPosts(
 ): Promise<EnrichedTweetEvidence[]> {
   if (!config.twitterApiIoKey) return [];
   if (await isProviderCircuitOpen('twitterapi_io')) return [];
-
-  const subBudget = await canSpendTwitterInvestigationBudget(editionDate);
-  if (!subBudget.allowed) {
-    console.warn(
-      `[pipeline:twitterapi_io] Investigation 50% sub-budget reached ($${subBudget.spentUsd.toFixed(4)} / $${subBudget.subCapUsd.toFixed(2)}); skipping search.`,
-    );
-    return [];
-  }
 
   const safeQuery = sanitizeXSearchQuery(rawQuery);
   if (!safeQuery) return [];
@@ -553,8 +543,8 @@ export async function fetchTwitterApiIoThreadContext(
   if (!config.twitterApiIoKey || !/^\d{8,22}$/.test(tweetId)) return [];
   if (await isProviderCircuitOpen('twitterapi_io')) return [];
 
-  const subBudget = await canSpendTwitterInvestigationBudget(editionDate);
-  if (!subBudget.allowed) return [];
+  const budget = await canSpendProviderBudget('twitterapi_io', { usageDate: editionDate });
+  if (!budget.allowed) return [];
 
   try {
     const params = new URLSearchParams({ tweetId });
@@ -602,8 +592,8 @@ export async function fetchTwitterApiIoUserLastTweets(
   const cleanHandle = sanitizeXHandleForLookup(rawHandle);
   if (!cleanHandle) return [];
 
-  const subBudget = await canSpendTwitterInvestigationBudget(editionDate);
-  if (!subBudget.allowed) return [];
+  const budget = await canSpendProviderBudget('twitterapi_io', { usageDate: editionDate });
+  if (!budget.allowed) return [];
 
   try {
     const params = new URLSearchParams({ userName: cleanHandle });

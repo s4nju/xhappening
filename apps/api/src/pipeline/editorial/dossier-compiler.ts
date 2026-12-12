@@ -231,7 +231,7 @@ export function renderProtectedDossierForPrompt(
       `attachable_receipt: ${
         isEligibleAttachedReceipt(r)
           ? 'true'
-          : `false (<${editorialConfig.limits.minReceiptViews.toLocaleString('en-US')} views — cite for facts only, DO NOT include in selected_receipt_ids)`
+          : `false (needs >=${editorialConfig.limits.minReceiptViews.toLocaleString('en-US')} views, or >=${editorialConfig.limits.minReceiptRatioViews.toLocaleString('en-US')} views with >=${Number((editorialConfig.limits.minReceiptLikeRatio * 100).toFixed(2))}% likes:views — cite for facts only, DO NOT include in selected_receipt_ids)`
       }`,
       `parody_or_satire: ${t.parodyOrSatire ? `TRUE (${t.parodyReason})` : 'false'}`,
       t.authorFollowers !== null ? `author_followers: ${t.authorFollowers}` : null,

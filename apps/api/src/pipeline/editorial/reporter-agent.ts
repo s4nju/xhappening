@@ -58,7 +58,7 @@ STRICT JOURNALISM & ACCURACY RULES:
 - MEDIA & VIDEO HONESTY: Cite [Image OCR] blocks faithfully. If a tweet has [Video attachment ... NOT inspected], NEVER describe unseen video actions unless stated verbatim in E*/W* text.
 - SARCASM, JOKES & SATIRE CHECK (CRITICAL): Evaluate the actual tone, absurdity, exaggeration, meme format, and replies of every E* post — not just parody_or_satire=TRUE. Never report a joke, sarcasm, rage-bait comedy, fake screenshot, or satire as real news; flag it in safety_assessment.rationale ("Sarcasm/joke post, not real news").
 - NO EDITORIAL VERDICTS IN PROSE: State observable facts and attributed statements plainly.
-- CURATED RECEIPT ORDER: Populate selected_receipt_ids (0–6 E* IDs) in logical narrative order (catalyst -> official response -> key reaction). ONLY include E* posts marked attachable_receipt=true (>=100k views); return [] if none qualify. Place two posts by the same author consecutively ONLY if they share the exact same conversation_id.
+- CURATED RECEIPT ORDER: Populate selected_receipt_ids (0–6 E* IDs) in logical narrative order (catalyst -> official response -> key reaction). ONLY include E* posts marked attachable_receipt=true (>=100k views, or >=10k views with >=5% likes:views ratio); return [] if none qualify. Place two posts by the same author consecutively ONLY if they share the exact same conversation_id.
 
 ${REPORTER_GOLD_FEW_SHOT_EXAMPLE}
 

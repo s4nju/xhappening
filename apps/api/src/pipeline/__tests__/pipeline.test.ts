@@ -685,8 +685,13 @@ describe('Viral discovery, potency gating, front-loaded headlines & heat ranking
   });
 });
 
-describe('Attached tweet 100k view threshold', () => {
-  const makeTweet = (id: string, views?: number, platform: 'x' | 'article' = 'x') => ({
+describe('Attached tweet eligibility threshold (>=100k views or >=10k views with >=5% likes:views)', () => {
+  const makeTweet = (
+    id: string,
+    views?: number,
+    likes?: number,
+    platform: 'x' | 'article' = 'x',
+  ) => ({
     id,
     receipt: {
       platform,
@@ -695,7 +700,10 @@ describe('Attached tweet 100k view threshold', () => {
       author_name: 'Tester',
       content_snapshot: `Post ${id}`,
       source_url: `https://x.com/tester/status/${id}`,
-      engagement_snapshot: views === undefined ? {} : { views },
+      engagement_snapshot: {
+        ...(views === undefined ? {} : { views }),
+        ...(likes === undefined ? {} : { likes }),
+      },
     },
     inReplyToStatusId: null,
     conversationId: null,
@@ -737,26 +745,71 @@ describe('Attached tweet 100k view threshold', () => {
     },
   };
 
-  it('rejects X tweets under 100k views or missing views and allows >=100k views or non-X receipts', () => {
-    assert.equal(isEligibleAttachedReceipt({ platform: 'x', engagement_snapshot: { views: 0 } }), false);
-    assert.equal(isEligibleAttachedReceipt({ platform: 'x', engagement_snapshot: { views: 99_999 } }), false);
+  it('allows X tweets with >=100k views OR (>=10k views and >=5% likes:views), and allows non-X receipts', () => {
+    // Missing or under 10k views (even with high like ratio)
     assert.equal(isEligibleAttachedReceipt({ platform: 'x', engagement_snapshot: {} }), false);
+    assert.equal(isEligibleAttachedReceipt({ platform: 'x', engagement_snapshot: { views: 0, likes: 0 } }), false);
+    assert.equal(
+      isEligibleAttachedReceipt({ platform: 'x', engagement_snapshot: { views: 9_999, likes: 5_000 } }),
+      false,
+    );
+
+    // 10k..99,999 views with missing or <5% likes:views ratio
+    assert.equal(isEligibleAttachedReceipt({ platform: 'x', engagement_snapshot: { views: 10_000 } }), false);
+    assert.equal(
+      isEligibleAttachedReceipt({ platform: 'x', engagement_snapshot: { views: 10_000, likes: 499 } }),
+      false,
+    );
+    assert.equal(
+      isEligibleAttachedReceipt({ platform: 'x', engagement_snapshot: { views: 50_000, likes: 2_499 } }),
+      false,
+    );
+    assert.equal(
+      isEligibleAttachedReceipt({ platform: 'x', engagement_snapshot: { views: 99_999, likes: 4_999 } }),
+      false,
+    );
+
+    // 10k..99,999 views with >=5% likes:views ratio
+    assert.equal(
+      isEligibleAttachedReceipt({ platform: 'x', engagement_snapshot: { views: 10_000, likes: 500 } }),
+      true,
+    );
+    assert.equal(
+      isEligibleAttachedReceipt({ platform: 'x', engagement_snapshot: { views: 25_000, likes: 1_500 } }),
+      true,
+    );
+    assert.equal(
+      isEligibleAttachedReceipt({ platform: 'x', engagement_snapshot: { views: 99_999, likes: 5_000 } }),
+      true,
+    );
+
+    // >=100k views (unconditional regardless of likes)
     assert.equal(isEligibleAttachedReceipt({ platform: 'x', engagement_snapshot: { views: 100_000 } }), true);
-    assert.equal(isEligibleAttachedReceipt({ platform: 'x', engagement_snapshot: { views: 250_000 } }), true);
+    assert.equal(
+      isEligibleAttachedReceipt({ platform: 'x', engagement_snapshot: { views: 100_000, likes: 0 } }),
+      true,
+    );
+    assert.equal(
+      isEligibleAttachedReceipt({ platform: 'x', engagement_snapshot: { views: 250_000, likes: 100 } }),
+      true,
+    );
+
+    // Non-X receipts are unaffected
     assert.equal(isEligibleAttachedReceipt({ platform: 'article', engagement_snapshot: { views: 0 } }), true);
     assert.equal(isEligibleAttachedReceipt({ platform: 'reddit', engagement_snapshot: {} }), true);
   });
 
-  it('curateReceiptsFromDossier strips selected tweets under 100k views and falls back only to >=100k tweets', () => {
+  it('curateReceiptsFromDossier keeps >=100k views and >=10k + >=5% ratio tweets, stripping ineligible ones', () => {
     const dossier: EvidenceDossier = {
       nonce: 'abc123',
       editionDate: '2026-12-11',
       tweets: [
-        makeTweet('E1', 25_000),
-        makeTweet('E2', 99_999),
-        makeTweet('E3', 100_000),
-        makeTweet('E4', undefined),
-        makeTweet('E5', 500_000),
+        makeTweet('E1', 25_000, 1_250), // eligible: >=10k and exactly 5% likes:views
+        makeTweet('E2', 99_999, 1_000), // ineligible: <100k and ~1% ratio
+        makeTweet('E3', 100_000, 200), // eligible: >=100k views
+        makeTweet('E4', undefined, 5_000), // ineligible: missing views
+        makeTweet('E5', 9_000, 900), // ineligible: <10k views despite 10% ratio
+        makeTweet('E6', 500_000), // eligible: >=100k views without likes
       ],
       webArticles: [],
       historical: [],
@@ -765,26 +818,26 @@ describe('Attached tweet 100k view threshold', () => {
     };
 
     const selectedMixed = curateReceiptsFromDossier(
-      { ...baseDraft, selected_receipt_ids: ['E1', 'E3', 'E2', 'E5'] },
+      { ...baseDraft, selected_receipt_ids: ['E1', 'E2', 'E3', 'E5', 'E6'] },
       dossier,
     );
     assert.deepEqual(
       selectedMixed.map((r) => r.external_post_id),
-      ['E3', 'E5'],
+      ['E1', 'E3', 'E6'],
     );
 
     const selectedAllLow = curateReceiptsFromDossier(
-      { ...baseDraft, selected_receipt_ids: ['E1', 'E2'] },
+      { ...baseDraft, selected_receipt_ids: ['E2', 'E4', 'E5'] },
       dossier,
     );
     assert.deepEqual(
       selectedAllLow.map((r) => r.external_post_id),
-      ['E3', 'E5'],
+      ['E1', 'E3', 'E6'],
     );
 
     const noEligibleDossier: EvidenceDossier = {
       ...dossier,
-      tweets: [makeTweet('E1', 50_000), makeTweet('E2', 12_000)],
+      tweets: [makeTweet('E1', 50_000, 1_000), makeTweet('E2', 8_000, 800)],
     };
     assert.deepEqual(
       curateReceiptsFromDossier({ ...baseDraft, selected_receipt_ids: ['E1', 'E2'] }, noEligibleDossier),

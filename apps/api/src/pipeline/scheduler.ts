@@ -8,7 +8,7 @@ let grokAuditTask: ScheduledTask | null = null;
 
 /**
  * Starts the adaptive Option B4-R2 scheduler when ENABLE_PIPELINE_CRON=true:
- *  - Tier A (Fast Wire): Hourly during peak US/EU breaking hours (8 AM–11 PM ET) + 3 AM & 6 AM ET
+ *  - Tier A (Fast Wire): Every two hours from 8 AM to 10 PM ET, plus 3 AM and 6 AM ET,
  *    so breakout controversies and Google Trends surges publish during the initial search spike.
  *  - Tier B (Grok Blind-Spot Audit): 1x/day at configurable ET time (default 18:30 ET),
  *    enabled/disabled dynamically via Admin dashboard toggle.
@@ -23,7 +23,7 @@ export function startPipelineScheduler(): void {
 
   if (!fastWireTask) {
     fastWireTask = cron.schedule(
-      '0 3,6,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23 * * *',
+      '0 3,6,8-22/2 * * *',
       async () => {
         try {
           await runIngestionSweep({ mode: 'fast' });
@@ -34,7 +34,7 @@ export function startPipelineScheduler(): void {
       { timezone: 'America/New_York' },
     );
     console.log(
-      '[pipeline:scheduler] Started Tier A Fast Wire cron (hourly 8AM-11PM ET + 3AM & 6AM ET).',
+      '[pipeline:scheduler] Started Tier A Fast Wire cron (every 2 hours from 8 AM to 10 PM ET, plus 3 AM and 6 AM ET).',
     );
   }
 

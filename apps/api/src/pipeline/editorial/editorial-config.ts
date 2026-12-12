@@ -336,8 +336,7 @@ export const editorialConfig = {
       d.openrouterDailyCapUsd,
     ),
     webSearchDailyCapUsd: parseEnvFloat(process.env.MAX_DAILY_USD_WEB_SEARCH, 0.25),
-    twitterApiIoDailyCapUsd: parseEnvFloat(process.env.MAX_DAILY_USD_TWITTERAPI_IO, 0.75),
-    twitterInvestigationSubBudgetRatio: 0.5, // Never burn >50% of daily X cap on enrichment
+    twitterApiIoDailyCapUsd: parseEnvFloat(process.env.MAX_DAILY_USD_TWITTERAPI_IO, 1.50),
     budgetDowngradeRatio: 0.8, // At 80% OpenRouter cap, downgrade to Economy fallback & maxRevisions=1
   },
 
@@ -357,8 +356,12 @@ export const editorialConfig = {
     staleSweepThresholdSeconds: 120,
     maxThreadExpansionTweets: 6,
     maxVisionImagesPerStory: 2,
-    /** Minimum X view count required before a tweet may be attached as a receipt on an article */
+    /** Minimum X view count for unconditional tweet receipt attachment */
     minReceiptViews: parseEnvInt(process.env.MIN_RECEIPT_VIEWS, 100_000),
+    /** Minimum X view count for high-engagement (likes:views ratio) tweet receipt attachment */
+    minReceiptRatioViews: parseEnvInt(process.env.MIN_RECEIPT_RATIO_VIEWS, 10_000),
+    /** Minimum likes:views ratio (0..1) required when views are between minReceiptRatioViews and minReceiptViews */
+    minReceiptLikeRatio: parseEnvFloat(process.env.MIN_RECEIPT_LIKE_RATIO, 0.05),
     maxInvestigationRounds: 3,
     maxInvestigationToolCalls: 5,
     investigationWallCapMs: 18_000,
@@ -476,18 +479,26 @@ export const editorialConfig = {
 
 /**
  * Returns true if a receipt is eligible to be attached to an article.
- * Tweets (platform === 'x') must have at least `minViews` (default 100,000) views;
- * non-tweet receipts (article, reddit, bluesky) are unaffected.
+ * Tweets (platform === 'x') qualify if either:
+ *  - views >= minViews (default 100,000), OR
+ *  - views >= minRatioViews (default 10,000) AND likes / views >= minLikeRatio (default 0.05, i.e. 5%).
+ * Non-tweet receipts (article, reddit, bluesky) are unaffected.
  */
 export function isEligibleAttachedReceipt(
   receipt: {
     platform?: string | null;
-    engagement_snapshot?: { views?: number | null } | null;
+    engagement_snapshot?: { views?: number | null; likes?: number | null } | null;
   },
   minViews: number = editorialConfig.limits.minReceiptViews,
+  minRatioViews: number = editorialConfig.limits.minReceiptRatioViews,
+  minLikeRatio: number = editorialConfig.limits.minReceiptLikeRatio,
 ): boolean {
   const platform = receipt.platform ?? 'x';
   if (platform !== 'x') return true;
   const views = receipt.engagement_snapshot?.views;
-  return typeof views === 'number' && Number.isFinite(views) && views >= minViews;
+  if (typeof views !== 'number' || !Number.isFinite(views) || views < 0) return false;
+  if (views >= minViews) return true;
+  const likes = receipt.engagement_snapshot?.likes;
+  if (typeof likes !== 'number' || !Number.isFinite(likes) || likes < 0) return false;
+  return views > 0 && views >= minRatioViews && likes / views >= minLikeRatio;
 }

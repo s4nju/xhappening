@@ -183,7 +183,7 @@ export async function publishCandidateTransaction(
   }
 
   // 1. Pre-transaction R2 media mirroring (never hold DB row locks during network fetch)
-  // Enforce >=100k views on attached X tweets even for older pending candidates
+  // Enforce attached X tweet threshold (>=100k views, or >=10k views with >=5% likes:views) even for older pending candidates
   const rawHydrated = ((preRow.hydratedReceipts ?? []) as HydratedReceiptDraft[]).filter(
     (rec) => isEligibleAttachedReceipt(rec),
   );

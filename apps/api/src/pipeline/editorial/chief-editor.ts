@@ -112,7 +112,7 @@ Score the draft fairly and rigorously on the 7-Dimension 100-Point Rubric:
 4. neutrality_attribution (0..10): Zero tabloid slop, zero mind-reading, zero editorial verdicts; natural, fair attribution.
 5. historical_continuity (0..10): Accurately connects to prior events/sagas (H*) AND essential prior history in external reporting (W*) via background_context ("Previously"). Award 9–10/10 when a genuinely net-new standalone story with no prior history in H* or W* cleanly sets background_context=null; penalize only when obvious prior history in H* or W* is ignored, or when background_context repeats today's event.
 6. headline_packaging (0..15): SHARP FACTUAL HEADLINE GATE — Front-load the most recognizable subject/brand/figure in the first 1–4 words; 48–68 chars (hard max 78); vivid 100%-verifiable verb; clear scroll tension; zero weak openers or stale tabloid slop; keyword-rich slug & accurate heat_tier. Award 13–15/15 for crisp, accurate, front-loaded headlines (even if they state a verified date or outcome); cap <= 9 ONLY for dry/passive wire blurbs, buried hooks, weak openers, >78 chars, or factual overclaims.
-7. receipt_curation (0..5): Best 0–6 primary posts marked attachable_receipt=true (>=100k views) in logical order (catalyst -> response -> reaction), clean thread grouping. Never penalize excluding posts marked attachable_receipt=false (<100k views).
+7. receipt_curation (0..5): Best 0–6 primary posts marked attachable_receipt=true (>=100k views, or >=10k views with >=5% likes:views ratio) in logical order (catalyst -> response -> reaction), clean thread grouping. Never penalize excluding posts marked attachable_receipt=false.
 
 BE CALIBRATED: Do not inflate weak drafts, and do not invent nitpicks to hold a genuinely clean, accurate, human-sounding draft below 90.
 If score < 88, emit concise, concrete, non-contradictory edit_directives AND (only if an external fact/response is genuinely missing) a short missing_info_query.
@@ -162,7 +162,7 @@ PART 2 — 7-DIMENSION 100-POINT MANAGING EDITOR RUBRIC:
 4. neutrality_attribution (0..10): Natural, fair attribution; zero tabloid slop or mind-reading.
 5. historical_continuity (0..10): Accurate saga/archive (H*) and external prior-history (W*) linking in background_context ("Previously"). Award 9–10/10 when a genuinely standalone story with no prior history in H* or W* cleanly sets background_context=null.
 6. headline_packaging (0..15): SHARP FACTUAL HEADLINE GATE — Front-load primary recognizable subject/brand/figure in first 1–4 words; 48–68 chars (max 78); vivid 100%-verifiable verb; zero weak openers or tabloid slop; keyword-rich slug & accurate heat_tier. Award 13–15/15 for crisp, accurate, front-loaded headlines; cap <= 9 ONLY for dry/passive wire blurbs, buried hooks, weak openers, >78 chars, or factual overclaims.
-7. receipt_curation (0..5): Best 0–6 primary posts marked attachable_receipt=true (>=100k views) in logical narrative order. Never penalize excluding posts marked attachable_receipt=false (<100k views).
+7. receipt_curation (0..5): Best 0–6 primary posts marked attachable_receipt=true (>=100k views, or >=10k views with >=5% likes:views ratio) in logical narrative order. Never penalize excluding posts marked attachable_receipt=false.
 
 BE CALIBRATED: Do not inflate weak drafts, and do not invent nitpicks to hold a genuinely clean, accurate, human-sounding draft below 90.
 Emit concise, concrete, self-consistent edit_directives and optional missing_info_query ONLY when score < 88 or critical failures exist.

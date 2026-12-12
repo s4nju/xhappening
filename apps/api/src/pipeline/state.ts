@@ -164,19 +164,6 @@ export async function canSpendProviderBudget(
   };
 }
 
-export async function canSpendTwitterInvestigationBudget(
-  usageDate = todayET(),
-): Promise<{ allowed: boolean; spentUsd: number; subCapUsd: number }> {
-  const capUsd = getProviderDailyCap('twitterapi_io');
-  const subCapUsd = capUsd * editorialConfig.budgets.twitterInvestigationSubBudgetRatio;
-  const usage = await getDailyProviderUsage('twitterapi_io', usageDate);
-  return {
-    allowed: usage.estimatedCostUsd < subCapUsd,
-    spentUsd: usage.estimatedCostUsd,
-    subCapUsd,
-  };
-}
-
 export async function recordProviderUsage(params: {
   provider: PipelineBudgetProvider;
   usageDate?: string;
