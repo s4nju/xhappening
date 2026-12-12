@@ -21,41 +21,39 @@ const { edition, category, sectionLabel, jumpRange, showBackToTop = false } = As
   data-prev-date={edition.prev_date ?? ''}
   data-jump-range={jumpRange ?? undefined}
 >
-  {(sectionLabel || showBackToTop) && (
-    <div class="flex flex-wrap items-end justify-between gap-3 border-b border-line px-3.5 py-3 sm:px-4">
-      <div>
-        {sectionLabel && (
-          <div class="text-xs font-semibold text-accent-text mb-1">
-            {sectionLabel}
-          </div>
-        )}
-        <div class="flex flex-wrap items-baseline gap-2.5">
-          <h2 class="font-display text-lg sm:text-xl font-bold text-ink">
-            <a
-              href={getEditionHref(edition.edition_date, category)}
-              class="hover:text-accent-text transition-colors"
-            >
-              {formatDisplayDate(edition.edition_date)}
-            </a>
-          </h2>
-          <span class="text-xs text-muted font-mono-meta">
-            {edition.events.length} {edition.events.length === 1 ? 'story' : 'stories'}
-          </span>
+  <div class="flex flex-wrap items-end justify-between gap-3 border-b border-line px-3.5 py-3 sm:px-4">
+    <div>
+      {sectionLabel && (
+        <div class="text-xs font-semibold text-accent-text mb-1">
+          {sectionLabel}
         </div>
-      </div>
-
-      {showBackToTop && (
-        <button
-          type="button"
-          data-scroll-top
-          class="inline-flex items-center gap-1 rounded-full border border-line bg-surface px-3 py-1 text-xs font-medium text-secondary hover:text-ink hover:bg-surface-hover cursor-pointer pressable shrink-0"
-        >
-          <span>Back to top</span>
-          <span aria-hidden="true">↑</span>
-        </button>
       )}
+      <div class="flex flex-wrap items-baseline gap-2.5">
+        <h2 class="font-display text-lg sm:text-xl font-bold text-ink">
+          <a
+            href={getEditionHref(edition.edition_date, category)}
+            class="hover:text-accent-text transition-colors"
+          >
+            {formatDisplayDate(edition.edition_date)}
+          </a>
+        </h2>
+        <span class="text-xs text-muted font-mono-meta">
+          {edition.events.length} {edition.events.length === 1 ? 'story' : 'stories'}
+        </span>
+      </div>
     </div>
-  )}
+
+    {showBackToTop && (
+      <button
+        type="button"
+        data-scroll-top
+        class="inline-flex items-center gap-1 rounded-full border border-line bg-surface px-3 py-1 text-xs font-medium text-secondary hover:text-ink hover:bg-surface-hover cursor-pointer pressable shrink-0"
+      >
+        <span>Back to top</span>
+        <span aria-hidden="true">↑</span>
+      </button>
+    )}
+  </div>
 
   <section aria-label={`Stories for ${edition.edition_date}`}>
     {edition.events.map((event) => <WireEventRow event={event} categoryDate={edition.edition_date} />)}

@@ -1,4 +1,5 @@
 ---
+import ArticlePoster from '@/components/ArticlePoster.astro';
 import ProfileAvatar from '@/components/ProfileAvatar.astro';
 import EventSidebar from '@/components/EventSidebar.astro';
 import ReceiptCard from '@/components/ReceiptCard.astro';
@@ -63,6 +64,7 @@ const articleDescription = event
   : 'This story could not be found.';
 
 const leadReceipt = event && event.receipts.length > 0 ? event.receipts[0]! : null;
+const posterUrl = event?.poster_url ?? null;
 const remainingReceipts = event && event.receipts.length > 1 ? event.receipts.slice(1) : [];
 const tldrBullets = event ? event.tldr_bullets.map((bullet) => bullet.trim()).filter(Boolean) : [];
 const correctionNote = event?.correction_note?.trim() ?? '';
@@ -72,6 +74,7 @@ const discourseSummary = event?.discourse_summary?.trim() ?? '';
 const visibleUpdates = event ? event.updates.filter((upd) => upd.summary.trim().length > 0) : [];
 const hasBodyStream =
   tldrBullets.length > 0 ||
+  Boolean(posterUrl) ||
   Boolean(leadReceipt) ||
   backgroundContext.length > 0 ||
   originSummary.length > 0 ||
@@ -630,14 +633,31 @@ const jsonLd = event
               </section>
             )}
 
-            {/* Lead Catalyst Post Surfaced Above Long Prose for Immediate Visual Engagement */}
-            {leadReceipt && (
-              <section aria-label="The post that started it" class="space-y-2">
-                <div class={articleStyles.sectionLabel}>
-                  The post driving the story
-                </div>
-                <ReceiptCard receipt={leadReceipt} variant="compact" />
-              </section>
+            {/* Attached Poster + Lead Catalyst Post (tweet comes under the poster, as on Twitter) */}
+            {(posterUrl || leadReceipt) && (
+              <div class="space-y-3">
+                {posterUrl && (
+                  <figure>
+                    <ArticlePoster
+                      src={posterUrl}
+                      alt={event.headline}
+                      eager={true}
+                      maxHeightClass="max-h-[640px]"
+                    />
+                  </figure>
+                )}
+
+                {leadReceipt && (
+                  <section aria-label="The post that started it" class="space-y-2">
+                    {!posterUrl && (
+                      <div class={articleStyles.sectionLabel}>
+                        The post driving the story
+                      </div>
+                    )}
+                    <ReceiptCard receipt={leadReceipt} variant="compact" />
+                  </section>
+                )}
+              </div>
             )}
 
             {/* Background Context ("Previously") when continuing an earlier story */}

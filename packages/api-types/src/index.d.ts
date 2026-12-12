@@ -4,67 +4,6 @@
  */
 
 export interface paths {
-    "/v1/sitemap/index": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Published events, entities, story arcs, and edition dates for XML sitemaps and RSS feeds */
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description SEO sitemap and RSS index payload */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            events: {
-                                slug: string;
-                                headline: string;
-                                edition_date: string;
-                                category: components["schemas"]["Category"];
-                                heat_tier: components["schemas"]["HeatTier"];
-                                summary: string;
-                                og_image_url: string | null;
-                                published_at: string | null;
-                                updated_at: string;
-                                entity_names: string[];
-                            }[];
-                            entities: {
-                                slug: string;
-                                updated_at: string;
-                            }[];
-                            stories: {
-                                slug: string;
-                                last_updated_at: string;
-                            }[];
-                            dates: {
-                                edition_date: string;
-                                updated_at: string;
-                            }[];
-                        };
-                    };
-                };
-            };
-        };
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/v1/editions/today": {
         parameters: {
             query?: never;
@@ -670,6 +609,67 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/sitemap/index": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Published events, entities, story arcs, and edition dates for XML sitemaps and RSS feeds */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description SEO sitemap and RSS index payload */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            events: {
+                                slug: string;
+                                headline: string;
+                                edition_date: string;
+                                category: components["schemas"]["Category"];
+                                heat_tier: components["schemas"]["HeatTier"];
+                                summary: string;
+                                og_image_url: string | null;
+                                published_at: string | null;
+                                updated_at: string;
+                                entity_names: string[];
+                            }[];
+                            entities: {
+                                slug: string;
+                                updated_at: string;
+                            }[];
+                            stories: {
+                                slug: string;
+                                last_updated_at: string;
+                            }[];
+                            dates: {
+                                edition_date: string;
+                                updated_at: string;
+                            }[];
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/auth/login": {
         parameters: {
             query?: never;
@@ -1166,6 +1166,7 @@ export interface paths {
                         backlink_prior_event_ids?: string[];
                         update_arc_summary?: boolean;
                         arc_summary_override?: string;
+                        poster_r2_key?: string | null;
                     };
                 };
             };
@@ -1279,69 +1280,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/admin/candidates/{id}/receipts/{index}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        /** Remove an attached receipt from a pending ingestion candidate */
-        delete: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    id: string;
-                    index: number;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Receipt removed from candidate */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            /** Format: uuid */
-                            id: string;
-                            hydrated_receipts: {
-                                [key: string]: unknown;
-                            }[];
-                        };
-                    };
-                };
-                /** @description Candidate or receipt not found */
-                404: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ErrorResponse"];
-                    };
-                };
-                /** @description Candidate is not pending */
-                409: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ErrorResponse"];
-                    };
-                };
-            };
-        };
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/admin/candidates/{id}/redraft": {
         parameters: {
             query?: never;
@@ -1413,6 +1351,69 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/candidates/{id}/receipts/{index}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove an attached receipt from a pending ingestion candidate */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                    index: number | null;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Receipt removed from candidate */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** Format: uuid */
+                            id: string;
+                            hydrated_receipts: {
+                                [key: string]: unknown;
+                            }[];
+                        };
+                    };
+                };
+                /** @description Candidate or receipt not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Candidate is not pending */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/events": {
         parameters: {
             query?: never;
@@ -1477,6 +1478,7 @@ export interface paths {
                         origin_summary: string;
                         discourse_summary: string;
                         editorial_state?: components["schemas"]["EditorialState"] & unknown;
+                        poster_r2_key?: string | null;
                         entity_links?: {
                             /** Format: uuid */
                             entity_id: string;
@@ -1621,6 +1623,7 @@ export interface paths {
                         origin_summary?: string;
                         discourse_summary?: string;
                         editorial_state?: components["schemas"]["EditorialState"];
+                        poster_r2_key?: string | null;
                         correction_note?: string | null;
                         entity_links?: {
                             /** Format: uuid */
@@ -2476,6 +2479,69 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/uploads/poster-image": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Upload an article poster image to Cloudflare R2 */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "multipart/form-data": {
+                        /** Format: binary */
+                        file?: string;
+                    };
+                    "application/json": {
+                        filename: string;
+                        /** @enum {string} */
+                        content_type: "image/png" | "image/jpeg" | "image/webp" | "image/gif";
+                        data_base64: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Uploaded image key and CDN URL */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            r2_key: string;
+                            url: string;
+                            bytes: number;
+                            mocked: boolean;
+                        };
+                    };
+                };
+                /** @description Invalid file or unsupported type */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/digest/{date}/preview": {
         parameters: {
             query?: never;
@@ -2941,6 +3007,8 @@ export interface components {
             editorial_state: components["schemas"]["EditorialState"];
             is_autopilot: boolean;
             og_image_url: string | null;
+            poster_r2_key: string | null;
+            poster_url: string | null;
             correction_note: string | null;
             corrected_at: string | null;
             published_at: string | null;
@@ -3048,6 +3116,8 @@ export interface components {
                 editorial_state: components["schemas"]["EditorialState"];
                 is_autopilot: boolean;
                 og_image_url: string | null;
+                poster_r2_key: string | null;
+                poster_url: string | null;
                 correction_note: string | null;
                 corrected_at: string | null;
                 published_at: string | null;

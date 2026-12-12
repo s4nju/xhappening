@@ -1,5 +1,6 @@
 ---
 import { CATEGORIES, getEditionHref } from '@/lib/constants';
+import TopicIcon from './TopicIcon.astro';
 
 interface Props {
   activeCategory?: string | null;
@@ -23,12 +24,13 @@ const { activeCategory = null, date } = Astro.props;
         aria-selected={activeCategory === null ? 'true' : 'false'}
         data-tab-item
         class:list={[
-          'relative z-10 text-[13px] px-3.5 py-1.5 rounded-full font-medium whitespace-nowrap pressable',
+          'relative z-10 inline-flex items-center gap-1.5 text-[13px] px-3.5 py-1.5 rounded-full font-medium whitespace-nowrap pressable',
           activeCategory === null
             ? 'bg-ink text-bg font-semibold'
             : 'text-secondary hover:text-ink',
         ]}
       >
+        <TopicIcon topic="all" />
         All
       </a>
       {CATEGORIES.map((cat) => {
@@ -40,12 +42,13 @@ const { activeCategory = null, date } = Astro.props;
             aria-selected={isActive ? 'true' : 'false'}
             data-tab-item
             class:list={[
-              'relative z-10 text-[13px] px-3.5 py-1.5 rounded-full font-medium whitespace-nowrap pressable',
+              'relative z-10 inline-flex items-center gap-1.5 text-[13px] px-3.5 py-1.5 rounded-full font-medium whitespace-nowrap pressable',
               isActive
                 ? 'bg-ink text-bg font-semibold'
                 : 'text-secondary hover:text-ink',
             ]}
           >
+            <TopicIcon topic={cat.slug} />
             {cat.shortLabel}
           </a>
         );

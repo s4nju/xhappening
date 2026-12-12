@@ -20,7 +20,7 @@ const {
     <div class="flex items-center gap-3 min-w-0">
       <a href="/" class="flex items-center gap-2.5 min-w-0 pressable" aria-label="XHappening home">
         <img src="/favicon.svg" alt="" width="32" height="32" class="shrink-0" />
-        <span class="hidden min-[390px]:block font-display text-base sm:text-lg font-bold tracking-tight text-ink truncate">
+        <span class="hidden min-[360px]:block font-display text-base sm:text-lg font-bold tracking-tight text-ink truncate">
           XHappening
         </span>
       </a>
@@ -60,7 +60,7 @@ const {
         type="button"
         data-open-submission
         data-submission-kind="tweet_submission"
-        class="h-9 px-2 rounded-full text-accent-text hover:text-ink text-xs sm:text-[13px] font-semibold inline-flex items-center gap-1.5 cursor-pointer pressable"
+        class="h-9 px-3.5 sm:px-4 rounded-full bg-accent text-bg hover:bg-accent-hover text-xs sm:text-[13px] font-bold inline-flex items-center gap-1.5 cursor-pointer pressable"
       >
         <svg
           class="h-3.5 w-3.5 shrink-0"
@@ -72,7 +72,7 @@ const {
         >
           <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
         </svg>
-        <span>Submit tweet</span>
+        <span>Submit<span class="max-[389px]:sr-only"> tweet</span></span>
       </button>
     </div>
   </div>

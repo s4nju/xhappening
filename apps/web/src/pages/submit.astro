@@ -1,4 +1,5 @@
 ---
+import RecapHeading from '@/components/RecapHeading.astro';
 import SearchTrigger from '@/components/SearchTrigger.astro';
 import BaseLayout from '@/layouts/BaseLayout.astro';
 import { getTurnstileSiteKey } from '@/lib/api';
@@ -217,7 +218,7 @@ const headingClass = 'font-sans text-xl leading-tight font-bold tracking-tight t
       </section>
 
       <section id="digest-signup" class={panelClass}>
-        <h2 class={headingClass}>Daily recap</h2>
+        <RecapHeading />
         <p class="mt-2 text-sm text-secondary leading-snug">
           Get the top stories from X in an email.
         </p>

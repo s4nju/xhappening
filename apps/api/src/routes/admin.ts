@@ -588,6 +588,7 @@ const approveCandidateRoute = createRoute({
               backlink_prior_event_ids: z.array(z.string().uuid()).optional(),
               update_arc_summary: z.boolean().optional(),
               arc_summary_override: z.string().min(10).max(800).optional(),
+              poster_r2_key: z.string().max(500).optional().nullable(),
             })
             .default({}),
         },
@@ -652,6 +653,7 @@ adminRoutes.openapi(approveCandidateRoute, async (c) => {
       backlinkPriorEventIds: body.backlink_prior_event_ids,
       updateArcSummary: body.update_arc_summary,
       arcSummaryOverride: body.arc_summary_override,
+      posterR2Key: body.poster_r2_key,
     });
 
     return c.json(
@@ -1077,6 +1079,7 @@ const CreateEventBodySchema = z.object({
   origin_summary: z.string().min(10),
   discourse_summary: z.string().min(10),
   editorial_state: EditorialStateSchema.optional().default('draft'),
+  poster_r2_key: z.string().max(500).optional().nullable(),
   entity_links: z
     .array(
       z.object({
@@ -1135,6 +1138,7 @@ adminRoutes.openapi(createEventRoute, async (c) => {
       originSummary: body.origin_summary,
       discourseSummary: body.discourse_summary,
       editorialState: body.editorial_state,
+      posterR2Key: body.poster_r2_key ?? null,
       publishedAt: isPublished ? new Date() : null,
     })
     .returning();
@@ -1198,6 +1202,7 @@ const updateEventRoute = createRoute({
             origin_summary: z.string().min(5).optional(),
             discourse_summary: z.string().min(5).optional(),
             editorial_state: EditorialStateSchema.optional(),
+            poster_r2_key: z.string().max(500).optional().nullable(),
             correction_note: z.string().max(1000).optional().nullable(),
             entity_links: z
               .array(
@@ -1249,6 +1254,7 @@ adminRoutes.openapi(updateEventRoute, async (c) => {
   if (body.background_context !== undefined) patch.backgroundContext = body.background_context;
   if (body.origin_summary !== undefined) patch.originSummary = body.origin_summary;
   if (body.discourse_summary !== undefined) patch.discourseSummary = body.discourse_summary;
+  if (body.poster_r2_key !== undefined) patch.posterR2Key = body.poster_r2_key;
   if (body.editorial_state !== undefined) {
     patch.editorialState = body.editorial_state;
     if (body.editorial_state === 'published' && !existing.publishedAt) {
@@ -2133,48 +2139,63 @@ adminRoutes.openapi(setMainCharacterRoute, async (c) => {
 // ============================================================================
 // 6. Media Upload -> Cloudflare R2 (or local .dev-r2 mock)
 // ============================================================================
+const UploadImageRequestBody = {
+  content: {
+    'multipart/form-data': {
+      schema: z.object({
+        file: z.any().openapi({ type: 'string', format: 'binary' }),
+      }),
+    },
+    'application/json': {
+      schema: z.object({
+        filename: z.string().min(1).max(160),
+        content_type: z.enum(['image/png', 'image/jpeg', 'image/webp', 'image/gif']),
+        data_base64: z.string().min(16),
+      }),
+    },
+  },
+};
+
+const UploadImageResponses = {
+  201: {
+    description: 'Uploaded image key and CDN URL',
+    content: {
+      'application/json': {
+        schema: z.object({
+          r2_key: z.string(),
+          url: z.string(),
+          bytes: z.number().int(),
+          mocked: z.boolean(),
+        }),
+      },
+    },
+  },
+  400: {
+    description: 'Invalid file or unsupported type',
+    content: { 'application/json': { schema: ErrorResponseSchema } },
+  },
+};
+
 const uploadReceiptImageRoute = createRoute({
   method: 'post',
   path: '/uploads/receipt-image',
   tags: ['Admin Media'],
   summary: 'Upload manual receipt screenshot or meme image to Cloudflare R2',
   request: {
-    body: {
-      content: {
-        'multipart/form-data': {
-          schema: z.object({
-            file: z.any().openapi({ type: 'string', format: 'binary' }),
-          }),
-        },
-        'application/json': {
-          schema: z.object({
-            filename: z.string().min(1).max(160),
-            content_type: z.enum(['image/png', 'image/jpeg', 'image/webp', 'image/gif']),
-            data_base64: z.string().min(16),
-          }),
-        },
-      },
-    },
+    body: UploadImageRequestBody,
   },
-  responses: {
-    201: {
-      description: 'Uploaded image key and CDN URL',
-      content: {
-        'application/json': {
-          schema: z.object({
-            r2_key: z.string(),
-            url: z.string(),
-            bytes: z.number().int(),
-            mocked: z.boolean(),
-          }),
-        },
-      },
-    },
-    400: {
-      description: 'Invalid file or unsupported type',
-      content: { 'application/json': { schema: ErrorResponseSchema } },
-    },
+  responses: UploadImageResponses,
+});
+
+const uploadPosterImageRoute = createRoute({
+  method: 'post',
+  path: '/uploads/poster-image',
+  tags: ['Admin Media'],
+  summary: 'Upload an article poster image to Cloudflare R2',
+  request: {
+    body: UploadImageRequestBody,
   },
+  responses: UploadImageResponses,
 });
 
 const ALLOWED_IMAGE_TYPES: Record<string, string> = {
@@ -2185,28 +2206,32 @@ const ALLOWED_IMAGE_TYPES: Record<string, string> = {
 };
 const MAX_UPLOAD_BYTES = 8 * 1024 * 1024; // 8 MB
 
-adminRoutes.openapi(uploadReceiptImageRoute, async (c) => {
-  const contentTypeHeader = c.req.header('content-type') ?? '';
+async function parseUploadedImageRequest(req: {
+  header: (name: string) => string | undefined;
+  formData: () => Promise<FormData>;
+  json: () => Promise<unknown>;
+}): Promise<{ buffer: Buffer; mimeType: string; ext: string } | { error: string }> {
+  const contentTypeHeader = req.header('content-type') ?? '';
   let buffer: Buffer;
   let mimeType: string;
 
   if (contentTypeHeader.includes('multipart/form-data')) {
-    const form = await c.req.formData();
+    const form = await req.formData();
     const file = form.get('file');
     if (!file || typeof file === 'string') {
-      return c.json({ error: 'Missing multipart file field "file"' }, 400);
+      return { error: 'Missing multipart file field "file"' };
     }
     mimeType = file.type;
     const arrayBuffer = await file.arrayBuffer();
     buffer = Buffer.from(arrayBuffer);
   } else {
-    const json = (await c.req.json()) as {
+    const json = (await req.json()) as {
       filename?: string;
       content_type?: string;
       data_base64?: string;
     };
     if (!json.content_type || !json.data_base64) {
-      return c.json({ error: 'Missing content_type or data_base64' }, 400);
+      return { error: 'Missing content_type or data_base64' };
     }
     mimeType = json.content_type;
     const stripped = json.data_base64.replace(/^data:[^;]+;base64,/, '');
@@ -2215,17 +2240,50 @@ adminRoutes.openapi(uploadReceiptImageRoute, async (c) => {
 
   const ext = ALLOWED_IMAGE_TYPES[mimeType];
   if (!ext) {
-    return c.json({ error: `Unsupported image type: ${mimeType}` }, 400);
+    return { error: `Unsupported image type: ${mimeType}` };
   }
   if (buffer.byteLength === 0 || buffer.byteLength > MAX_UPLOAD_BYTES) {
-    return c.json({ error: 'Image must be between 1 byte and 8 MB' }, 400);
+    return { error: 'Image must be between 1 byte and 8 MB' };
   }
 
-  const key = `receipts/${todayET()}/${crypto.randomUUID()}.${ext}`;
+  return { buffer, mimeType, ext };
+}
+
+adminRoutes.openapi(uploadReceiptImageRoute, async (c) => {
+  const parsed = await parseUploadedImageRequest(c.req);
+  if ('error' in parsed) {
+    return c.json({ error: parsed.error }, 400);
+  }
+
+  const key = `receipts/${todayET()}/${crypto.randomUUID()}.${parsed.ext}`;
   const uploaded = await uploadBufferToR2({
     key,
-    body: buffer,
-    contentType: mimeType,
+    body: parsed.buffer,
+    contentType: parsed.mimeType,
+  });
+
+  return c.json(
+    {
+      r2_key: uploaded.key,
+      url: uploaded.url,
+      bytes: uploaded.bytes,
+      mocked: uploaded.mocked,
+    },
+    201,
+  );
+});
+
+adminRoutes.openapi(uploadPosterImageRoute, async (c) => {
+  const parsed = await parseUploadedImageRequest(c.req);
+  if ('error' in parsed) {
+    return c.json({ error: parsed.error }, 400);
+  }
+
+  const key = `posters/${todayET()}/${crypto.randomUUID()}.${parsed.ext}`;
+  const uploaded = await uploadBufferToR2({
+    key,
+    body: parsed.buffer,
+    contentType: parsed.mimeType,
   });
 
   return c.json(

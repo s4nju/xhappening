@@ -1,0 +1,22 @@
+---
+import type { CategorySlug } from '@/lib/constants';
+
+interface Props {
+  topic: CategorySlug | 'all';
+  class?: string;
+}
+
+const paths = {
+  all: 'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
+  news_politics: 'M6 6H3v13a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V3H7v16a2 2 0 0 1-2 2M11 7h6v4h-6zM11 15h6',
+  pop_culture: 'm12 2 3 6.5 7 1-5.1 5 .9 7L12 18l-5.8 3.5.9-7-5.1-5 7-1z',
+  tech_ai: 'M7 5h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2ZM9 9h6v6H9zM9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3M19 9h3m-3 6h3',
+  creators_drama: 'M15 5a3 3 0 0 0-6 0v6a3 3 0 0 0 6 0zM5 10v1a7 7 0 0 0 14 0v-1m-7 8v4m-3 0h6',
+  sports: 'M6 3h12v6a6 6 0 0 1-12 0zM6 5H2v2a5 5 0 0 0 5 5m11-7h4v2a5 5 0 0 1-5 5m-5 3v4m-4 2h8',
+  business_crypto: 'M3 17l7-7 4 4 7-8m-6 0h6v6',
+  memes_viral: 'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0ZM2 12h20M12 2c-5.5 5-5.5 15 0 20 5.5-5 5.5-15 0-20Z',
+};
+---
+<svg class={Astro.props.class ?? 'size-4'} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">
+  <path d={paths[Astro.props.topic]} />
+</svg>

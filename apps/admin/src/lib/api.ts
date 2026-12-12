@@ -27,7 +27,7 @@ export type DailyEditionPayload = components['schemas']['DailyEditionPayload'];
 export type IngestionCandidate = components['schemas']['IngestionCandidate'];
 export type Submission = components['schemas']['Submission'];
 
-export async function uploadReceiptImageFile(file: File): Promise<{
+async function uploadImageFile(endpoint: '/admin/uploads/receipt-image' | '/admin/uploads/poster-image', file: File): Promise<{
   r2_key: string;
   url: string;
   bytes: number;
@@ -35,7 +35,7 @@ export async function uploadReceiptImageFile(file: File): Promise<{
 }> {
   const formData = new FormData();
   formData.append('file', file);
-  const res = await fetch(`${API_URL}/admin/uploads/receipt-image`, {
+  const res = await fetch(`${API_URL}${endpoint}`, {
     method: 'POST',
     credentials: 'include',
     body: formData,
@@ -56,4 +56,12 @@ export async function uploadReceiptImageFile(file: File): Promise<{
     bytes: json.bytes ?? 0,
     mocked: Boolean(json.mocked),
   };
+}
+
+export function uploadReceiptImageFile(file: File) {
+  return uploadImageFile('/admin/uploads/receipt-image', file);
+}
+
+export function uploadPosterImageFile(file: File) {
+  return uploadImageFile('/admin/uploads/poster-image', file);
 }

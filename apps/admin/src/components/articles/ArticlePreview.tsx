@@ -6,10 +6,11 @@ import { PUBLIC_SITE_URL, type EventDetail, type Receipt } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/primitives';
 
-export type ArticleSectionId = 'headline' | 'summary' | 'context' | 'origin' | 'responses' | 'correction' | 'updates' | 'receipts';
+export type ArticleSectionId = 'headline' | 'poster' | 'summary' | 'context' | 'origin' | 'responses' | 'correction' | 'updates' | 'receipts';
 
 export const articleSectionTitles: Record<ArticleSectionId, string> = {
   headline: 'Headline and details',
+  poster: 'Poster',
   summary: 'Quick summary',
   context: 'Previously',
   origin: 'How it started',
@@ -21,7 +22,7 @@ export const articleSectionTitles: Record<ArticleSectionId, string> = {
 
 export type PreviewReceipt = Partial<Receipt> & { content_snapshot: string };
 type PreviewArticle = Pick<EventDetail, 'headline' | 'edition_date' | 'category' | 'tldr_bullets' | 'origin_summary' | 'discourse_summary'>
-  & Partial<Pick<EventDetail, 'background_context' | 'correction_note' | 'corrected_at' | 'published_at' | 'entities' | 'story_arc'>>
+  & Partial<Pick<EventDetail, 'background_context' | 'poster_url' | 'correction_note' | 'corrected_at' | 'published_at' | 'entities' | 'story_arc'>>
   & { receipts: PreviewReceipt[]; updates?: Pick<EventDetail['updates'][number], 'summary' | 'occurred_at'>[] };
 
 const textSections = [
@@ -156,11 +157,13 @@ export function ArticlePreview({ article, onEdit, onRemoveReceipt, removingRecei
   const tldrBullets = article.tldr_bullets.map((bullet) => bullet.trim()).filter(Boolean);
   const correctionNote = article.correction_note?.trim() ?? '';
   const backgroundContext = article.background_context?.trim() ?? '';
+  const posterUrl = article.poster_url?.trim() || null;
   const visibleTextSections = textSections
     .map(([section, field]) => [section, article[field]?.trim() ?? ''] as const)
     .filter(([, text]) => text.length > 0);
   const hasBodySections = !updateOnly && (
     tldrBullets.length > 0
+    || Boolean(posterUrl)
     || backgroundContext.length > 0
     || visibleTextSections.length > 0
   );
@@ -171,6 +174,7 @@ export function ArticlePreview({ article, onEdit, onRemoveReceipt, removingRecei
   const missingSections: Array<{ section: ArticleSectionId; label: string }> = [];
   if (canEdit) {
     if (!updateOnly) {
+      if (!posterUrl) missingSections.push({ section: 'poster', label: 'Add poster' });
       if (tldrBullets.length === 0) missingSections.push({ section: 'summary', label: 'Add quick summary' });
       if (!backgroundContext) missingSections.push({ section: 'context', label: 'Add previously' });
       if (!article.origin_summary?.trim()) missingSections.push({ section: 'origin', label: 'Add how it started' });
@@ -242,6 +246,17 @@ export function ArticlePreview({ article, onEdit, onRemoveReceipt, removingRecei
                   </li>
                 ))}
               </ol>
+            </ArticleSection>
+          )}
+          {posterUrl && (
+            <ArticleSection section="poster" label onEdit={onEdit}>
+              <div className={articleStyles.posterFrame}>
+                <img
+                  src={posterUrl}
+                  alt={article.headline || 'Article poster'}
+                  className={cn(articleStyles.posterImage, 'max-h-[520px]')}
+                />
+              </div>
             </ArticleSection>
           )}
           {backgroundContext && (

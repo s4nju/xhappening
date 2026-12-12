@@ -1,0 +1,44 @@
+---
+import { articleStyles } from '@/lib/article-styles';
+
+interface Props {
+  src: string;
+  alt: string;
+  caption?: string;
+  eager?: boolean;
+  maxHeightClass?: string;
+}
+
+const {
+  src,
+  alt,
+  caption = alt,
+  eager = false,
+  maxHeightClass = 'max-h-[560px]',
+} = Astro.props;
+---
+
+<button
+  type="button"
+  data-lightbox-src={src}
+  data-lightbox-caption={caption}
+  aria-label={`Inspect poster for ${alt}`}
+  class:list={[articleStyles.posterFrame, 'group/media relative block cursor-zoom-in text-left']}
+>
+  <img
+    src={src}
+    alt={alt}
+    loading={eager ? 'eager' : 'lazy'}
+    decoding="async"
+    class:list={[
+      articleStyles.posterImage,
+      maxHeightClass,
+      'transition-transform duration-200 group-hover/media:scale-[1.01]',
+    ]}
+  />
+  <span
+    class="absolute bottom-2.5 right-2.5 rounded-full bg-black/75 text-white px-2.5 py-1 text-[11px] font-medium opacity-0 group-hover/media:opacity-100 transition-opacity duration-150 pointer-events-none"
+  >
+    Click to expand
+  </span>
+</button>

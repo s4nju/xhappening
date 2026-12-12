@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { ExternalLink, Rocket } from 'lucide-react';
+import { ExternalLink, ImagePlus, Rocket } from 'lucide-react';
 import type { paths } from '@xhappening/api-types';
 import { api, PUBLIC_SITE_URL, type EntitySummary, type EventDetail, type EventListItem, type StoryArcSummary } from '@/lib/api';
 import { Badge, Button } from '@/components/ui/primitives';
@@ -8,6 +8,7 @@ import { ArticlePreview, articleSectionTitles, type ArticleSectionId } from './A
 import { ArticleTextField, EventHeadlineFields, eventTextFields } from './EventFields';
 import { EventReceiptsEditor } from './EventReceiptsEditor';
 import { EventUpdatesEditor } from './EventUpdatesEditor';
+import { PosterField } from './PosterField';
 
 type EventPatch = NonNullable<paths['/admin/events/{id}']['patch']['requestBody']>['content']['application/json'];
 type EventCreate = NonNullable<paths['/admin/events']['post']['requestBody']>['content']['application/json'];
@@ -36,7 +37,7 @@ function headlineFields(form: FormData) {
   };
 }
 
-function sectionPatch(section: Exclude<ArticleSectionId, 'headline' | 'updates' | 'receipts'>, form: FormData): EventPatch {
+function sectionPatch(section: Exclude<ArticleSectionId, 'headline' | 'poster' | 'updates' | 'receipts'>, form: FormData): EventPatch {
   const name = eventTextFields[section].name;
   const value = form.get(name);
   if (name === 'tldr_bullets') return { tldr_bullets: bullets(value) };
@@ -44,11 +45,69 @@ function sectionPatch(section: Exclude<ArticleSectionId, 'headline' | 'updates' 
   return { [name]: String(value) };
 }
 
+function EventPosterEditor({ event, onNotify, onSaved, onClose }: {
+  event: EventDetail;
+  onNotify: (message: string, tone?: 'ok' | 'err') => void;
+  onSaved: (updated: EventListItem) => Promise<void>;
+  onClose: () => void;
+}) {
+  const [posterR2Key, setPosterR2Key] = useState<string | null>(event.poster_r2_key ?? null);
+  const [posterUrl, setPosterUrl] = useState<string | null>(event.poster_url ?? null);
+  const [uploading, setUploading] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  async function savePoster(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    setBusy(true);
+    try {
+      const { data } = await api.PATCH('/admin/events/{id}', {
+        params: { path: { id: event.id } },
+        body: { poster_r2_key: posterR2Key },
+      });
+      if (!data) throw new Error('Poster update failed');
+      onNotify(posterR2Key ? 'Poster saved.' : 'Poster removed.');
+      await onSaved(data);
+      onClose();
+    } catch {
+      onNotify('Couldn’t save the poster.', 'err');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <ArticleEditDialog title="Article poster" busy={busy || uploading} onClose={onClose}>
+      <form onSubmit={(e) => void savePoster(e)} className="space-y-4">
+        <PosterField
+          posterUrl={posterUrl}
+          posterR2Key={posterR2Key}
+          disabled={busy}
+          onChange={({ r2Key, url }) => {
+            setPosterR2Key(r2Key);
+            setPosterUrl(url);
+          }}
+          onUploadingChange={setUploading}
+          onNotify={onNotify}
+        />
+        <div className="flex items-center justify-end gap-2">
+          <Button type="button" variant="ghost" disabled={busy || uploading} onClick={onClose}>Cancel</Button>
+          <Button type="submit" disabled={busy || uploading}>
+            {busy ? 'Saving…' : 'Save poster'}
+          </Button>
+        </div>
+      </form>
+    </ArticleEditDialog>
+  );
+}
+
 export function NewEventForm({ date, stories, entities, onNotify, onCreated }: FieldsProps & {
   date: string;
   onCreated: (article: EventListItem) => void;
 }) {
   const [busy, setBusy] = useState(false);
+  const [uploadingPoster, setUploadingPoster] = useState(false);
+  const [posterR2Key, setPosterR2Key] = useState<string | null>(null);
+  const [posterUrl, setPosterUrl] = useState<string | null>(null);
 
   async function create(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -62,6 +121,7 @@ export function NewEventForm({ date, stories, entities, onNotify, onCreated }: F
           background_context: String(form.get('background_context')).trim() || null,
           origin_summary: String(form.get('origin_summary')),
           discourse_summary: String(form.get('discourse_summary')),
+          poster_r2_key: posterR2Key,
           editorial_state: 'draft',
         },
       });
@@ -79,9 +139,23 @@ export function NewEventForm({ date, stories, entities, onNotify, onCreated }: F
     <form onSubmit={(e) => void create(e)} className="space-y-3 px-4 py-4 sm:px-6">
       <header className="flex items-center justify-between gap-2">
         <h2 className="text-lg font-bold">New article</h2>
-        <Button type="submit" size="sm" disabled={busy}>{busy ? 'Saving…' : 'Create draft'}</Button>
+        <Button type="submit" size="sm" disabled={busy || uploadingPoster}>
+          {busy ? 'Saving…' : uploadingPoster ? 'Uploading poster…' : 'Create draft'}
+        </Button>
       </header>
       <EventHeadlineFields date={date} stories={stories} entities={entities} />
+      <PosterField
+        label="Poster (optional)"
+        posterUrl={posterUrl}
+        posterR2Key={posterR2Key}
+        disabled={busy}
+        onChange={({ r2Key, url }) => {
+          setPosterR2Key(r2Key);
+          setPosterUrl(url);
+        }}
+        onUploadingChange={setUploadingPoster}
+        onNotify={onNotify}
+      />
       <div className="grid gap-3 sm:grid-cols-2">
         {(['summary', 'context', 'origin', 'responses'] as const).map((section) => <ArticleTextField key={section} section={section} />)}
       </div>
@@ -131,7 +205,7 @@ export function EventArticleEditor({ id, stories, entities, onNotify, onChanged 
 
   async function save(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (!event || !editing || editing === 'updates' || editing === 'receipts') return;
+    if (!event || !editing || editing === 'poster' || editing === 'updates' || editing === 'receipts') return;
     const form = new FormData(e.currentTarget);
     const patch: EventPatch = editing === 'headline' ? headlineFields(form) : sectionPatch(editing, form);
     if ('entity_links' in patch) {
@@ -212,6 +286,9 @@ export function EventArticleEditor({ id, stories, entities, onNotify, onChanged 
               View on site <ExternalLink aria-hidden="true" className="size-3.5" />
             </a>
           )}
+          <Button size="sm" variant="outline" disabled={busy} onClick={() => setEditing('poster')}>
+            <ImagePlus aria-hidden="true" className="size-3.5" /> {event.poster_url ? 'Edit poster' : 'Attach poster'}
+          </Button>
           <Button size="sm" disabled={busy} onClick={() => void publish()}>
             <Rocket aria-hidden="true" className="size-3.5" /> {event.editorial_state === 'published' ? 'Republish' : 'Publish'}
           </Button>
@@ -225,9 +302,20 @@ export function EventArticleEditor({ id, stories, entities, onNotify, onChanged 
           if (receipt.id) void removeReceipt(receipt.id, index);
         }}
       />
+      {editing === 'poster' && (
+        <EventPosterEditor
+          event={event}
+          onNotify={onNotify}
+          onSaved={async (updated) => {
+            setEvent((current) => (current ? { ...current, ...updated } : current));
+            await refresh();
+          }}
+          onClose={() => setEditing(null)}
+        />
+      )}
       {editing === 'updates' && <EventUpdatesEditor event={event} onNotify={onNotify} onRefresh={refresh} onClose={() => setEditing(null)} />}
       {editing === 'receipts' && <EventReceiptsEditor event={event} onNotify={onNotify} onRefresh={refresh} onClose={() => setEditing(null)} />}
-      {editing && editing !== 'updates' && editing !== 'receipts' && (
+      {editing && editing !== 'poster' && editing !== 'updates' && editing !== 'receipts' && (
         <ArticleEditDialog title={`Edit ${articleSectionTitles[editing].toLowerCase()}`} busy={busy} onClose={() => setEditing(null)}>
           <form onSubmit={(e) => void save(e)} className="space-y-3">
             {editing === 'headline'

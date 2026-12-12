@@ -151,6 +151,7 @@ export function TriageQueueTab({ stories, events, lastSweepAt, onNotify, onDataC
           new_story_arc_summary: draft.createNewStoryArc ? draft.newStoryArcSummary || undefined : undefined,
           backlink_prior_event_ids: draft.createNewStoryArc ? continuity?.related_prior_event_ids : undefined,
           update_arc_summary: draft.updateArcSummary,
+          poster_r2_key: appendUpdate ? undefined : draft.posterR2Key || null,
         },
       });
       if (!data) {
@@ -312,7 +313,8 @@ export function TriageQueueTab({ stories, events, lastSweepAt, onNotify, onDataC
           onApprove={(draft, publishImmediately) => void approve(selected, draft, publishImmediately)}
           onRedraft={(instruction) => void redraft(selected, instruction)}
           onDismiss={() => void dismiss(selected)}
-          onRemoveReceipt={(index) => void removeReceipt(selected, index)} />
+          onRemoveReceipt={(index) => void removeReceipt(selected, index)}
+          onNotify={onNotify} />
       ) : <p className="p-4 text-sm text-secondary">{list.loading ? 'Loading articles…' : 'Select a generated article to review.'}</p>}
     </ArticleWorkspace>
   );

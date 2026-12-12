@@ -41,7 +41,7 @@ const turnstileSiteKey = getTurnstileSiteKey();
     class="xh-modal-panel w-full max-w-xl rounded-2xl border border-line bg-surface overflow-hidden"
     style="box-shadow: var(--popover-shadow);"
   >
-    <div class="flex items-center gap-3 px-4 py-3.5 border-b border-line">
+    <div class="flex items-center gap-3 px-4 py-3.5 border-b border-line focus-within:border-accent">
       <svg class="h-4 w-4 text-muted shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
         <path stroke-linecap="round" stroke-linejoin="round" d="m21 21-5.197-5.197m0 0A7.5 7.5 0 1 0 5.196 5.196a7.5 7.5 0 0 0 10.607 10.607Z" />
       </svg>
@@ -50,19 +50,21 @@ const turnstileSiteKey = getTurnstileSiteKey();
         type="search"
         autocomplete="off"
         spellcheck="false"
-        placeholder="Search stories, @handles, or tweets..."
-        class="flex-1 bg-transparent text-sm sm:text-[15px] text-ink placeholder:text-muted focus:outline-none"
+        placeholder="Search stories, people, or posts…"
+        aria-label="Search stories, handles, or tweets"
+        class="min-w-0 flex-1 bg-transparent text-base sm:text-[15px] text-ink placeholder:text-muted focus:outline-none"
       />
       <button
         type="button"
         data-search-close
+        aria-label="Close search"
         class="text-xs font-mono-meta text-secondary hover:text-ink px-2 py-1 rounded-full hover:bg-surface-subtle cursor-pointer pressable"
       >
-        Esc
+        <span class="sm:hidden">Close</span><span class="hidden sm:inline">Esc</span>
       </button>
     </div>
 
-    <div id="xh-search-results" class="max-h-[60vh] overflow-y-auto divide-y divide-line-subtle">
+    <div id="xh-search-results" class="max-h-[60dvh] [overflow-wrap:anywhere] overflow-y-auto divide-y divide-line-subtle">
       <div class="p-8 text-center text-sm text-muted">
         Type a topic, person, or @handle to search.
       </div>
@@ -155,7 +157,7 @@ const turnstileSiteKey = getTurnstileSiteKey();
       </button>
     </div>
 
-    <form id="xh-submission-form" class="p-5 space-y-4 overflow-y-auto">
+    <form id="xh-submission-form" class="p-5 space-y-4 overflow-y-auto scroll-pb-20">
       <input type="hidden" name="event_id" id="xh-sub-event-id" value="" />
       <input type="hidden" name="story_arc_id" id="xh-sub-story-arc-id" value="" />
 
@@ -199,7 +201,7 @@ const turnstileSiteKey = getTurnstileSiteKey();
           type="url"
           required
           placeholder="https://x.com/username/status/..."
-          class="w-full bg-bg border border-line px-3.5 py-2.5 text-sm text-ink placeholder:text-muted rounded-xl focus:border-accent focus:outline-none transition-colors"
+          class="w-full bg-bg border border-line px-3.5 py-2.5 text-base sm:text-sm text-ink placeholder:text-muted rounded-xl focus:border-accent focus:outline-none transition-colors"
         />
         <div
           id="xh-sub-url-preview"
@@ -212,7 +214,7 @@ const turnstileSiteKey = getTurnstileSiteKey();
 
       {/* Thread Options (visible for tweet_submission) */}
       <div id="xh-sub-thread-section" class="space-y-2.5">
-        <div class="flex items-center justify-between">
+        <div class="flex flex-wrap items-center justify-between gap-2">
           <label class="inline-flex items-center gap-2 text-xs sm:text-[13px] text-secondary cursor-pointer select-none">
             <input
               id="xh-sub-is-thread"
@@ -220,7 +222,7 @@ const turnstileSiteKey = getTurnstileSiteKey();
               type="checkbox"
               class="rounded accent-[var(--accent)] h-4 w-4"
             />
-            <span>This is a multi-tweet thread</span>
+            <span>This is a thread</span>
           </label>
 
           <button
@@ -245,8 +247,8 @@ const turnstileSiteKey = getTurnstileSiteKey();
           name="message"
           maxlength="2000"
           rows="3"
-          placeholder="What happened? Add brief factual context if helpful..."
-          class="w-full bg-bg border border-line px-3.5 py-2.5 text-sm text-ink placeholder:text-muted rounded-xl focus:border-accent focus:outline-none resize-none transition-colors"
+          placeholder="What happened? Add any context we should know."
+          class="w-full bg-bg border border-line px-3.5 py-2.5 text-base sm:text-sm text-ink placeholder:text-muted rounded-xl focus:border-accent focus:outline-none resize-none transition-colors"
         ></textarea>
       </div>
 
@@ -259,8 +261,8 @@ const turnstileSiteKey = getTurnstileSiteKey();
           id="xh-sub-email"
           name="reporter_email"
           type="email"
-          placeholder="you@email.com"
-          class="w-full bg-bg border border-line px-3.5 py-2.5 text-sm text-ink placeholder:text-muted rounded-xl focus:border-accent focus:outline-none transition-colors"
+          placeholder="you@example.com"
+          class="w-full bg-bg border border-line px-3.5 py-2.5 text-base sm:text-sm text-ink placeholder:text-muted rounded-xl focus:border-accent focus:outline-none transition-colors"
         />
       </div>
 
@@ -276,9 +278,9 @@ const turnstileSiteKey = getTurnstileSiteKey();
         </div>
       )}
 
-      <p id="xh-sub-status" class="text-xs font-medium hidden"></p>
+      <p id="xh-sub-status" role="status" class="text-xs font-medium hidden"></p>
 
-      <div class="flex items-center justify-end gap-2 pt-3 border-t border-line-subtle">
+      <div class="sticky -bottom-5 -mx-5 -mb-5 flex items-center justify-end gap-2 px-5 py-3.5 border-t border-line bg-surface">
         <button
           type="button"
           data-submission-close
@@ -289,7 +291,7 @@ const turnstileSiteKey = getTurnstileSiteKey();
         <button
           type="submit"
           id="xh-sub-submit"
-          class="text-sm font-semibold px-5 py-2 rounded-full border border-line text-accent-text hover:text-ink cursor-pointer pressable inline-flex items-center gap-2"
+          class="text-sm font-semibold px-5 py-2.5 rounded-full bg-accent text-bg hover:bg-accent-hover cursor-pointer pressable inline-flex items-center gap-2 disabled:opacity-60"
         >
           Submit tweet
         </button>
@@ -397,7 +399,7 @@ const turnstileSiteKey = getTurnstileSiteKey();
 <script>
   import { announce, bindLayer } from '@ui-sdk/core';
   import { registerShortcut } from '@ui-sdk/core/shortcuts';
-  import { getCategorySlug, getEditionHref } from '@/lib/constants';
+  import { formatDisplayDate, getCategorySlug, getEditionHref } from '@/lib/constants';
 
   const configEl = document.getElementById('xh-client-config');
   const API_URL = configEl?.dataset.apiUrl || 'http://localhost:8787';
@@ -568,7 +570,7 @@ const turnstileSiteKey = getTurnstileSiteKey();
   window.setInterval(refreshRelativeTimes, 60_000);
 
   // ---------------------------------------------------------------------------
-  // 2. Category Bar Keyboard Navigation + Magnetic Hover Pill
+  // 2. Topic navigation
   // ---------------------------------------------------------------------------
   const tabNav = document.querySelector<HTMLElement>('[data-category-tabs]');
   if (tabNav) {
@@ -576,6 +578,12 @@ const turnstileSiteKey = getTurnstileSiteKey();
     const hoverPill = tabNav.querySelector<HTMLElement>('[data-cat-hover-pill]');
     const tabs = Array.from(tabNav.querySelectorAll<HTMLAnchorElement>('[data-tab-item]'));
     const supportsHover = window.matchMedia('(hover: hover) and (pointer: fine)').matches;
+
+    const current = tabs.find((tab) => tab.getAttribute('aria-selected') === 'true');
+    if (current && tabNav.scrollWidth > tabNav.clientWidth) {
+      const bounds = current.getBoundingClientRect();
+      tabNav.scrollLeft += bounds.left + bounds.width / 2 - tabNav.clientWidth / 2;
+    }
 
     tabs.forEach((tab, idx) => {
       tab.addEventListener('keydown', (e) => {
@@ -942,6 +950,7 @@ const turnstileSiteKey = getTurnstileSiteKey();
   let searchCleanup: (() => void) | null = null;
   let searchActiveIdx = -1;
   let searchTimer: number | null = null;
+  let searchRequest: AbortController | null = null;
 
   function isSearchOpen(): boolean {
     return searchBackdrop?.getAttribute('data-state') === 'open';
@@ -1018,22 +1027,30 @@ const turnstileSiteKey = getTurnstileSiteKey();
   searchInput?.addEventListener('input', () => {
     const q = searchInput.value.trim();
     if (searchTimer) window.clearTimeout(searchTimer);
+    searchRequest?.abort();
+    searchActiveIdx = -1;
 
     if (!q) {
       if (searchResults) {
         searchResults.innerHTML =
           '<div class="p-8 text-center text-sm text-muted">Type a topic, person, or @handle to search.</div>';
       }
-      searchActiveIdx = -1;
       return;
     }
 
     searchTimer = window.setTimeout(async () => {
       if (!searchResults) return;
-      searchResults.innerHTML =
-        '<div class="p-6 flex items-center justify-center gap-2 text-sm text-secondary"><span class="h-3.5 w-3.5 rounded-full border-2 border-line border-t-accent animate-spin"></span><span>Searching...</span></div>';
+      const request = new AbortController();
+      searchRequest = request;
+      searchResults.innerHTML = `
+        <div class="p-5 space-y-3" role="status">
+          <span class="sr-only">Searching…</span>
+          <div class="xh-shimmer h-3 w-20 rounded"></div>
+          <div class="xh-shimmer h-4 w-5/6 rounded"></div>
+          <div class="xh-shimmer h-4 w-2/3 rounded"></div>
+        </div>`;
       try {
-        const res = await fetch(`${API_URL}/v1/search?q=${encodeURIComponent(q)}`);
+        const res = await fetch(`${API_URL}/v1/search?q=${encodeURIComponent(q)}`, { signal: request.signal });
         if (!res.ok) throw new Error('Search request failed');
         const data = (await res.json()) as {
           events: Array<{ slug: string; edition_date: string; headline: string }>;
@@ -1054,7 +1071,7 @@ const turnstileSiteKey = getTurnstileSiteKey();
                 .map(
                   (ev) => `
                 <a data-search-item href="/event/${encodeURIComponent(ev.slug)}" class="block px-3 py-2.5 hover:bg-surface-subtle rounded-xl transition-colors">
-                  <div class="text-xs text-muted mb-0.5 tabular-nums">${escapeHtml(ev.edition_date)}</div>
+                  <div class="text-xs text-muted mb-0.5 tabular-nums">${escapeHtml(formatDisplayDate(ev.edition_date))}</div>
                   <div class="text-sm font-medium text-ink">${escapeHtml(ev.headline)}</div>
                 </a>`,
                 )
@@ -1118,6 +1135,7 @@ const turnstileSiteKey = getTurnstileSiteKey();
         updateSearchHighlight();
         announce(`${total} results found for ${q}`);
       } catch {
+        if (request.signal.aborted) return;
         searchResults.innerHTML =
           '<div class="p-6 text-center text-sm text-[var(--danger-text)]">Search is temporarily unavailable.</div>';
       }
@@ -1215,12 +1233,12 @@ const turnstileSiteKey = getTurnstileSiteKey();
             title="${iso}: ${count} stories"
             class="h-9 flex flex-col items-center justify-center rounded-xl text-xs tabular-nums pressable ${
               isSelected
-                ? 'bg-accent text-white font-semibold'
+                ? 'bg-accent text-bg font-semibold'
                 : 'text-ink hover:bg-surface-subtle font-medium'
             }"
           >
             <span>${day}</span>
-            <span class="h-1 w-1 rounded-full ${isSelected ? 'bg-white' : 'bg-accent'}"></span>
+            <span class="h-1 w-1 rounded-full ${isSelected ? 'bg-bg' : 'bg-accent'}"></span>
           </a>`);
       } else {
         cells.push(`
@@ -1373,8 +1391,8 @@ const turnstileSiteKey = getTurnstileSiteKey();
     if (subMessageInput) {
       subMessageInput.required = !isTweet;
       subMessageInput.placeholder = isTweet
-        ? 'What happened? Add brief factual context if helpful...'
-        : 'Tell us what needs to be fixed or updated...';
+        ? 'What happened? Add any context we should know.'
+        : 'Tell us what needs to be fixed or updated.';
     }
     if (subMessageLabel) {
       subMessageLabel.innerHTML = isTweet
@@ -1404,7 +1422,7 @@ const turnstileSiteKey = getTurnstileSiteKey();
         type="url"
         name="thread_urls"
         placeholder="Tweet #${idx} link (https://x.com/...)"
-        class="flex-1 bg-bg border border-line px-3.5 py-2 text-sm text-ink placeholder:text-muted rounded-xl focus:border-accent focus:outline-none transition-colors"
+        class="min-w-0 flex-1 bg-bg border border-line px-3.5 py-2 text-base sm:text-sm text-ink placeholder:text-muted rounded-xl focus:border-accent focus:outline-none transition-colors"
       />
       <button
         type="button"
@@ -1531,7 +1549,7 @@ const turnstileSiteKey = getTurnstileSiteKey();
     const prevLabel = subSubmitBtn.textContent || 'Submit';
     subSubmitBtn.disabled = true;
     subSubmitBtn.innerHTML =
-      '<span class="h-3.5 w-3.5 rounded-full border-2 border-white/40 border-t-white animate-spin"></span><span>Sending…</span>';
+      '<span class="h-3.5 w-3.5 rounded-full border-2 border-bg/40 border-t-bg animate-spin"></span><span>Sending…</span>';
     subStatus.className = 'text-xs font-medium text-secondary';
     subStatus.textContent = 'Submitting...';
 

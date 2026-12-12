@@ -266,6 +266,8 @@ export async function hydrateEventListItems(eventRows: Array<typeof events.$infe
       editorial_state: row.editorialState,
       is_autopilot: row.isAutopilot,
       og_image_url: resolveCdnUrl(row.ogImageR2Key),
+      poster_r2_key: row.posterR2Key ?? null,
+      poster_url: resolveCdnUrl(row.posterR2Key),
       correction_note: row.correctionNote,
       corrected_at: row.correctedAt ? row.correctedAt.toISOString() : null,
       published_at: row.publishedAt ? row.publishedAt.toISOString() : null,

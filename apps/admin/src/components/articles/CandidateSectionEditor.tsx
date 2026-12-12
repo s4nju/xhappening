@@ -5,6 +5,7 @@ import { Button, Input, Label, Select, Textarea } from '@/components/ui/primitiv
 import { ArticleEditDialog } from './ArticleEditDialog';
 import { articleSectionTitles, type ArticleSectionId } from './ArticlePreview';
 import type { DraftFields, ParsedContinuityProposal } from './candidateDraft';
+import { PosterField } from './PosterField';
 
 const draftFields = {
   summary: 'tldrText',
@@ -14,31 +15,43 @@ const draftFields = {
   updates: 'updateSummary',
 } as const;
 
-export type CandidateSection = 'headline' | keyof typeof draftFields;
+export type CandidateSection = 'headline' | 'poster' | keyof typeof draftFields;
 
 export function isCandidateSection(section: ArticleSectionId): section is CandidateSection {
-  return section === 'headline' || section in draftFields;
+  return section === 'headline' || section === 'poster' || section in draftFields;
 }
 
-export function CandidateSectionEditor({ section, draft, continuity, stories, events, onSave, onClose }: {
+export function CandidateSectionEditor({ section, draft, continuity, stories, events, onNotify, onSave, onClose }: {
   section: CandidateSection;
   draft: DraftFields;
   continuity: ParsedContinuityProposal | null;
   stories: StoryArcSummary[];
   events: EventListItem[];
+  onNotify?: (message: string, tone?: 'ok' | 'err') => void;
   onSave: (draft: DraftFields) => void;
   onClose: () => void;
 }) {
   const [form, setForm] = useState(draft);
-  const field = section === 'headline' ? null : draftFields[section];
+  const [uploading, setUploading] = useState(false);
+  const field = section === 'headline' || section === 'poster' ? null : draftFields[section];
   function setField<K extends keyof DraftFields>(key: K, value: DraftFields[K]) {
     setForm((current) => ({ ...current, [key]: value }));
   }
 
   return (
-    <ArticleEditDialog title={`Edit ${articleSectionTitles[section].toLowerCase()}`} onClose={onClose}>
+    <ArticleEditDialog title={`Edit ${articleSectionTitles[section].toLowerCase()}`} busy={uploading} onClose={onClose}>
       <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); onSave(form); }}>
-        {field ? (
+        {section === 'poster' ? (
+          <PosterField
+            posterUrl={form.posterUrl}
+            posterR2Key={form.posterR2Key}
+            onChange={({ r2Key, url }) => {
+              setForm((current) => ({ ...current, posterR2Key: r2Key, posterUrl: url }));
+            }}
+            onUploadingChange={setUploading}
+            onNotify={onNotify}
+          />
+        ) : field ? (
           <div>
             <Label htmlFor="candidate-section">{section === 'summary' ? 'Quick summary (one bullet per line)' : articleSectionTitles[section]}</Label>
             <Textarea id="candidate-section" rows={4} value={form[field]} onChange={(e) => setField(field, e.target.value)}
@@ -109,7 +122,7 @@ export function CandidateSectionEditor({ section, draft, continuity, stories, ev
             )}
           </>
         )}
-        <Button type="submit">Apply to preview</Button>
+        <Button type="submit" disabled={uploading}>{uploading ? 'Uploading…' : 'Apply to preview'}</Button>
       </form>
     </ArticleEditDialog>
   );

@@ -265,6 +265,7 @@ export const events = pgTable(
     editorialState: editorialStateEnum('editorial_state').notNull().default('draft'),
     isAutopilot: boolean('is_autopilot').notNull().default(false),
     ogImageR2Key: text('og_image_r2_key'),
+    posterR2Key: text('poster_r2_key'),
     correctionNote: text('correction_note'),
     correctedAt: timestamp('corrected_at', { withTimezone: true }),
     publishedAt: timestamp('published_at', { withTimezone: true }),

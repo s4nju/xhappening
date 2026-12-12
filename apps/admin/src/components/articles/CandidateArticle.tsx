@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { AlertTriangle, GitMerge, Loader2, RefreshCw, Zap } from 'lucide-react';
+import { AlertTriangle, GitMerge, ImagePlus, Loader2, RefreshCw, Zap } from 'lucide-react';
 import type { EventListItem, IngestionCandidate, StoryArcSummary } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { Badge, Button, Input } from '@/components/ui/primitives';
@@ -31,6 +31,7 @@ export function CandidateArticle({
   onRedraft,
   onDismiss,
   onRemoveReceipt,
+  onNotify,
 }: {
   candidate: IngestionCandidate;
   draftOverride?: DraftFields;
@@ -43,6 +44,7 @@ export function CandidateArticle({
   onRedraft: (instruction: string) => void;
   onDismiss: () => void;
   onRemoveReceipt: (index: number) => void;
+  onNotify: (msg: string, tone?: 'ok' | 'err') => void;
 }) {
   const [editing, setEditing] = useState<CandidateSection | 'redraft' | null>(null);
   const pending = candidate.triage_status === 'pending';
@@ -84,6 +86,12 @@ export function CandidateArticle({
         </div>
         {pending && (
           <div className="flex flex-wrap items-center gap-1.5">
+            {!appendUpdate && (
+              <Button variant="outline" size="sm" disabled={busy} onClick={() => setEditing('poster')}>
+                <ImagePlus aria-hidden="true" className="size-3.5" />
+                {draft.posterUrl ? 'Edit poster' : 'Attach poster'}
+              </Button>
+            )}
             <Button variant="ghost" size="sm" disabled={busy} onClick={() => setEditing('redraft')}>
               <RefreshCw aria-hidden="true" className={cn('size-3.5', pendingAction === 'redrafting' && 'motion-safe:animate-spin')} />
               {pendingAction === 'redrafting' ? 'Redrafting…' : 'Redraft'}
@@ -129,6 +137,7 @@ export function CandidateArticle({
           edition_date: candidate.edition_date,
           category: draft.category,
           tldr_bullets: tldr,
+          poster_url: draft.posterUrl,
           background_context: draft.backgroundContext,
           origin_summary: draft.originSummary,
           discourse_summary: draft.discourseSummary,
@@ -150,7 +159,7 @@ export function CandidateArticle({
         </ArticleEditDialog>
       )}
       {editing && editing !== 'redraft' && (
-        <CandidateSectionEditor section={editing} draft={draft} continuity={continuity} stories={stories} events={events}
+        <CandidateSectionEditor section={editing} draft={draft} continuity={continuity} stories={stories} events={events} onNotify={onNotify}
           onSave={(changed) => { onDraftChange(changed); setEditing(null); }} onClose={() => setEditing(null)} />
       )}
     </>

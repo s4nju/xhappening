@@ -15,6 +15,8 @@ export interface DraftFields {
   newStoryArcTitle: string;
   newStoryArcSummary: string;
   updateArcSummary: boolean;
+  posterR2Key: string | null;
+  posterUrl: string | null;
 }
 
 export interface ParsedContinuityProposal {
@@ -67,6 +69,8 @@ export function extractDraft(cand: IngestionCandidate): DraftFields {
     newStoryArcTitle: cp?.proposed_new_story_arc?.title ?? '',
     newStoryArcSummary: cp?.proposed_new_story_arc?.current_summary ?? '',
     updateArcSummary: Boolean(cp?.proposed_arc_summary_update),
+    posterR2Key: null,
+    posterUrl: null,
   };
 }
 

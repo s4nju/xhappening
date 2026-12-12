@@ -1,6 +1,8 @@
 ---
 import { getSiteUrl, type EventListItem } from '@/lib/api';
 import { CATEGORY_MAP, formatShortDate, getEditionHref } from '@/lib/constants';
+import ArticlePoster from './ArticlePoster.astro';
+import TopicIcon from './TopicIcon.astro';
 import ReceiptCard from './ReceiptCard.astro';
 
 interface Props {
@@ -17,6 +19,7 @@ const categoryInfo = CATEGORY_MAP[event.category] ?? {
 const summaryLine = event.tldr_bullets[0] || event.origin_summary;
 const extraBullets = event.tldr_bullets.length > 1 ? event.tldr_bullets.slice(1) : [];
 const leadReceipt = event.lead_receipt ?? null;
+const posterUrl = event.poster_url ?? null;
 const receiptCount = event.receipt_count ?? 0;
 const briefId = `brief-${event.slug}`;
 const siteUrl = getSiteUrl();
@@ -43,8 +46,9 @@ const heatBadge =
     <div class="mb-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
       <a
         href={getEditionHref(categoryDate, event.category)}
-        class="font-medium text-secondary hover:text-ink transition-colors"
+        class="inline-flex items-center gap-1.5 font-medium text-secondary hover:text-ink transition-colors"
       >
+        <TopicIcon topic={event.category} class="size-3.5" />
         {categoryInfo.shortLabel}
       </a>
 
@@ -113,7 +117,14 @@ const heatBadge =
       </div>
     )}
 
-    {/* Embedded Twitter/X Card for immediate familiarity */}
+    {/* Attached Article Poster (Twitter/X style media frame) */}
+    {posterUrl && (
+      <div class="mt-3">
+        <ArticlePoster src={posterUrl} alt={event.headline} />
+      </div>
+    )}
+
+    {/* Embedded Twitter/X Card (rendered underneath the poster when both are attached) */}
     {leadReceipt && (
       <div class="mt-2.5">
         <ReceiptCard receipt={leadReceipt} variant="compact" />
@@ -121,8 +132,8 @@ const heatBadge =
     )}
 
     {/* Interactive Footer Action Row */}
-    <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 mt-1.5 text-xs sm:text-[13px]">
-      <div class="flex flex-wrap items-center gap-3">
+    <div class="flex flex-wrap items-center justify-between gap-x-3 max-[379px]:gap-x-1 gap-y-1 mt-1.5 text-xs sm:text-[13px]">
+      <div class="flex flex-wrap items-center gap-3 max-[379px]:gap-2">
         <a
           href={`/event/${event.slug}`}
           class="group/read font-medium text-accent-text hover:underline inline-flex items-center gap-1 pressable"
@@ -164,7 +175,7 @@ const heatBadge =
         )}
       </div>
 
-      <div class="flex items-center gap-1.5">
+      <div class="ml-auto flex items-center gap-1.5 max-[379px]:gap-0">
         {event.update_count > 0 && (
           <span class="inline-flex items-center gap-1.5 text-xs text-secondary tabular-nums">
             <span class="h-1.5 w-1.5 rounded-full bg-[var(--x-green)]" aria-hidden="true"></span>

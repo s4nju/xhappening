@@ -1,6 +1,7 @@
 ---
 import ProfileAvatar from '@/components/ProfileAvatar.astro';
 import type { EntitySummary, StoryArcSummary } from '@/lib/api';
+import RecapHeading from '@/components/RecapHeading.astro';
 import SearchTrigger from './SearchTrigger.astro';
 
 export interface RelatedEntityItem {
@@ -139,7 +140,7 @@ function formatHandle(handle: string | null): string | null {
   </section>
 
   <section id="digest-signup" class={panelClass}>
-    <h2 class={headingClass}>Daily recap</h2>
+    <RecapHeading />
     <p class="mt-2 text-sm text-secondary leading-snug">
       Get the top stories from X in an email.
     </p>

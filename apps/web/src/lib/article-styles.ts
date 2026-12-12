@@ -1,4 +1,6 @@
 export const articleStyles = {
+  posterFrame: 'w-fit max-w-full overflow-hidden rounded-2xl border border-line bg-bg',
+  posterImage: 'block h-auto w-auto min-h-24 max-w-full object-cover',
   // Matches the desktop lg:col-span-8 column inside BaseLayout's max-w-5xl (64rem)
   // minus sm:px-6 (3rem) with lg:gap-8 (2rem): (2 * 61rem - 2rem) / 3 = 40rem (640px).
   columnMaxWidth: 'max-w-[40rem]',

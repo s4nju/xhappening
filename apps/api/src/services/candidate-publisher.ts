@@ -64,6 +64,7 @@ export interface PublishCandidateOptions {
   backlinkPriorEventIds?: string[];
   updateArcSummary?: boolean;
   arcSummaryOverride?: string;
+  posterR2Key?: string | null;
 }
 
 export interface PublishCandidateResult {
@@ -499,6 +500,7 @@ export async function publishCandidateTransaction(
         discourseSummary: opts.discourseSummary ?? draft.discourse_summary,
         editorialState: publishNow ? 'published' : 'draft',
         isAutopilot,
+        posterR2Key: opts.posterR2Key ?? null,
         publishedAt: publishNow ? new Date() : null,
       })
       .returning();

@@ -131,6 +131,8 @@ export const EventListItemSchema = z
     editorial_state: EditorialStateSchema,
     is_autopilot: z.boolean(),
     og_image_url: z.string().nullable(),
+    poster_r2_key: z.string().nullable(),
+    poster_url: z.string().nullable(),
     correction_note: z.string().nullable(),
     corrected_at: z.string().nullable(),
     published_at: z.string().nullable(),
