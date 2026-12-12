@@ -1,8 +1,10 @@
+import { refreshPublishWatch } from './publish-watch.js';
 import cron, { type ScheduledTask } from 'node-cron';
 import { config } from '../config.js';
 import { runIngestionSweep } from './orchestrator.js';
 import { getGrokAuditScheduleSetting } from './state.js';
 
+let watchTask: ScheduledTask | null = null;
 let fastWireTask: ScheduledTask | null = null;
 let grokAuditTask: ScheduledTask | null = null;
 
@@ -36,6 +38,16 @@ export function startPipelineScheduler(): void {
     console.log(
       '[pipeline:scheduler] Started Tier A Fast Wire cron (every 2 hours from 8 AM to 10 PM ET, plus 3 AM and 6 AM ET).',
     );
+  }
+
+  if (!watchTask && config.enablePublishWatch && config.twitterApiIoKey) {
+    watchTask = cron.schedule('* * * * *', async () => {
+      try {
+        await refreshPublishWatch();
+      } catch (err) {
+        console.error('[pipeline:publish-watch] Refresh failed', err);
+      }
+    }, { noOverlap: true });
   }
 
   void reloadGrokAuditSchedule();
@@ -94,6 +106,8 @@ export async function reloadGrokAuditSchedule(): Promise<void> {
 }
 
 export function stopPipelineScheduler(): void {
+  watchTask?.stop();
+  watchTask = null;
   if (fastWireTask) {
     fastWireTask.stop();
     fastWireTask = null;

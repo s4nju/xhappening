@@ -1,3 +1,4 @@
+import { initialSignals, publishAdvice } from '../pipeline/publish-advice.js';
 import crypto from 'node:crypto';
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi';
 import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
@@ -33,6 +34,7 @@ import {
   EventUpdateSchema,
   HeatTierSchema,
   IngestionCandidateSchema,
+  PublishAdviceSchema,
   ReceiptSchema,
   StoryArcStatusSchema,
   StoryArcSummarySchema,
@@ -213,6 +215,7 @@ adminRoutes.openapi(listCandidatesRoute, async (c) => {
         confidence_score: r.confidenceScore,
         editorial_run_id: r.editorialRunId ?? null,
         editor_score: r.editorScore ?? null,
+        publish_advice: publishAdvice(r),
         quality_tier: (r.qualityTier ?? 'standard') as 'chief_editor' | 'standard' | 'needs_review',
         continuity_proposal: (r.continuityProposal ?? null) as Record<string, unknown> | null,
         verification_report: (r.verificationReport ?? null) as Record<string, unknown> | null,
@@ -224,6 +227,27 @@ adminRoutes.openapi(listCandidatesRoute, async (c) => {
     },
     200,
   );
+});
+
+// Poll just the visible candidates without replacing drafts or resetting pagination.
+adminRoutes.openapi(createRoute({
+  method: 'get',
+  path: '/candidates/advice',
+  tags: ['Admin Triage'],
+  request: { query: z.object({ ids: z.string().max(3700) }) },
+  responses: {
+    200: { description: 'Current recommendations', content: { 'application/json': {
+      schema: z.array(z.object({
+        id: z.string(), editorial_run_id: z.string().nullable(), publish_advice: PublishAdviceSchema.nullable(),
+      })),
+    } } },
+  },
+}), async c => {
+  const ids = c.req.valid('query').ids.split(',').filter(id => z.string().uuid().safeParse(id).success);
+  const rows = ids.length ? await db.select().from(ingestionCandidates).where(inArray(ingestionCandidates.id, ids)) : [];
+  return c.json(rows.map(row => ({
+    id: row.id, editorial_run_id: row.editorialRunId, publish_advice: publishAdvice(row),
+  })), 200);
 });
 
 const triggerSweepRoute = createRoute({
@@ -831,6 +855,7 @@ adminRoutes.openapi(redraftCandidateRoute, async (c) => {
           confidence_score: r.confidenceScore,
           editorial_run_id: r.editorialRunId ?? null,
           editor_score: r.editorScore ?? null,
+          publish_advice: publishAdvice(r),
           quality_tier: (r.qualityTier ?? 'standard') as
             | 'chief_editor'
             | 'standard'
@@ -879,6 +904,7 @@ const deleteCandidateReceiptRoute = createRoute({
           schema: z.object({
             id: z.string().uuid(),
             hydrated_receipts: z.array(z.record(z.any())),
+            publish_advice: PublishAdviceSchema.nullable(),
           }),
         },
       },
@@ -932,9 +958,15 @@ adminRoutes.openapi(deleteCandidateReceiptRoute, async (c) => {
         missing_receipts: nextReceipts.length === 0,
       };
 
+      const publishSignals = {
+        ...initialSignals(nextReceipts, candidate.publishSignals?.forecast,
+          candidate.publishSignals?.startedAt ?? candidate.createdAt.getTime()),
+        stopped: 'edited' as const,
+      };
       await tx
         .update(ingestionCandidates)
         .set({
+          publishSignals,
           hydratedReceipts: nextReceipts,
           llmDraft: nextDraft,
         })
@@ -942,6 +974,7 @@ adminRoutes.openapi(deleteCandidateReceiptRoute, async (c) => {
 
       return {
         id: candidate.id,
+        publish_advice: publishAdvice({ ...candidate, publishSignals, hydratedReceipts: nextReceipts }),
         hydrated_receipts: nextReceipts as unknown as Array<Record<string, unknown>>,
       };
     });

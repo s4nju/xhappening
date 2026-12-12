@@ -24,7 +24,7 @@ import {
 } from './types.js';
 
 const TWITTERAPI_IO_BASE = 'https://api.twitterapi.io';
-const COST_PER_ITEM_USD = 0.00015; // $0.15 per 1,000 items (15 credits/item)
+export const COST_PER_ITEM_USD = 0.00015; // $0.15 per 1,000 items (15 credits/item)
 
 interface TwitterApiIoTweet {
   id?: string;

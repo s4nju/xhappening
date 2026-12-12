@@ -1,3 +1,4 @@
+import { synthesisBrief } from './readiness.js';
 import { config } from '../../config.js';
 import type { ContinuityProposal } from '../../db/schema.js';
 import { toSlug } from '../../lib/slug.js';
@@ -205,6 +206,7 @@ export async function draftStoryBrief(params: {
   const sections = [
     `EDITION DATE (US Eastern Time): ${editionDate}`,
     `WORKING TOPIC: ${seed.workingHeadline} (suggested category: ${seed.category})`,
+    synthesisBrief(seed, dossier, continuity.action === 'append_same_day_update'),
     `CONTINUITY CONTEXT: ${JSON.stringify(continuity)}`,
     steerInstruction ? `HUMAN EDITOR STEER INSTRUCTION: ${steerInstruction}` : null,
     previousDraft && revisionDirectives && revisionDirectives.length > 0

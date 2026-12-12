@@ -33,6 +33,10 @@ export interface ParsedContinuityProposal {
 }
 
 export interface ParsedVerificationReport {
+  reviewed_evidence?: {
+    sources: Array<{ id: string; title: string; url: string; tier: number }>;
+    reaction_only: boolean;
+  };
   passed?: boolean;
   critical_failures?: number;
   unsupported_claims?: number;

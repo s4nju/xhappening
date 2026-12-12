@@ -43,6 +43,13 @@
       "when": 1797075600000,
       "tag": "0005_event_poster_image",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797080000000,
+      "tag": "0006_publish_signals",
+      "breakpoints": true
     }
   ]
 }

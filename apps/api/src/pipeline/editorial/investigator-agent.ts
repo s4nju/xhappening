@@ -7,6 +7,8 @@ import {
   renderProtectedDossierForPrompt,
 } from './dossier-compiler.js';
 import { editorialConfig } from './editorial-config.js';
+import { researchNeeds } from './readiness.js';
+import { getSourceAuthorityTier } from './source-authority.js';
 import { sanitizeXHandleForLookup } from './enrichment-utils.js';
 import { callEditorialLlmJson, type LlmCallUsage } from './llm-client.js';
 import { validateExternalArticleUrl } from './safe-fetch.js';
@@ -119,6 +121,67 @@ export interface InvestigationStats {
   toolLog: InvestigationToolLogEntry[];
 }
 
+type ToolCall = z.infer<typeof ToolCallSchema>;
+
+// X search treats every term as required. A whole headline rarely matches the original post.
+export function postSearchQuery(seed: StorySeed) {
+  const names = seed.primaryEntities
+    .slice(0, 2)
+    .map((e) => e.name.trim())
+    .filter(Boolean);
+  const terms = seed.workingHeadline.match(/[\p{L}\p{N}]+/gu) ?? [];
+  const keywords = terms.filter(
+    (t) =>
+      t.length > 2 &&
+      !/^(the|after|before|and|for|from|with|was|has|are|over|that|this|about|its|into|says)$/i.test(t),
+  );
+  const topic = names.join(' ').toLowerCase();
+  const extra = keywords.filter((t) => !topic.includes(t.toLowerCase())).slice(0, names.length ? 1 : 3);
+  return ([...names, ...extra].join(' ') || seed.workingHeadline).slice(0, 140);
+}
+
+export function researchPlan(
+  plan: z.infer<typeof InvestigationPlanSchema>,
+  seed: StorySeed,
+  gaps: ReturnType<typeof researchNeeds>,
+  history: InvestigationToolLogEntry[],
+): ToolCall[] {
+  // Use existing calls first. Reserve a slot for a missing source even if the planner stops early.
+  const calls = plan.sufficient ? [] : [...plan.tool_calls];
+  const priority: ToolCall[] = [];
+  const topic = seed.workingHeadline.slice(0, 115);
+  const webAttempts = history.filter((h) => h.tool === 'search_web_news').length;
+  if (gaps.web && webAttempts < 2) {
+    const index = calls.findIndex((c) => c.tool === 'search_web_news');
+    const prioritizeTierOne = gaps.maxTier === 1 ? webAttempts === 0 : webAttempts > 0;
+    const query = prioritizeTierOne
+      ? topic + ' (site:reuters.com OR site:apnews.com OR site:bbc.com)'
+      : topic + ' official statement';
+    priority.push(
+      index >= 0
+        ? calls.splice(index, 1)[0]!
+        : {
+            tool: 'search_web_news',
+            query: query.slice(0, 180),
+            reason: 'Verify the central development independently.',
+          },
+    );
+  }
+  if (gaps.post && !history.some((h) => h.tool === 'search_x_posts')) {
+    const index = calls.findIndex((c) => c.tool === 'search_x_posts');
+    priority.push(
+      index >= 0
+        ? calls.splice(index, 1)[0]!
+        : {
+            tool: 'search_x_posts',
+            query: postSearchQuery(seed),
+            reason: 'Locate a genuine original post or official response.',
+          },
+    );
+  }
+  return [...priority, ...calls].slice(0, 3);
+}
+
 export async function runInvestigativeEnrichment(params: {
   seed: StorySeed;
   dossier: EvidenceDossier;
@@ -132,11 +195,17 @@ export async function runInvestigativeEnrichment(params: {
   const stats: InvestigationStats = { rounds: 0, toolCallsExecuted: 0, usage: [], toolLog: [] };
 
   // Pre-fetch up to 2 allowlisted seed article URLs right away (zero LLM turns!)
+  const startMs = Date.now();
+  const expired = () =>
+    abortSignal?.aborted || Date.now() - startMs >= editorialConfig.limits.investigationWallCapMs;
   let preFetched = 0;
-  for (const url of seed.seedArticleUrls) {
-    if (preFetched >= 2) break;
+  for (const url of [...seed.seedArticleUrls].sort(
+    (a, b) => getSourceAuthorityTier(a) - getSourceAuthorityTier(b),
+  )) {
+    if (preFetched >= 2 || expired()) break;
     if (!validateExternalArticleUrl(url).ok) continue;
-    const art = await tools.fetchArticleExcerpt(url);
+    preFetched += 1;
+    const art = await tools.fetchArticleExcerpt(url).catch(() => null);
     if (art) {
       addWebArticleToDossier(dossier, {
         url,
@@ -145,7 +214,6 @@ export async function runInvestigativeEnrichment(params: {
         excerpt: art.excerpt,
         metadataOnly: false,
       });
-      preFetched += 1;
     }
   }
 
@@ -154,13 +222,13 @@ export async function runInvestigativeEnrichment(params: {
     return stats;
   }
 
-  const startMs = Date.now();
   let xSearchesUsed = 0;
   let userLookupsUsed = 0;
   const validArchiveEventIds = new Set(
     dossier.historical.map((h) => h.eventId).filter((id): id is string => Boolean(id)),
   );
   const executedCallKeys = new Set<string>();
+  let plannerSatisfied = false;
 
   for (let round = 1; round <= editorialConfig.limits.maxInvestigationRounds; round++) {
     if (abortSignal?.aborted) break;
@@ -168,14 +236,20 @@ export async function runInvestigativeEnrichment(params: {
     if (stats.toolCallsExecuted >= editorialConfig.limits.maxInvestigationToolCalls) break;
 
     // Early-exit heuristic after round 1 if dossier already has solid corroboration
-    const hasTier12Web = dossier.webArticles.some((w) => w.authorityTier <= 2);
-    if (round > 1 && dossier.tweets.length >= 3 && hasTier12Web && !steerInstruction) {
+    const gaps = researchNeeds(seed.category, dossier, continuity.action === 'append_same_day_update');
+    if (
+      round > 1 &&
+      !gaps.web &&
+      !gaps.post &&
+      !steerInstruction &&
+      (dossier.tweets.length >= 3 || plannerSatisfied)
+    ) {
       break;
     }
 
     const fetchableList = Array.from(dossier.observedFetchableUrls)
       .filter((u) => validateExternalArticleUrl(u).ok)
-      .filter((u) => !dossier.webArticles.some((w) => w.url === u))
+      .filter((u) => !dossier.webArticles.some((w) => w.url === u && w.excerpt.length > 500))
       .slice(0, 8);
 
     const userPayload = `EDITION DATE (ET): ${editionDate}
@@ -184,6 +258,8 @@ CONTINUITY DECISION: ${continuity.action} (${continuity.continuity_rationale})
 ${steerInstruction ? `EDITOR STEER INSTRUCTION: ${steerInstruction}` : ''}
 INVESTIGATION ROUND: ${round} / ${editorialConfig.limits.maxInvestigationRounds}
 REMAINING TOOL BUDGET: total=${editorialConfig.limits.maxInvestigationToolCalls - stats.toolCallsExecuted}, x_search=${editorialConfig.limits.maxXSearchesPerStory - xSearchesUsed}, user_lookup=${editorialConfig.limits.maxUserLookupsPerStory - userLookupsUsed}
+GAPS: ${gaps.web ? 'Find independent tier ' + (gaps.maxTier === 1 ? '1' : '1/2') + ' coverage of this exact event. Use a short entity + action query and prioritize the relevant official source.' : ''} ${gaps.post ? 'Find a non-parody X catalyst or response with substantial engagement.' : ''}
+PREVIOUS SEARCHES (avoid repeating): ${JSON.stringify(stats.toolLog.map((h) => h.target))}
 OBSERVED_FETCHABLE_URLS: ${JSON.stringify(fetchableList)}
 
 ${renderProtectedDossierForPrompt(dossier)}`;
@@ -206,15 +282,16 @@ ${renderProtectedDossierForPrompt(dossier)}`;
       break;
     }
 
-    if (plan.sufficient || plan.tool_calls.length === 0) break;
+    plannerSatisfied = plan.sufficient;
+    const calls = researchPlan(plan, seed, gaps, stats.toolLog);
+    if (!calls.length) break;
 
-    let roundMadeProgress = false;
-    for (const call of plan.tool_calls) {
+    for (const call of calls) {
       if (abortSignal?.aborted) break;
       if (Date.now() - startMs >= editorialConfig.limits.investigationWallCapMs) break;
       if (stats.toolCallsExecuted >= editorialConfig.limits.maxInvestigationToolCalls) break;
 
-      const dedupKey = JSON.stringify(call);
+      const dedupKey = JSON.stringify({ ...call, reason: undefined }).toLowerCase();
       if (executedCallKeys.has(dedupKey)) continue;
       executedCallKeys.add(dedupKey);
 
@@ -223,10 +300,9 @@ ${renderProtectedDossierForPrompt(dossier)}`;
         xSearchesUsed += 1;
         stats.toolCallsExecuted += 1;
         const before = dossier.tweets.length;
-        const found = await tools.searchXPosts(call.query, editionDate);
+        const found = await tools.searchXPosts(call.query, editionDate).catch(() => []);
         for (const t of found.slice(0, 5)) {
           addEnrichedTweetToDossier(dossier, t);
-          roundMadeProgress = true;
         }
         stats.toolLog.push({
           round,
@@ -245,7 +321,6 @@ ${renderProtectedDossierForPrompt(dossier)}`;
         const found = await tools.lookupXUserRecent(clean, editionDate);
         for (const t of found.slice(0, 3)) {
           addEnrichedTweetToDossier(dossier, t);
-          roundMadeProgress = true;
         }
         stats.toolLog.push({
           round,
@@ -257,10 +332,16 @@ ${renderProtectedDossierForPrompt(dossier)}`;
       } else if (call.tool === 'search_web_news') {
         stats.toolCallsExecuted += 1;
         const before = dossier.webArticles.length;
-        const results = await tools.searchWebNews(call.query, editionDate);
-        for (const item of results.slice(0, 4)) {
+        const results = await tools.searchWebNews(call.query, editionDate).catch(() => []);
+        const ranked = [...results].sort(
+          (a, b) =>
+            Number(a.metadataOnly) - Number(b.metadataOnly) ||
+            getSourceAuthorityTier(a.url) - getSourceAuthorityTier(b.url),
+        );
+        for (const item of ranked.slice(0, 4)) {
           const normalized = item.url.trim();
-          if (!item.metadataOnly && validateExternalArticleUrl(normalized).ok) {
+          const metadataOnly = item.metadataOnly || !validateExternalArticleUrl(normalized).ok;
+          if (!metadataOnly) {
             dossier.observedFetchableUrls.add(normalized);
           }
           addWebArticleToDossier(dossier, {
@@ -268,9 +349,8 @@ ${renderProtectedDossierForPrompt(dossier)}`;
             title: item.title,
             publishedAt: item.publishedAt,
             excerpt: item.snippet,
-            metadataOnly: item.metadataOnly,
+            metadataOnly,
           });
-          roundMadeProgress = true;
         }
         stats.toolLog.push({
           round,
@@ -304,7 +384,6 @@ ${renderProtectedDossierForPrompt(dossier)}`;
             });
           }
           added = 1;
-          roundMadeProgress = true;
         }
         stats.toolLog.push({
           round,
@@ -323,7 +402,6 @@ ${renderProtectedDossierForPrompt(dossier)}`;
           if (hRow) {
             hRow.summary = detail;
             added = 1;
-            roundMadeProgress = true;
           }
         }
         stats.toolLog.push({
@@ -336,7 +414,7 @@ ${renderProtectedDossierForPrompt(dossier)}`;
       }
     }
 
-    if (!roundMadeProgress) break;
+    if (!stats.toolLog.some((entry) => entry.round === round && entry.addedCount > 0)) break;
   }
 
   return stats;
@@ -348,15 +426,16 @@ ${renderProtectedDossierForPrompt(dossier)}`;
  */
 export async function runTargetedMicroResearch(params: {
   query: string;
+  scope?: 'web' | 'x' | 'both';
   dossier: EvidenceDossier;
   tools: EditorialToolProvider;
   editionDate: string;
 }): Promise<void> {
-  const { query, dossier, tools, editionDate } = params;
+  const { query, dossier, tools, editionDate, scope = 'both' } = params;
   const trimmed = query.trim();
   if (trimmed.length < 3) return;
 
-  if (trimmed.startsWith('@')) {
+  if (scope === 'both' && trimmed.startsWith('@')) {
     const clean = sanitizeXHandleForLookup(trimmed);
     if (clean) {
       const posts = await tools.lookupXUserRecent(clean, editionDate);
@@ -366,21 +445,23 @@ export async function runTargetedMicroResearch(params: {
   }
 
   const [webRes, xRes] = await Promise.all([
-    tools.searchWebNews(trimmed, editionDate),
-    tools.searchXPosts(trimmed, editionDate),
+    scope === 'x' ? [] : tools.searchWebNews(trimmed, editionDate),
+    scope === 'web' ? [] : tools.searchXPosts(trimmed, editionDate),
   ]);
 
-  for (const item of webRes.slice(0, 2)) {
+  for (const item of webRes
+    .sort((a, b) => getSourceAuthorityTier(a.url) - getSourceAuthorityTier(b.url))
+    .slice(0, 2)) {
     const normalized = item.url.trim();
     if (!item.metadataOnly && validateExternalArticleUrl(normalized).ok) {
       dossier.observedFetchableUrls.add(normalized);
-      const art = await tools.fetchArticleExcerpt(normalized);
+      const art = scope === 'web' ? null : await tools.fetchArticleExcerpt(normalized).catch(() => null);
       addWebArticleToDossier(dossier, {
         url: normalized,
         title: art?.title ?? item.title,
         publishedAt: art?.publishedAt ?? item.publishedAt,
         excerpt: art?.excerpt ?? item.snippet,
-        metadataOnly: !art,
+        metadataOnly: false,
       });
     } else {
       addWebArticleToDossier(dossier, {

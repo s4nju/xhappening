@@ -1,3 +1,4 @@
+import { EvidenceReviewSchema, EVIDENCE_REVIEW_RULE } from './readiness.js';
 import { z } from 'zod';
 import { config } from '../../config.js';
 import type { ContinuityProposal } from '../../db/schema.js';
@@ -393,6 +394,7 @@ export function runDeterministicAudit(params: {
 }
 
 const FactCheckLlmSchema = z.object({
+  evidence_review: EvidenceReviewSchema,
   claims: z
     .array(
       z.object({
@@ -444,6 +446,7 @@ YOUR PROCESS:
    - UNVERIFIED_VIDEO_CLAIM: Describes video action not stated in text when E* is marked [Video attachment ... NOT inspected].
 3. CHECK DATE ANCHORING: If the primary E* tweet posted_at_utc is >36 hours before EDITION DATE (ET), flag if the draft falsely implies it was posted "today".
 4. SARCASM, JOKES & SATIRE KILL SWITCH (CRITICAL): Do NOT rely only on parody_or_satire=TRUE. Inspect tone, exaggeration, meme templates, reply context, and lack of independent corroboration. If a primary E* post is sarcasm, deadpan humor, irony, parody, satire, or a prank/shitpost, flag UNSUPPORTED/CONTRADICTED if the draft treats it as real news — AND set hard_exclude=true with hard_exclude_reason="Sarcasm/satire/joke post mistaken for news" whenever the core story is just a joke/sarcastic post rather than a real news event.
+${EVIDENCE_REVIEW_RULE}
 5. INDEPENDENT LEGAL SAFETY AUDIT: Independently assess has_personal_allegation, involves_minor, involves_private_individual, defamation_risk_level, and hard_exclude (true for minors, private non-public individual doxxing, non-consensual content, crypto spam, or sarcasm/satire/joke posts mistaken for real news).
 
 ${SHARED_NO_COMMENT_CONTRACT}
@@ -454,6 +457,7 @@ ${SHARED_ATTRIBUTION_CONTRACT}
 
 Return STRICT JSON matching this EXACT schema:
 {
+  "evidence_review": { "corroboration": [], "x_context": [], "relevance": 0.0, "satire_role": "none" },
   "claims": [
     {
       "claim": "Atomic factual assertion from the draft",
@@ -601,6 +605,7 @@ ${protectedDossier}`;
           : involvesPrivateIndividual
             ? 'involves_private_individual'
             : null),
+      evidenceReview: data.evidence_review,
       claims: data.claims,
       requiredFixes: Array.from(new Set([...deterministic.criticalErrors, ...data.required_fixes])),
       advisoryWarnings: [...deterministic.warnings],

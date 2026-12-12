@@ -18,14 +18,24 @@ import {
   createEmptyDossier,
   hydrateAndExpandPrimaryEvidence,
 } from './dossier-compiler.js';
-import {
-  editorialConfig,
-  getModelFamily,
-  isEligibleAttachedReceipt,
-} from './editorial-config.js';
+import { editorialConfig, getModelFamily } from './editorial-config.js';
 import { runCrossModelFactCheck, runDeterministicAudit } from './fact-checker.js';
-import { runInvestigativeEnrichment, runTargetedMicroResearch } from './investigator-agent.js';
+import {
+  postSearchQuery,
+  runInvestigativeEnrichment,
+  runTargetedMicroResearch,
+} from './investigator-agent.js';
 import { isBudgetDowngraded, type LlmCallUsage } from './llm-client.js';
+import {
+  assessEvidence,
+  attemptRank,
+  evidenceCount,
+  editorialRepairs,
+  isUsablePost,
+  MIN_PLATFORM_RELEVANCE,
+  needsTierOne,
+  outranks,
+} from './readiness.js';
 import { draftStoryBrief } from './reporter-agent.js';
 import type {
   ChiefEditorOutput,
@@ -126,7 +136,12 @@ export function passesEditorialAutopilotLocks(params: {
     }
   }
 
-  if (vr.critical_failures > 0 || vr.unsupported_claims > 0 || vr.contradicted_claims > 0) {
+  if (
+    vr.claims?.some((c) => c.verdict === 'PARTIALLY_SUPPORTED') ||
+    vr.critical_failures > 0 ||
+    vr.unsupported_claims > 0 ||
+    vr.contradicted_claims > 0
+  ) {
     return { allowed: false, blockedReason: 'fact_check_not_clean' };
   }
   if (vr.parody_or_satire_catalyst) {
@@ -188,7 +203,7 @@ export function curateReceiptsFromDossier(
 
   for (const id of draft.selected_receipt_ids) {
     const item = byId.get(id);
-    if (!item || !isEligibleAttachedReceipt(item.receipt)) continue;
+    if (!item || !isUsablePost(item)) continue;
     const pid = item.receipt.external_post_id ?? item.receipt.source_url;
     if (seenPostIds.has(pid)) continue;
     seenPostIds.add(pid);
@@ -198,7 +213,7 @@ export function curateReceiptsFromDossier(
 
   if (chosen.length === 0) {
     for (const item of dossier.tweets) {
-      if (!isEligibleAttachedReceipt(item.receipt)) continue;
+      if (!isUsablePost(item)) continue;
       const pid = item.receipt.external_post_id ?? item.receipt.source_url;
       if (seenPostIds.has(pid)) continue;
       seenPostIds.add(pid);
@@ -361,11 +376,16 @@ export async function runStoryDesk(params: {
       quoteMismatches: number;
       defamationBackstopTriggered: boolean;
       revisionCount: number;
+      evidence: ReturnType<typeof assessEvidence>;
+      rank: number[];
     } | null = null;
 
     let currentDraft: EditorialDraftOutput | null = null;
     let nextDirectives: string[] | undefined = undefined;
 
+    const update =
+      continuity.action === 'append_same_day_update' && Boolean(continuity.matched_event_id);
+    let optionalRepair = false;
     // --- Stage 3 -> 4 -> 5 Bounded Revision Loop ---
     for (let rev = 0; rev <= maxRevisions; rev++) {
       if (effectiveSignal.aborted) break;
@@ -483,9 +503,22 @@ export async function runStoryDesk(params: {
           );
           break;
         }
+        if (optionalRepair && bestAttempt && !abortSignal?.aborted) {
+          stageMetrics.repair_failed = true;
+          break;
+        }
         throw revErr;
       }
 
+      const evidence = assessEvidence(dossier, factCheck, currentDraft.selected_receipt_ids);
+      const directives = editorialRepairs(review, factCheck, update);
+      const missingWeb = needsTierOne(currentDraft.category)
+        ? !evidence.tier1
+        : evidence.evidence.sources.length === 0;
+      const relevance = evidence.evidence.relevance;
+      const needsContext =
+        (!update && !evidence.posts.length) ||
+        (relevance != null && Math.round(relevance * 100) < MIN_PLATFORM_RELEVANCE);
       const passRecord: Record<string, unknown> = {
         pass: rev + 1,
         review_mode: useCombinedReview ? 'combined' : 'split',
@@ -501,7 +534,8 @@ export async function runStoryDesk(params: {
         deterministic_critical_errors: det.criticalErrors,
         deterministic_warnings: det.warnings,
         editor_warnings: review.editorWarnings,
-        directives: review.editDirectives,
+        directives,
+        reviewed_evidence: evidence.evidence,
         missing_info_query: review.missingInfoQuery,
         non_supported_claims: factCheck.claims.filter((c) => c.verdict !== 'SUPPORTED'),
         draft_snapshot: {
@@ -528,7 +562,7 @@ export async function runStoryDesk(params: {
         score: review.totalScore,
         verdict: review.verdict,
         rubricBreakdown: review.rubricBreakdown,
-        directives: review.editDirectives,
+        directives,
       });
 
       // Persist full per-pass history immediately so logs survive timeouts/errors on subsequent passes
@@ -540,18 +574,16 @@ export async function runStoryDesk(params: {
       });
 
       console.info(
-        `[editorial:run] pass=${rev + 1} runId=${editorialRunId} score=${review.totalScore} verdict=${review.verdict} crit=${factCheck.criticalFailures} directives=${review.editDirectives.length} rubric=${JSON.stringify(review.rubricBreakdown)} writerMs=${writerMs} verifyMs=${verifyMs} editMs=${editMs}`,
+        `[editorial:run] pass=${rev + 1} runId=${editorialRunId} score=${review.totalScore} verdict=${review.verdict} crit=${factCheck.criticalFailures} directives=${directives.length} rubric=${JSON.stringify(review.rubricBreakdown)} writerMs=${writerMs} verifyMs=${verifyMs} editMs=${editMs}`,
       );
 
-      // Convergence guard: keep the best draft by (criticalFailures ASC, editorScore DESC)
-      const isBetter =
-        !bestAttempt ||
-        factCheck.criticalFailures < bestAttempt.factCheck.criticalFailures ||
-        (factCheck.criticalFailures === bestAttempt.factCheck.criticalFailures &&
-          review.totalScore >= bestAttempt.review.totalScore);
-
+      // Keep evidence and verdict from the same pass. Later research cannot certify an older draft.
+      const rank = attemptRank(review, factCheck, update, missingWeb, needsContext);
+      const isBetter = !bestAttempt || factCheck.hardExclude || outranks(rank, bestAttempt.rank);
       if (isBetter) {
         bestAttempt = {
+          evidence,
+          rank,
           draft: currentDraft,
           factCheck,
           review,
@@ -562,50 +594,97 @@ export async function runStoryDesk(params: {
         };
       }
 
-      if (review.verdict === 'pass' || review.verdict === 'discard') {
-        break;
-      }
-
-      if (review.verdict === 'revise' && rev < maxRevisions) {
-        nextDirectives = review.editDirectives;
+      if (review.verdict === 'discard' || factCheck.hardExclude || rev >= maxRevisions) break;
+      if (optionalRepair) break;
+      const canResearch =
+        estimatedCostUsd < editorialConfig.budgets.maxCostPerStoryUsd * 0.8 &&
+        !effectiveSignal.aborted &&
+        Date.now() - startedAt + editorialConfig.limits.minRemainingMsForRevision <
+          editorialConfig.limits.clusterTimeoutMs;
+      let query = review.missingInfoQuery;
+      let scope: 'web' | 'x' | 'both' = 'both';
+      if (review.verdict === 'pass') {
+        // One bounded polish/research pass only. Do not rewrite around legal or satire warnings.
         if (
-          review.missingInfoQuery &&
-          estimatedCostUsd < editorialConfig.budgets.maxCostPerStoryUsd * 0.8
-        ) {
-          (stageMetrics.micro_research_queries as string[]).push(review.missingInfoQuery);
-          await runTargetedMicroResearch({
-            query: review.missingInfoQuery,
-            dossier,
-            tools,
-            editionDate,
-          });
-        }
-      } else {
-        break;
+          downgraded ||
+          !canResearch ||
+          factCheck.hasPersonalAllegation ||
+          factCheck.defamationRiskLevel === 'high' ||
+          factCheck.defamationRiskLevel === 'medium' ||
+          (evidence.satire && !evidence.evidence.reaction_only) ||
+          currentDraft.category === 'creators_drama'
+        )
+          break;
+        if (!directives.length && !missingWeb && !needsContext) break;
+        if (!factCheck.evidenceReview && !directives.length) break;
+        optionalRepair = true;
+        // Spend at most one remaining investigation call on the missing evidence.
+        const room =
+          invStats.toolCallsExecuted < editorialConfig.limits.maxInvestigationToolCalls &&
+          !(stageMetrics.micro_research_queries as string[]).length;
+        const canSearchX =
+          invStats.toolLog.filter((h) => h.tool === 'search_x_posts').length <
+          editorialConfig.limits.maxXSearchesPerStory;
+        scope = needsContext && canSearchX ? 'x' : 'web';
+        query =
+          scope === 'x' ? postSearchQuery(seed) : missingWeb ? query || currentDraft.headline : null;
+        if (
+          !room ||
+          invStats.toolLog.some(
+            (h) =>
+              h.tool === (scope === 'x' ? 'search_x_posts' : 'search_web_news') &&
+              h.target.toLowerCase() === query?.toLowerCase(),
+          )
+        )
+          query = null;
       }
+      if (query && canResearch && !(stageMetrics.micro_research_queries as string[]).includes(query)) {
+        (stageMetrics.micro_research_queries as string[]).push(query);
+        const before = evidenceCount(dossier);
+        await runTargetedMicroResearch({
+          query,
+          dossier,
+          tools,
+          editionDate,
+          scope,
+        }).catch(() => {
+          stageMetrics.micro_research_failed = true;
+        });
+        if (evidenceCount(dossier) > before) {
+          directives.push(
+            'Check the new evidence for independent confirmation and the actual X context. Correct only supported details and their citations. Keep unresolved claims qualified.',
+          );
+        }
+      }
+      if (optionalRepair && !directives.length) break;
+      if (optionalRepair) stageMetrics.readiness_repair = directives;
+      nextDirectives = directives.length
+        ? directives
+        : ['Fix the failed verification items and recheck all claims.'];
     }
 
     if (!bestAttempt) {
       throw new Error('Editorial desk produced no draft attempt.');
     }
 
-    const { draft, factCheck, review } = bestAttempt;
-    const curatedReceipts = curateReceiptsFromDossier(draft, dossier);
-    const parodyCatalyst = dossier.tweets.slice(0, 2).some((t) => t.parodyOrSatire);
-    const tier1News = dossier.webArticles.some((w) => w.authorityTier === 1);
-    const tier2News = dossier.webArticles.some((w) => w.authorityTier === 2);
+    const { draft, factCheck, review, evidence } = bestAttempt;
+    // Only attach posts explicitly verified as material to this story. Do not fill
+    // empty slots with unrelated posts returned by a timeline or thread search.
+    const curatedReceipts = curateReceiptsFromDossier(draft, { ...dossier, tweets: evidence.posts });
+    const partial = factCheck.claims.some((c) => c.verdict === 'PARTIALLY_SUPPORTED');
 
     const verificationReport: VerificationReport = {
-      passed: factCheck.passed && review.verdict === 'pass',
+      passed: factCheck.passed && !partial && review.verdict === 'pass',
+      reviewed_evidence: evidence.evidence,
       critical_failures: factCheck.criticalFailures,
       unsupported_claims: factCheck.unsupportedClaims,
       contradicted_claims: factCheck.contradictedClaims,
       quote_mismatches: bestAttempt.quoteMismatches,
       defamation_backstop_triggered: bestAttempt.defamationBackstopTriggered,
       defamation_risk_level: factCheck.defamationRiskLevel,
-      parody_or_satire_catalyst: parodyCatalyst,
-      tier1_news_corroborated: tier1News,
-      tier2_news_corroborated: tier2News,
+      parody_or_satire_catalyst: evidence.satire,
+      tier1_news_corroborated: evidence.tier1,
+      tier2_news_corroborated: evidence.tier2,
       deterministic_warnings: bestAttempt.deterministicWarnings,
       editor_warnings: review.editorWarnings,
       rubric_breakdown: review.rubricBreakdown,
@@ -615,7 +694,7 @@ export async function runStoryDesk(params: {
     const finalStatus: DeskRunResult['status'] =
       factCheck.hardExclude || review.verdict === 'discard'
         ? 'discarded'
-        : review.verdict === 'pass' && factCheck.criticalFailures === 0
+        : verificationReport.passed && factCheck.criticalFailures === 0
           ? 'passed'
           : 'needs_review';
 

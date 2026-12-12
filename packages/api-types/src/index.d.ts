@@ -865,6 +865,47 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/candidates/advice": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query: {
+                    ids: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Current recommendations */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            id: string;
+                            editorial_run_id: string | null;
+                            publish_advice: components["schemas"]["PublishAdvice"];
+                        }[];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/pipeline/sweep": {
         parameters: {
             query?: never;
@@ -1386,6 +1427,7 @@ export interface paths {
                             hydrated_receipts: {
                                 [key: string]: unknown;
                             }[];
+                            publish_advice: components["schemas"]["PublishAdvice"];
                         };
                     };
                 };
@@ -3161,6 +3203,25 @@ export interface components {
                 is_deleted: boolean;
             }[];
         };
+        PublishAdvice: {
+            score: number;
+            /** @enum {string} */
+            decision: "priority" | "ready" | "watch" | "hold" | "revise" | "low";
+            reasons: string[];
+            hold_label: string | null;
+            signals: {
+                label: string;
+                score: number;
+                weight: number;
+                basis: string;
+            }[];
+            /** @enum {string} */
+            monitoring: "inactive" | "scheduled" | "complete" | "budget" | "unavailable" | "edited";
+            checks: number;
+            last_observed_at: string | null;
+            next_check_at: string | null;
+            replies_sampled: number;
+        } | null;
         IngestionCandidate: {
             /** Format: uuid */
             id: string;
@@ -3186,6 +3247,7 @@ export interface components {
             }[];
             has_personal_allegation: boolean;
             confidence_score: number;
+            publish_advice: components["schemas"]["PublishAdvice"];
             /** Format: uuid */
             editorial_run_id?: string | null;
             editor_score?: number | null;

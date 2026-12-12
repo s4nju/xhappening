@@ -14,6 +14,7 @@ import {
 } from '../db/schema.js';
 import type { Category } from '../lib/slug.js';
 import { shiftDate, todayET } from '../lib/time.js';
+import { initialSignals } from './publish-advice.js';
 import {
   CandidateConflictError,
   CandidateNotFoundError,
@@ -740,6 +741,8 @@ export async function runIngestionSweep(options?: {
         totalEditorialCostUsd += res.estimatedCostUsd;
         if (res.status === 'discarded' || res.status === 'failed') continue;
 
+        const forecast = triage.seeds.find(seed => seed.clusterHash === res.clusterHash)?.forecast;
+        const publishSignals = initialSignals(res.hydratedReceipts, forecast);
         let persistedCandidateId: string | null = null;
 
         // Atomic In-Place Pending-Candidate Refresh when superseding an existing pending card
@@ -763,6 +766,7 @@ export async function runIngestionSweep(options?: {
                   hasPersonalAllegation: res.hasPersonalAllegation,
                   confidenceScore: Number((res.editorScore / 100).toFixed(3)),
                   editorialRunId: res.editorialRunId,
+                  publishSignals,
                   editorScore: res.editorScore,
                   qualityTier: res.qualityTier,
                   continuityProposal: res.continuityProposal,
@@ -803,6 +807,7 @@ export async function runIngestionSweep(options?: {
               hasPersonalAllegation: res.hasPersonalAllegation,
               confidenceScore: Number((res.editorScore / 100).toFixed(3)),
               editorialRunId: res.editorialRunId,
+              publishSignals,
               editorScore: res.editorScore,
               qualityTier: res.qualityTier,
               continuityProposal: res.continuityProposal,
@@ -996,6 +1001,13 @@ export async function redraftSingleCandidate(params: {
       steerInstruction: params.steerInstruction,
     });
 
+    // Rewriting text must not erase measured growth or start another paid watch on the same posts.
+    const previous = existing.publishSignals;
+    const fresh = initialSignals(deskRes.hydratedReceipts, previous?.forecast);
+    const ids = (signals: typeof fresh) => Object.keys(signals.observations[0]!.engagement).sort().join(',');
+    const publishSignals = previous && previous.stopped !== 'edited' && ids(previous) === ids(fresh)
+      ? previous
+      : fresh;
     const [updated] = await db
       .update(ingestionCandidates)
       .set({
@@ -1007,6 +1019,7 @@ export async function redraftSingleCandidate(params: {
         hasPersonalAllegation: deskRes.hasPersonalAllegation,
         confidenceScore: Number((deskRes.editorScore / 100).toFixed(3)),
         editorialRunId: deskRes.editorialRunId,
+        publishSignals,
         editorScore: deskRes.editorScore,
         qualityTier: deskRes.qualityTier,
         continuityProposal: deskRes.continuityProposal,

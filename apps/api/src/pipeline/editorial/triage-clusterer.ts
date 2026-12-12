@@ -10,6 +10,8 @@ import { editorialConfig } from './editorial-config.js';
 import { callEditorialLlmJson, type LlmCallUsage } from './llm-client.js';
 import type { StorySeed } from './types.js';
 
+// Optional estimates must never reject an otherwise usable discovery response.
+const estimate = z.number().min(0).max(1).optional().catch(undefined);
 const SeedClusterSchema = z.object({
   working_headline: z
     .string()
@@ -42,6 +44,11 @@ const SeedClusterSchema = z.object({
     .max(1)
     .nullish()
     .transform((v) => v ?? 0.6),
+  platform_relevance: estimate,
+  curiosity_gap: estimate,
+  novelty: estimate,
+  cultural_impact: estimate,
+  audience_breadth: estimate,
   signal_indices: z.array(z.number().int().nonnegative()).min(1),
   primary_entities: z
     .array(
@@ -121,6 +128,11 @@ STRICT SELECTION & FILTERING RULES:
    - virality_score: Speed and scale of X spread, quote-tweet activity, meme/share potential.
    - controversy_score: Degree of public backlash, friction, polarized clash, scandal, or reversal.
    - search_demand_score: Likelihood people Google this topic right now (household-name entity, Google Trends surge, viral mystery).
+   - platform_relevance: Would a reader who missed X need this explained? Rate X-native catalysts or consequential responses high, routine announcements below 0.5.
+   - curiosity_gap: Is context missing, with people asking what happened or sharing unexplained fragments?
+   - novelty: What changed since the supplied archive and candidates? New event or reversal high, repeated reactions low.
+   - cultural_impact: Likely lasting consequences or cultural significance, independent of outrage.
+   - audience_breadth: Independent communities involved, excluding duplicate posts and syndicated coverage.
    - newsworthiness_score: Cultural/news significance and factual verifiability.
 
 Return STRICT JSON:
@@ -133,6 +145,8 @@ Return STRICT JSON:
       "virality_score": 0.90,
       "controversy_score": 0.82,
       "search_demand_score": 0.88,
+      "platform_relevance": 0.91, "curiosity_gap": 0.82, "novelty": 0.88,
+      "cultural_impact": 0.75, "audience_breadth": 0.68,
       "signal_indices": [0, 4],
       "primary_entities": [{ "name": "Entity Name", "x_handle": "@handle" }],
       "seed_tweet_urls": ["https://x.com/..."],
@@ -357,6 +371,15 @@ export async function triageAndClusterSignals(
       workingHeadline: cluster.working_headline,
       category: cluster.category,
       newsworthinessScore: potencyScore,
+      forecast: {
+        relevance: cluster.platform_relevance,
+        virality: cluster.virality_score,
+        curiosity: cluster.curiosity_gap,
+        search: cluster.search_demand_score,
+        novelty: cluster.novelty,
+        impact: cluster.cultural_impact ?? cluster.newsworthiness_score,
+        breadth: cluster.audience_breadth,
+      },
       signalIndices: cluster.signal_indices,
       signalSources,
       sourceCount: Math.max(distinctFamilies.size, 1),

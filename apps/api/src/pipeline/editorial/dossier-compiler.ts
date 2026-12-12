@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { extractTweetUrls, parseTweetUrl } from '../providers/types.js';
-import { editorialConfig, isEligibleAttachedReceipt } from './editorial-config.js';
+import { editorialConfig } from './editorial-config.js';
+import { isUsablePost } from './readiness.js';
 import { getSourceAuthorityTier, normalizeDomain } from './source-authority.js';
 import type {
   EditorialToolProvider,
@@ -71,7 +72,16 @@ export function addWebArticleToDossier(
 ): string {
   const normalizedUrl = article.url.trim();
   const existing = dossier.webArticles.find((w) => w.url === normalizedUrl);
-  if (existing) return existing.id;
+  if (existing) {
+    // Keep stable W* IDs when deeper research upgrades a lead to a real excerpt.
+    if (!article.metadataOnly && article.excerpt.trim() && (existing.metadataOnly || article.excerpt.length > existing.excerpt.length)) {
+      existing.excerpt = article.excerpt;
+      existing.metadataOnly = false;
+      existing.title = article.title || existing.title;
+      existing.publishedAt = article.publishedAt ?? existing.publishedAt;
+    }
+    return existing.id;
+  }
 
   const id = `W${dossier.webArticles.length + 1}`;
   const domain = normalizeDomain(normalizedUrl);
@@ -211,7 +221,7 @@ export function renderProtectedDossierForPrompt(
   );
 
   const attachableReceiptIds = dossier.tweets
-    .filter((t) => isEligibleAttachedReceipt(t.receipt))
+    .filter((t) => isUsablePost(t))
     .map((t) => t.id);
   const uninspectedVideoIds = dossier.tweets.filter((t) => t.hasVideo).map((t) => t.id);
   const hist = historicalOverride ?? dossier.historical;
@@ -229,8 +239,9 @@ export function renderProtectedDossierForPrompt(
       `lang: ${t.lang ?? 'en'}`,
       `source_url: ${r.source_url}`,
       `attachable_receipt: ${
-        isEligibleAttachedReceipt(r)
+        isUsablePost(t)
           ? 'true'
+          : t.parodyOrSatire || r.is_deleted ? 'false (flagged or deleted post, do not attach or use as independent confirmation)'
           : `false (needs >=${editorialConfig.limits.minReceiptViews.toLocaleString('en-US')} views, or >=${editorialConfig.limits.minReceiptRatioViews.toLocaleString('en-US')} views with >=${Number((editorialConfig.limits.minReceiptLikeRatio * 100).toFixed(2))}% likes:views — cite for facts only, DO NOT include in selected_receipt_ids)`
       }`,
       `parody_or_satire: ${t.parodyOrSatire ? `TRUE (${t.parodyReason})` : 'false'}`,
@@ -299,7 +310,7 @@ export function buildCompactDossierSummaryForDb(dossier: EvidenceDossier): Recor
       posted_at: t.receipt.posted_at,
       views: t.receipt.engagement_snapshot?.views ?? null,
       likes: t.receipt.engagement_snapshot?.likes ?? null,
-      attachable_receipt: isEligibleAttachedReceipt(t.receipt),
+      attachable_receipt: isUsablePost(t),
       parody: t.parodyOrSatire,
       parody_reason: t.parodyReason ?? null,
       has_video: t.hasVideo,

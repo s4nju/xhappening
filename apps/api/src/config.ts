@@ -46,6 +46,7 @@ export const config = {
   redditClientId: process.env.REDDIT_CLIENT_ID ?? '',
   redditClientSecret: process.env.REDDIT_CLIENT_SECRET ?? '',
   maxXReadsPerSweep: parsePositiveInt(process.env.MAX_X_READS_PER_SWEEP, 20),
+  enablePublishWatch: process.env.ENABLE_PUBLISH_WATCH !== 'false',
   enablePipelineCron: process.env.ENABLE_PIPELINE_CRON === 'true',
   grokAuditDefaultTimeEt: process.env.GROK_AUDIT_DEFAULT_TIME_ET ?? '18:30',
   grokManualCooldownMinutes: parsePositiveInt(process.env.GROK_MANUAL_COOLDOWN_MINUTES, 60),

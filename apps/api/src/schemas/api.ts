@@ -256,6 +256,21 @@ export const SearchResponseSchema = z
   })
   .openapi('SearchResponse');
 
+export const PublishAdviceSchema = z.object({
+  score: z.number().int(),
+  decision: z.enum(['priority', 'ready', 'watch', 'hold', 'revise', 'low']),
+  reasons: z.array(z.string()),
+  hold_label: z.string().nullable(),
+  signals: z.array(z.object({
+    label: z.string(), score: z.number(), weight: z.number(), basis: z.string(),
+  })),
+  monitoring: z.enum(['inactive', 'scheduled', 'complete', 'budget', 'unavailable', 'edited']),
+  checks: z.number(),
+  last_observed_at: z.string().nullable(),
+  next_check_at: z.string().nullable(),
+  replies_sampled: z.number(),
+}).openapi('PublishAdvice');
+
 export const IngestionCandidateSchema = z
   .object({
     id: z.string().uuid(),
@@ -277,6 +292,7 @@ export const IngestionCandidateSchema = z
     hydrated_receipts: z.array(z.record(z.any())),
     has_personal_allegation: z.boolean(),
     confidence_score: z.number(),
+    publish_advice: PublishAdviceSchema.nullable(),
     editorial_run_id: z.string().uuid().nullable().optional(),
     editor_score: z.number().nullable().optional(),
     quality_tier: z.enum(['chief_editor', 'standard', 'needs_review']).optional(),

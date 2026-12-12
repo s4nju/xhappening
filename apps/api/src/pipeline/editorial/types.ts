@@ -4,6 +4,7 @@ import type {
   HydratedReceiptDraft,
   LlmCandidateDraft,
   SignalSourceItem,
+  StoryForecast,
   VerificationReport,
 } from '../../db/schema.js';
 import { CATEGORIES, HEAT_TIERS, VERIFICATION_STATUSES, type Category } from '../../lib/slug.js';
@@ -71,6 +72,7 @@ export interface StorySeed {
   workingHeadline: string;
   category: Category;
   newsworthinessScore: number;
+  forecast?: StoryForecast;
   signalIndices: number[];
   signalSources: SignalSourceItem[];
   sourceCount: number;
@@ -176,6 +178,7 @@ export interface DeterministicAuditResult {
 }
 
 export interface FactCheckOutput {
+  evidenceReview?: z.infer<typeof import('./readiness.js').EvidenceReviewSchema>;
   passed: boolean;
   criticalFailures: number;
   unsupportedClaims: number;

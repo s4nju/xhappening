@@ -1,3 +1,4 @@
+import { AdviceBadge } from './articles/PublishAdvice';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { announce } from '@ui-sdk/core';
 import { registerShortcut } from '@ui-sdk/core/shortcuts';
@@ -59,6 +60,44 @@ export function TriageQueueTab({ stories, events, lastSweepAt, onNotify, onDataC
     hasMoreRef.current = list.hasMore;
   });
 
+  // Refresh advice independently of pagination, selection and unsaved article edits.
+  useEffect(() => {
+    const controller = new AbortController();
+    let busy = false;
+    async function refreshAdvice() {
+      if (busy || document.hidden) return;
+      busy = true;
+      const pending = itemsRef.current.filter(item => item.triage_status === 'pending');
+      try {
+        for (let i = 0; i < pending.length; i += 100) {
+          const batch = pending.slice(i, i + 100);
+          const { data } = await api.GET('/admin/candidates/advice', {
+            params: { query: { ids: batch.map(row => row.id).join(',') } },
+            signal: controller.signal,
+          });
+          if (!data || controller.signal.aborted) return;
+          const byId = new Map(data.map(row => [row.id, row]));
+          setItems(current => current.map(item => {
+            const latest = byId.get(item.id);
+            if (!latest || !batch.includes(item) || item.editorial_run_id !== latest.editorial_run_id) return item;
+            return { ...item, publish_advice: latest.publish_advice };
+          }));
+        }
+      } catch {
+        // Keep the previous assessment while offline and retry on the next tick.
+      } finally {
+        busy = false;
+      }
+    }
+    const timer = window.setInterval(refreshAdvice, 60_000);
+    document.addEventListener('visibilitychange', refreshAdvice);
+    return () => {
+      controller.abort();
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', refreshAdvice);
+    };
+  }, [setItems]);
+
   const startAction = useCallback((id: string, action: CandidatePendingAction) => {
     if (pendingActionsRef.current[id]) return false;
     pendingActionsRef.current = { ...pendingActionsRef.current, [id]: action };
@@ -108,6 +147,7 @@ export function TriageQueueTab({ stories, events, lastSweepAt, onNotify, onDataC
           ? {
               ...item,
               triage_status: nextStatus,
+              publish_advice: null,
               reviewed_at: reviewedAt,
               ...(nextStatus === 'dismissed' ? { dismiss_reason: 'not_newsworthy' } : {}),
             }
@@ -231,7 +271,7 @@ export function TriageQueueTab({ stories, events, lastSweepAt, onNotify, onDataC
       });
       if (error || !data) throw new Error('Remove receipt failed');
       setItems((current) => current.map((item) => (
-        item.id === candidate.id ? { ...item, hydrated_receipts: data.hydrated_receipts } : item
+        item.id === candidate.id ? { ...item, hydrated_receipts: data.hydrated_receipts, publish_advice: data.publish_advice } : item
       )));
       onNotify('Attached post removed.');
     } catch {
@@ -291,6 +331,8 @@ export function TriageQueueTab({ stories, events, lastSweepAt, onNotify, onDataC
                     <Loader2 aria-hidden="true" className="size-3 motion-safe:animate-spin" />
                     {CANDIDATE_ACTION_LABELS[pendingAction]}
                   </Badge>
+                ) : candidate.triage_status === 'pending' && candidate.publish_advice ? (
+                  <AdviceBadge advice={candidate.publish_advice} edited={Boolean(draftsById[candidate.id])} />
                 ) : (
                   <Badge variant={candidate.triage_status === 'pending' ? 'warn' : 'default'} className="capitalize">
                     {candidate.triage_status.replaceAll('_', ' ')}

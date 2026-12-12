@@ -1,3 +1,4 @@
+import { EvidenceReviewSchema, EVIDENCE_REVIEW_RULE } from './readiness.js';
 import { z } from 'zod';
 import { config } from '../../config.js';
 import type { ContinuityProposal } from '../../db/schema.js';
@@ -43,6 +44,7 @@ const ChiefEditorLlmSchema = z.object({
 });
 
 const CombinedVerifyAndEditSchema = z.object({
+  evidence_review: EvidenceReviewSchema,
   claims: z
     .array(
       z.object({
@@ -115,7 +117,7 @@ Score the draft fairly and rigorously on the 7-Dimension 100-Point Rubric:
 7. receipt_curation (0..5): Best 0–6 primary posts marked attachable_receipt=true (>=100k views, or >=10k views with >=5% likes:views ratio) in logical order (catalyst -> response -> reaction), clean thread grouping. Never penalize excluding posts marked attachable_receipt=false.
 
 BE CALIBRATED: Do not inflate weak drafts, and do not invent nitpicks to hold a genuinely clean, accurate, human-sounding draft below 90.
-If score < 88, emit concise, concrete, non-contradictory edit_directives AND (only if an external fact/response is genuinely missing) a short missing_info_query.
+If score < 90, any dimension falls below 75%, or any claim is partially supported, emit concise, concrete, non-contradictory edit_directives AND (only if an external fact/response is genuinely missing) a short missing_info_query.
 
 Return STRICT JSON matching this EXACT schema:
 {
@@ -153,6 +155,7 @@ PART 1 — INDEPENDENT FACT-CHECK & LEGAL SAFETY:
 - Distinguish undisputed primary-source facts (state directly without aggregator @handles) vs. disputed allegations, rumors, or opinions (attribute clearly).
 - Check 36-hour stale-event date anchoring vs EDITION DATE (ET).
 - SARCASM, JOKES & SATIRE KILL SWITCH (CRITICAL): Do NOT rely only on parody_or_satire=TRUE. Judge whether the catalyst post(s) are sarcasm, deadpan humor, ironic shitposting, meme gags, fake-screenshot pranks, or satire — especially if an extraordinary claim comes from a single X post with zero Tier-1/2 corroboration or replies treating it as a joke. If the entire story is just a joke/sarcastic post with no real-world news event, set hard_exclude=true and hard_exclude_reason="Sarcasm/satire/joke post mistaken for news".
+${EVIDENCE_REVIEW_RULE}
 - Independently assess has_personal_allegation, involves_minor, involves_private_individual, defamation_risk_level, and hard_exclude.
 
 PART 2 — 7-DIMENSION 100-POINT MANAGING EDITOR RUBRIC:
@@ -165,11 +168,12 @@ PART 2 — 7-DIMENSION 100-POINT MANAGING EDITOR RUBRIC:
 7. receipt_curation (0..5): Best 0–6 primary posts marked attachable_receipt=true (>=100k views, or >=10k views with >=5% likes:views ratio) in logical narrative order. Never penalize excluding posts marked attachable_receipt=false.
 
 BE CALIBRATED: Do not inflate weak drafts, and do not invent nitpicks to hold a genuinely clean, accurate, human-sounding draft below 90.
-Emit concise, concrete, self-consistent edit_directives and optional missing_info_query ONLY when score < 88 or critical failures exist.
+Emit concise, concrete, self-consistent edit_directives and optional missing_info_query when score < 90, a dimension falls below 75%, a claim is partially supported or critical failures exist.
 Keep your reasoning concise and output compact JSON (at most 15 atomic claims; keep each claim/note <= 140 chars).
 
 Return STRICT JSON matching this EXACT schema:
 {
+  "evidence_review": { "corroboration": [], "x_context": [], "relevance": 0.0, "satire_role": "none" },
   "claims": [
     {
       "claim": "Atomic factual assertion from the draft",
@@ -520,6 +524,7 @@ ${renderProtectedDossierForPrompt(dossier)}`;
     defamationRiskLevel: riskOrder[combinedRiskIdx]!,
     hardExclude,
     hardExcludeReason: data.hard_exclude_reason ?? deterministic.hardExclusionReason ?? null,
+    evidenceReview: data.evidence_review,
     claims: data.claims,
     requiredFixes: Array.from(new Set([...deterministic.criticalErrors, ...data.edit_directives])),
     advisoryWarnings: [...deterministic.warnings],

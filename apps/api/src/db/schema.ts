@@ -86,6 +86,26 @@ export type PipelineBudgetProvider =
   | 'openrouter'
   | 'web_search';
 
+export interface StoryForecast {
+  relevance?: number;
+  virality: number;
+  curiosity?: number;
+  search: number;
+  novelty?: number;
+  impact: number;
+  breadth?: number;
+}
+
+export interface PublishSignals {
+  forecast?: StoryForecast;
+  startedAt: number;
+  observations: Array<{ at: number; engagement: Record<string, number> }>;
+  replies?: { sampled: number; questions: number; repeated: number; corrections: number };
+  attempts: number;
+  lastAttempt?: number;
+  stopped?: 'budget' | 'unavailable' | 'complete' | 'edited';
+}
+
 export interface SignalSourceItem {
   provider: SignalProviderName;
   url: string;
@@ -135,6 +155,12 @@ export interface ContinuityProposal {
 }
 
 export interface VerificationReport {
+  reviewed_evidence?: {
+    sources: Array<{ id: string; title: string; url: string; tier: number }>;
+    context_urls: string[];
+    relevance?: number;
+    reaction_only: boolean;
+  };
   passed: boolean;
   critical_failures: number;
   unsupported_claims: number;
@@ -379,6 +405,7 @@ export const ingestionCandidates = pgTable(
     editorialRunId: uuid('editorial_run_id').references((): AnyPgColumn => editorialRuns.id, {
       onDelete: 'set null',
     }),
+    publishSignals: jsonb('publish_signals').$type<PublishSignals>(),
     editorScore: real('editor_score'),
     qualityTier: text('quality_tier').notNull().default('standard'), // chief_editor | standard | needs_review
     continuityProposal: jsonb('continuity_proposal').$type<ContinuityProposal | null>(),

@@ -1,3 +1,4 @@
+import { PublishAdvice } from './PublishAdvice';
 import { useState, type FormEvent } from 'react';
 import { AlertTriangle, GitMerge, ImagePlus, Loader2, RefreshCw, Zap } from 'lucide-react';
 import type { EventListItem, IngestionCandidate, StoryArcSummary } from '@/lib/api';
@@ -53,6 +54,8 @@ export function CandidateArticle({
   const draft = pending ? (draftOverride ?? extractDraft(candidate)) : extractDraft(candidate);
   const continuity = candidate.continuity_proposal as ParsedContinuityProposal | null;
   const verification = candidate.verification_report as ParsedVerificationReport | null;
+  const partial = verification?.claims?.filter(c => c.verdict === 'PARTIALLY_SUPPORTED').length ?? 0;
+  const issues = (verification?.critical_failures ?? 0) + partial;
   const tldr = draft.tldrText.split('\n').map((line) => line.trim()).filter(Boolean);
   const appendUpdate = draft.action === 'append_update';
   const linkedStory = stories.find((story) => story.id === draft.storyArcId);
@@ -82,7 +85,11 @@ export function CandidateArticle({
             <Badge variant={pending ? 'warn' : 'success'} className="capitalize">{candidate.triage_status.replaceAll('_', ' ')}</Badge>
           )}
           {typeof candidate.editor_score === 'number' && <Badge>Editor {Math.round(candidate.editor_score)}/100</Badge>}
-          {verification && <Badge variant={verification.passed ? 'success' : 'warn'}>{verification.passed ? 'Verified' : `${verification.critical_failures ?? 0} verification issues`}</Badge>}
+          {verification && (
+            <Badge variant={verification.passed && !issues ? 'success' : 'warn'}>
+              {issues ? `${issues} verification issue${issues === 1 ? '' : 's'}` : verification.passed ? 'Verified' : 'Review needed'}
+            </Badge>
+          )}
         </div>
         {pending && (
           <div className="flex flex-wrap items-center gap-1.5">
@@ -122,6 +129,9 @@ export function CandidateArticle({
           </div>
         )}
       </div>
+      {pending && candidate.publish_advice && (
+        <PublishAdvice advice={candidate.publish_advice} edited={Boolean(draftOverride)} />
+      )}
       {candidate.has_personal_allegation && (
         <p className="flex items-center gap-1.5 border-t border-line px-4 py-2 text-xs text-danger sm:px-6">
           <AlertTriangle aria-hidden="true" className="size-4 shrink-0" /> Autopilot is blocked. Verify attribution and allegation risk before publishing.

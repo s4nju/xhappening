@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+import { CHECK_INTERVAL, initialSignals, publishAdvice, summarizeReplies } from '../publish-advice.js';
+import { observe } from '../publish-watch.js';
 import { dedupAndRankSignals } from '../drafter.js';
 import { formatPriorRevisionsForPrompt } from '../editorial/chief-editor.js';
 import {
@@ -7,7 +9,9 @@ import {
   passesEditorialAutopilotLocks,
   shouldUseCombinedVerifyAndEdit,
 } from '../editorial/desk-runner.js';
-import { buildCompactDossierSummaryForDb } from '../editorial/dossier-compiler.js';
+import { assessEvidence, editorialRepairs, attemptRank, outranks, researchNeeds } from '../editorial/readiness.js';
+import { researchPlan } from '../editorial/investigator-agent.js';
+import { addWebArticleToDossier, createEmptyDossier, buildCompactDossierSummaryForDb } from '../editorial/dossier-compiler.js';
 import {
   editorialConfig,
   isEligibleAttachedReceipt,
@@ -16,7 +20,7 @@ import {
 } from '../editorial/editorial-config.js';
 import { runDeterministicAudit } from '../editorial/fact-checker.js';
 import { computeClusterPotencyScore } from '../editorial/triage-clusterer.js';
-import type { DeskRunResult, EditorialDraftOutput, EvidenceDossier } from '../editorial/types.js';
+import type { ChiefEditorOutput, DeskRunResult, EditorialDraftOutput, EvidenceDossier, FactCheckOutput, StorySeed } from '../editorial/types.js';
 import { searchWebNewsWithFallback } from '../editorial/web-search.js';
 import { isDuplicateCluster, passesAutopilotSafetyGates } from '../orchestrator.js';
 import { parseApproxTraffic, parseFeedItems } from '../providers/trends-rss.js';
@@ -745,6 +749,78 @@ describe('Attached tweet eligibility threshold (>=100k views or >=10k views with
     },
   };
 
+  const seed: StorySeed = {
+    clusterHash: 'acme', workingHeadline: baseDraft.headline, category: 'tech_ai',
+    signalIndices: [], signalSources: [], newsworthinessScore: 0.8, sourceCount: 1,
+    primaryEntities: [], seedArticleUrls: [], seedTweetUrls: [],
+  };
+  const checked: FactCheckOutput = {
+    passed: true, criticalFailures: 0, unsupportedClaims: 0, contradictedClaims: 0,
+    speakerConflations: 0, unverifiedVideoClaims: 0, hasPersonalAllegation: false,
+    involvesMinor: false, involvesPrivateIndividual: false, defamationRiskLevel: 'none',
+    hardExclude: false, hardExcludeReason: null, requiredFixes: [],
+    claims: [{ claim: 'Acme changed prices', verdict: 'SUPPORTED', evidence_ids: ['E2', 'W1'] }],
+    evidenceReview: { corroboration: ['W1', 'W2'], x_context: ['E1', 'E2'], satire_role: 'reaction_only', relevance: 0.91 },
+  };
+
+  it('prioritizes missing independent reporting and X receipts even if the planner stops early', () => {
+    const dossier = createEmptyDossier(seed, '2026-12-12');
+    dossier.tweets.push({ ...makeTweet('E1', 200000), parodyOrSatire: true });
+    addWebArticleToDossier(dossier, { url: 'https://reuters.com/article', title: 'Headline',
+      excerpt: 'Metadata only', publishedAt: null, metadataOnly: true });
+    const gaps = researchNeeds('news_politics', dossier, false);
+    const plan = { sufficient: true, unanswered_questions: [], tool_calls: [] };
+    assert.deepEqual(researchPlan(plan, seed, gaps, []).map(c => c.tool), ['search_web_news', 'search_x_posts']);
+    dossier.tweets.push(makeTweet('E2', 200000));
+    const id = addWebArticleToDossier(dossier, { url: 'https://reuters.com/article', title: 'Headline',
+      excerpt: 'Confirmed story', publishedAt: null, metadataOnly: false });
+    assert.equal(id, 'W1');
+    assert.deepEqual(researchPlan(plan, seed, researchNeeds('news_politics', dossier, false), []), []);
+  });
+
+  it('ties corroboration to supported claims and separates confirmed news from fan reactions', () => {
+    const dossier = createEmptyDossier(seed, '2026-12-12');
+    dossier.tweets.push({ ...makeTweet('E1', 200000), parodyOrSatire: true }, makeTweet('E2', 150000));
+    addWebArticleToDossier(dossier, { url: 'https://theverge.com/acme', title: 'Price change',
+      excerpt: 'Acme confirmed the change.', publishedAt: null, metadataOnly: false });
+    addWebArticleToDossier(dossier, { url: 'https://reuters.com/unrelated', title: 'Different story',
+      excerpt: 'Irrelevant reporting.', publishedAt: null, metadataOnly: false });
+    const result = assessEvidence(dossier, checked, ['E1', 'E2']);
+    assert.equal(result.tier1, false);
+    assert.equal(result.tier2, true);
+    assert.deepEqual(result.posts.map(p => p.id), ['E2']);
+    assert.equal(result.satire, true);
+    assert.equal(result.evidence.reaction_only, true);
+    const catalyst = assessEvidence(dossier, { ...checked, evidenceReview: { ...checked.evidenceReview!, satire_role: 'catalyst' } }, ['E2']);
+    assert.equal(catalyst.evidence.reaction_only, false);
+    dossier.webArticles[0]!.metadataOnly = true;
+    const unconfirmed = assessEvidence(dossier, checked, ['E2']);
+    assert.equal(unconfirmed.tier2, false);
+    assert.equal(unconfirmed.evidence.reaction_only, false);
+  });
+
+  it('targets weak dimensions and partial claims even after a pass, retaining the stronger verified version', () => {
+    const review: ChiefEditorOutput = {
+      totalScore: 94, verdict: 'pass', editDirectives: [], missingInfoQuery: null, editorWarnings: [],
+      rubricBreakdown: { factual_precision: 24, whole_story_completeness: 19, narrative_clarity: 14,
+        neutrality_attribution: 10, historical_continuity: 7, headline_packaging: 15, receipt_curation: 5 },
+    };
+    assert.match(editorialRepairs(review, checked, false).join(' '), /Previously/);
+    const fixed = { ...review, totalScore: 93, rubricBreakdown: { ...review.rubricBreakdown, historical_continuity: 9, headline_packaging: 12 } };
+    assert.deepEqual(editorialRepairs(fixed, checked, false), []);
+    assert.ok(editorialRepairs({ ...fixed, totalScore: 89 }, checked, false).length);
+    assert.deepEqual(editorialRepairs({ ...fixed, totalScore: 89 }, checked, true), []);
+    const partial: FactCheckOutput = { ...checked, claims: [{ ...checked.claims[0]!, verdict: 'PARTIALLY_SUPPORTED' }] };
+    assert.match(editorialRepairs(fixed, partial, false).join(' '), /Acme changed prices/);
+    const best = attemptRank(fixed, checked, false, false, false);
+    assert.ok(outranks(best, attemptRank(review, checked, false, false, false)));
+    assert.ok(outranks(best, attemptRank(fixed, partial, false, false, false)));
+    assert.ok(outranks(best, attemptRank(fixed, checked, false, true, false)));
+    const sourced = attemptRank(review, checked, false, false, false);
+    assert.ok(outranks(sourced, attemptRank(fixed, checked, false, true, false)));
+    assert.ok(outranks(sourced, attemptRank(fixed, checked, false, false, true)));
+  });
+
   it('allows X tweets with >=100k views OR (>=10k views and >=5% likes:views), and allows non-X receipts', () => {
     // Missing or under 10k views (even with high like ratio)
     assert.equal(isEligibleAttachedReceipt({ platform: 'x', engagement_snapshot: {} }), false);
@@ -927,6 +1003,118 @@ describe('Editorial Autopilot score thresholds (90+ articles, 80+ updates)', () 
     estimatedCostUsd: 0.01,
     durationMs: 500,
     ...overrides,
+  });
+
+  describe('Advisory publish score', () => {
+    const now = Date.parse('2026-12-11T14:00:00Z');
+    const postId = '1234567890123';
+    function candidate() {
+      const desk = makeDeskResult();
+      const receipts = [{
+        ...desk.hydratedReceipts[0]!, external_post_id: postId,
+        posted_at: new Date(now - 3_600_000).toISOString(), engagement_snapshot: { likes: 100 },
+      }];
+      const forecast = { relevance: 0.8, virality: 0.7, search: 0.6, curiosity: 0.7, novelty: 0.8, impact: 0.6, breadth: 0.5 };
+      return {
+        ...desk, llmDraft: desk.draft, triageStatus: 'pending', createdAt: new Date(now),
+        hydratedReceipts: receipts, publishSignals: initialSignals(receipts, forecast, now),
+      };
+    }
+
+    it('keeps all decisions advisory, including high scores with failed safeguards', () => {
+      const row = candidate();
+      const original = structuredClone(row);
+      const advice = publishAdvice(row, now)!;
+      assert.equal(advice.decision, 'watch');
+      assert.equal(advice.signals.length, 10);
+      assert.equal(advice.signals.reduce((sum, s) => sum + s.weight, 0), 100);
+      assert.equal(advice.score, 71);
+      assert.deepEqual(row, original);
+      assert.equal(publishAdvice({ ...row, triageStatus: 'approved' }, now), null);
+      assert.equal(publishAdvice({ ...row, editorScore: 89 }, now)?.decision, 'revise');
+      assert.equal(publishAdvice({ ...row, verificationReport: null }, now)?.decision, 'hold');
+      assert.equal(publishAdvice({ ...row, publishSignals: null }, now)?.monitoring, 'inactive');
+      assert.equal(publishAdvice(row, now + 36 * 3_600_000)?.decision, 'hold');
+      row.publishSignals.forecast = { relevance: 1, virality: 1, search: 1, impact: 1, breadth: 1, curiosity: 1, novelty: 1 };
+      assert.equal(publishAdvice(row, now)?.decision, 'priority');
+      assert.equal(publishAdvice({ ...row, hasPersonalAllegation: true }, now)?.decision, 'hold');
+      assert.equal(publishAdvice({ ...row, hydratedReceipts: [] }, now)?.decision, 'hold');
+      row.verificationReport.unsupported_claims = 1;
+      assert.equal(publishAdvice(row, now)?.decision, 'hold');
+      row.verificationReport.unsupported_claims = 0;
+      row.publishSignals.forecast.relevance = 0.74;
+      assert.equal(publishAdvice(row, now)?.decision, 'hold');
+      assert.equal(row.triageStatus, 'pending');
+    });
+
+    it('credits a researched X catalyst on an RSS lead while preserving safety checks', () => {
+      const row = candidate();
+      row.signalSources = row.signalSources.filter(s => s.provider === 'rss');
+      row.publishSignals.forecast!.relevance = 0.48;
+      const report = {
+        ...row.verificationReport,
+        parody_or_satire_catalyst: true,
+        reviewed_evidence: {
+          context_urls: [row.hydratedReceipts[0]!.source_url], relevance: 0.95, reaction_only: true,
+          sources: [{id: 'W1', title: 'Report', url: 'https://reuters.com/article', tier: 1}],
+        },
+      };
+      const advice = () => publishAdvice({ ...row, verificationReport: report }, now)!;
+      assert.equal(advice().decision, 'watch');
+      assert.equal(advice().signals[0]?.score, 95);
+      report.reviewed_evidence.reaction_only = false;
+      assert.equal(advice().hold_label, 'Satire');
+      report.reviewed_evidence.reaction_only = true;
+      report.tier1_news_corroborated = false;
+      assert.equal(advice().decision, 'hold');
+      report.parody_or_satire_catalyst = false;
+      report.reviewed_evidence.sources = [];
+      assert.equal(advice().hold_label, 'Sources');
+    });
+
+    it('samples once, compares real growth, and never performs more than four checks', async () => {
+      const row = candidate();
+      const costs: number[] = [];
+      let samples = 0;
+      const tools = {
+        reserve: async (_day: string, items: number) => { costs.push(items); return true; },
+        lookup: async () => new Map([[postId, { ...row.hydratedReceipts[0]!,
+          engagement_snapshot: { likes: 100 + costs.length ** 2 * 3_000 } }]]),
+        replies: async () => { samples++; return ['What happened?', 'Context?']; },
+      };
+      let state = row.publishSignals;
+      assert.equal(await observe(state, 'day', now + 1, tools), state);
+      for (let i = 1; i <= 5; i++) {
+        const at = now + CHECK_INTERVAL * i;
+        state = await observe(state, 'day', at, tools);
+        const advice = publishAdvice({ ...row, publishSignals: state }, at)!;
+        if (i === 1) assert.equal(advice.decision, 'ready');
+        if (i === 2) assert.match(advice.signals[2]!.basis, /Accelerating/);
+      }
+      assert.deepEqual(costs, [21, 1, 1, 1]);
+      assert.equal(samples, 1);
+      assert.equal(state.observations.length, 5);
+      assert.equal(state.stopped, 'complete');
+      assert.equal(row.triageStatus, 'pending');
+    });
+
+    it('skips paid calls when capped and ignores incomplete observations', async () => {
+      const state = candidate().publishSignals;
+      const tools = {
+        reserve: async () => false, lookup: async () => assert.fail('over budget'), replies: async () => [],
+      };
+      assert.equal((await observe(state, 'day', now + CHECK_INTERVAL, tools)).stopped, 'budget');
+      const missing = await observe(state, 'day', now + CHECK_INTERVAL, {
+        ...tools, reserve: async () => true, lookup: async () => new Map(),
+      });
+      assert.deepEqual(missing.observations, state.observations);
+      assert.equal(missing.attempts, 1);
+      const repeated = summarizeReplies(Array(24).fill('What happened?'));
+      assert.deepEqual(repeated, { sampled: 20, questions: 1, repeated: 19, corrections: 0 });
+      const row = candidate();
+      row.publishSignals.replies = repeated;
+      assert.equal(publishAdvice(row, now)?.decision, 'hold');
+    });
   });
 
   it('auto-publishes new articles at editor score >= 90 and blocks below 90', () => {
