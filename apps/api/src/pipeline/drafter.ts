@@ -116,7 +116,7 @@ Return STRICT JSON matching:
         "tldr_bullets": ["Direct 1-sentence answer to what happened", "Key stakes or why it is controversial", "Latest official status or response"],
         "origin_summary": "3-4 crisp sentences: synthesized newsroom account of what happened, one natural date anchor, concrete details/stakes, and verbatim quote only when sharp.",
         "discourse_summary": "3-4 crisp sentences: official/counterparty response in plain English, real fault line with specific arguments/voices, and a concrete closing detail.",
-        "announcement_tweet": "Emoji and hook\\n\\nConcrete payoff\\n\\nStory-specific teaser",
+        "announcement_tweet": "Emoji and news in one sentence\\n\\nOne concrete consequence or revealing detail",
         "update_summary": null,
         "entities": [{ "name": "Entity", "x_handle": "@handle", "entity_type": "person|brand|group|meme", "role": "primary|mentioned" }],
         "candidate_tweet_urls": ["https://x.com/..."],

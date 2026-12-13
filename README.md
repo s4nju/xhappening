@@ -47,7 +47,8 @@ Connect this single repository to **two** Cloudflare Pages projects:
 - **Root directory:** `/` (leave empty / monorepo root)
 - **Build command:** `pnpm turbo run build --filter=@xhappening/admin`
 - **Build output directory:** `apps/admin/dist`
-- **Environment variables:** `NODE_VERSION=22`, `VITE_API_URL`, `VITE_PUBLIC_SITE_URL`, `VITE_CDN_URL`
+- **Environment variables:** `NODE_VERSION=22`, `VITE_API_URL`, `VITE_CDN_URL`
+- Production builds use `https://xhappening.com` for public links and copied announcements. `VITE_PUBLIC_SITE_URL` only applies during local development.
 - **CLI deploy:** `pnpm deploy:admin` (uses `apps/admin/wrangler.jsonc`)
 
 ## Railway Deployment (`api.xhappening.com` -> `apps/api`)

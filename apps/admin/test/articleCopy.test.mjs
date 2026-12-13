@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { build } from 'vite';
 import { announcementTweet, articleInfo } from '../src/components/articles/articleCopy.ts';
 
 const site = 'https://xhappening.com';
@@ -14,26 +16,66 @@ const article = {
   receipts: [],
 };
 
+test('production links ignore a Workers deployment URL baked into the Vite environment', async () => {
+  const worker = 'https://xhappening-web.example.workers.dev';
+  const entry = fileURLToPath(new URL('../src/lib/api.ts', import.meta.url));
+  const [bundle] = await build({
+    configFile: false,
+    logLevel: 'silent',
+    define: { 'import.meta.env.VITE_PUBLIC_SITE_URL': JSON.stringify(worker) },
+    build: { write: false, lib: { entry, formats: ['es'] } },
+  });
+  const { code } = bundle.output[0];
+  const { PUBLIC_SITE_URL } = await import('data:text/javascript;base64,' + Buffer.from(code).toString('base64'));
+  assert.equal(PUBLIC_SITE_URL, site);
+  const published = { ...article, editorial_state: 'published', slug: 'trains' };
+  assert.equal(announcementTweet(published, PUBLIC_SITE_URL), article.announcement_tweet + ' 👇\n' + site + '/event/trains');
+});
+
 test('only published events include the actual article link', () => {
   const published = { ...article, slug: 'train-vote-1234', editorial_state: 'published' };
   assert.equal(announcementTweet(article, site), article.announcement_tweet);
   assert.equal(announcementTweet({ ...published, editorial_state: 'draft' }, site), article.announcement_tweet);
+  assert.ok(articleInfo(published, site).includes(site + '/event/train-vote-1234'));
   assert.equal(announcementTweet(published, site), article.announcement_tweet + ' 👇\n' + site + '/event/train-vote-1234');
 });
 
-test('old single-paragraph tweets get an emoji, a separate hook and a relevant teaser', () => {
+test('old single-paragraph tweets get a separate lead without a stock teaser', () => {
   const older = {
     ...article, announcement_tweet: 'The city could add six trains. A vote is due Monday.',
     receipts: [{ content_snapshot: 'Transit proposal' }],
   };
-  assert.equal(announcementTweet(older, site), '📰 The city could add six trains.\n\nA vote is due Monday.\n\nRead the original post');
+  assert.equal(announcementTweet(older, site), '📰 The city could add six trains.\n\nA vote is due Monday.');
 });
 
 test('edited articles use the stakes bullet and avoid repeating the headline', () => {
   const edited = { ...article, announcement_tweet: null, tldr_bullets: [article.headline, article.tldr_bullets[1]] };
-  assert.equal(announcementTweet(edited, site), '📰 City considers more late-night trains\n\nThe vote is scheduled for Monday.\n\nInside the story');
-  const debunked = { ...edited, verification_status: 'debunked' };
-  assert.match(announcementTweet(debunked, site), /How the claim fell apart$/);
+  assert.equal(announcementTweet(edited, site), '📰 City considers more late-night trains\n\nThe vote is scheduled for Monday.');
+});
+
+test('uses complete summary sentences and skips repeated facts', () => {
+  const edited = { ...article, announcement_tweet: null };
+  assert.equal(announcementTweet(edited, site), '📰 The proposal adds six trains.\n\nThe vote is scheduled for Monday.');
+  const repeated = { ...edited, tldr_bullets: [article.headline, article.headline.toUpperCase() + '.', 'The city votes Monday.'] };
+  assert.equal(announcementTweet(repeated, site), '📰 City considers more late-night trains\n\nThe city votes Monday.');
+});
+
+test('keeps sensitive status visible even without a generated tweet', () => {
+  const edited = { ...article, announcement_tweet: null };
+  assert.match(announcementTweet({ ...edited, verification_status: 'debunked' }, site), /^📰 Debunked — /);
+  assert.match(announcementTweet({ ...edited, verification_status: 'unverified_rumor' }, site), /^📰 Unverified — /);
+});
+
+test('removes repeated paragraphs and filler from a saved announcement', () => {
+  const saved = { ...article, announcement_tweet: '🚆 The proposal adds six trains.\n\nThe proposal adds six trains!\n\nThe city votes Monday.\n\nInside the story' };
+  assert.equal(announcementTweet(saved, site), '🚆 The proposal adds six trains.\n\nThe city votes Monday.');
+});
+
+test('rebuilds saved tweets containing an old deployment link', () => {
+  const saved = { ...article, announcement_tweet: 'Old copy 👇\nhttps://xhappening-web.example.workers.dev/event/old' };
+  assert.doesNotMatch(announcementTweet(saved, site), /https|workers\.dev/);
+  const published = { ...saved, editorial_state: 'published', slug: 'trains' };
+  assert.equal(announcementTweet(published, site), '📰 The proposal adds six trains.\n\nThe vote is scheduled for Monday. 👇\n' + site + '/event/trains');
 });
 
 test('keeps the emoji and article link within budget even with wide characters', () => {

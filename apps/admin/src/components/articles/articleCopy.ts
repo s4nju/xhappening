@@ -33,44 +33,65 @@ const topicEmoji: Record<PreviewArticle['category'], string> = {
   memes_viral: '👀',
 };
 
-function teaser(article: PreviewArticle) {
-  if (article.verification_status === 'debunked') return 'How the claim fell apart';
-  if (article.verification_status === 'unverified_rumor') return 'What’s actually confirmed?';
-  if (article.updates?.length) return 'How it unfolded, step by step';
-  if (article.receipts.length > 1) return 'See the posts side by side';
-  if (article.receipts.length === 1) return 'Read the original post';
-  return 'Inside the story';
+function copyKey(text: string) {
+  return text.toLowerCase().replace(/[\p{Extended_Pictographic}\uFE0F]/gu, '')
+    .trim().replace(/[.!?]+$/, '').replace(/\s+/g, ' ');
+}
+
+const filler = /^(?:inside the story|read the full story|here['’]s what we know so far|how did this start)$/;
+
+function announcementBlocks(text: string) {
+  const clean = text.trim().replace(/^On XHappening today — /, '').replace(/(?:\s*👇)+$/u, '').trim();
+  // Old saved copy may already contain a link. Rebuild from the article in that case.
+  if (!clean || /https?:\/\/|www\.|\b(?:workers\.dev|xhappening\.com)\b/i.test(clean)) return [];
+
+  let blocks = clean.split(/\s*\n+\s*/);
+  if (blocks.length === 1) {
+    const [first] = new Intl.Segmenter('en', { granularity: 'sentence' }).segment(clean);
+    blocks = [first.segment.trim(), clean.slice(first.segment.length).trim()];
+  }
+  const seen = new Set<string>();
+  return blocks.filter(block => {
+    const key = copyKey(block);
+    if (!key || seen.has(key) || filler.test(key)) return false;
+    seen.add(key);
+    return true;
+  });
 }
 
 export function announcementTweet(article: PreviewArticle, site: string) {
   const url = articleUrl(article, site);
   const emoji = topicEmoji[article.category] ?? '🔎';
-  const lead = (text: string) => /\p{Extended_Pictographic}/u.test(text) ? text : `${emoji} ${text}`;
-  const closing = teaser(article);
-  const generated = article.announcement_tweet?.trim().replace(/\s*👇\s*$/u, '').replace(/^On XHappening today — /, '');
-  const choices: string[] = [];
-
-  if (generated) {
-    // Older announcements were a single paragraph. Separate the hook without
-    // breaking abbreviations, decimal numbers or quoted sentences.
-    let blocks = generated.split(/\s*\n+\s*/);
-    if (blocks.length === 1) {
-      const sentences = Array.from(new Intl.Segmenter('en', { granularity: 'sentence' }).segment(generated));
-      blocks = [sentences[0].segment.trim(), generated.slice(sentences[0].segment.length).trim()].filter(Boolean);
+  function lead(text: string) {
+    const icon = text.match(/^\p{Extended_Pictographic}\S*\s+/u)?.[0] ?? '';
+    const prefix = icon || (/\p{Extended_Pictographic}/u.test(text) ? '' : emoji + ' ');
+    text = text.slice(icon.length);
+    if (article.verification_status === 'debunked' && !/\b(debunked|false|fake)\b/i.test(text)) {
+      return prefix + 'Debunked — ' + text;
     }
-    const post = lead(blocks.join('\n\n'));
-    if (blocks.length < 3 && !post.endsWith('?')) choices.push(`${post}\n\n${closing}`);
-    choices.push(post);
+    if (article.verification_status === 'unverified_rumor' && !/\b(unverified|unconfirmed|rumou?rs?)\b/i.test(text)) {
+      return prefix + 'Unverified — ' + text;
+    }
+    return prefix + text;
   }
 
-  // Edited and pre-feature articles still have an editorial hook and stakes.
+  const blocks = announcementBlocks(article.announcement_tweet ?? '');
+  const choices: string[] = [];
+  if (blocks.length) choices.push([lead(blocks[0]), ...blocks.slice(1)].join('\n\n'));
+
+  // The summary is ordered by news, stakes, then status. Prefer complete
+  // sentences, using the shorter headline when the pair won't fit.
   const headline = article.headline.trim();
+  const [news, stakes, status] = article.tldr_bullets.map(b => b.trim());
+  for (const detail of [stakes, status]) {
+    if (!detail) continue;
+    for (const hook of [news, headline]) {
+      if (hook && copyKey(hook) !== copyKey(detail)) choices.push(lead(hook) + '\n\n' + detail);
+    }
+  }
+  if (news) choices.push(lead(news));
   const hook = lead(headline);
-  const bullets = article.tldr_bullets.map(b => b.trim()).filter(Boolean);
-  const detail = [bullets[1], ...bullets].find(b => b && b.toLowerCase() !== headline.toLowerCase()
-    && fitsTweet(`${hook}\n\n${b}`));
-  if (detail) choices.push(`${hook}\n\n${detail}\n\n${closing}`, `${hook}\n\n${detail}`);
-  choices.push(`${hook}\n\n${closing}`, hook);
+  choices.push(hook);
 
   const body = choices.find(fitsTweet) ?? `${Array.from(hook).slice(0, 125).join('')}…`;
   return url ? `${body} 👇\n${url}` : body;

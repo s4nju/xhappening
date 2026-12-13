@@ -2,9 +2,10 @@ import createClient from 'openapi-fetch';
 import type { components, paths } from '@xhappening/api-types';
 
 export const API_URL = (import.meta.env.VITE_API_URL || 'http://localhost:8787').replace(/\/+$/, '');
-export const PUBLIC_SITE_URL = (
-  import.meta.env.VITE_PUBLIC_SITE_URL || 'http://localhost:4321'
-).replace(/\/+$/, '');
+// Copied announcements go public. Never bake a deployment hostname into them.
+export const PUBLIC_SITE_URL = import.meta.env.PROD
+  ? 'https://xhappening.com'
+  : (import.meta.env.VITE_PUBLIC_SITE_URL || 'http://localhost:4321').replace(/\/+$/, '');
 
 export const api = createClient<paths>({
   baseUrl: API_URL,
