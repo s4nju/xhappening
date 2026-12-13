@@ -41,10 +41,24 @@ import {
   serializeReceipt,
   serializeStoryArc,
 } from '../services/queries.js';
+import { getStoryCover } from '../services/story-cover.js';
 import { sendResendEmail } from '../services/resend.js';
 import { verifyTurnstileToken } from '../services/turnstile.js';
 
 export const publicRoutes = new OpenAPIHono();
+
+publicRoutes.get('/story-covers/:eventId', async (c) => {
+  const id = z.string().uuid().safeParse(c.req.param('eventId'));
+  if (!id.success) return c.notFound();
+  const cover = await getStoryCover(id.data).catch((error) => {
+    console.warn('[story-cover] Unable to render thumbnail', id.data, error);
+    return null;
+  });
+  if (!cover) return c.notFound();
+  return new Response(new Uint8Array(cover), {
+    headers: { 'Content-Type': 'image/webp', 'Cache-Control': 'public, max-age=300, s-maxage=3600' },
+  });
+});
 
 // 1. GET /v1/editions/today
 const getTodayEditionRoute = createRoute({

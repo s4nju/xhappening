@@ -15,6 +15,7 @@ const headingClass = 'font-sans text-xl leading-tight font-bold tracking-tight t
 
 <aside class="flex flex-col gap-4">
   <SearchTrigger placement="sidebar" />
+  <slot />
 
   {sagas.length > 0 && (
     <section class={panelClass}>

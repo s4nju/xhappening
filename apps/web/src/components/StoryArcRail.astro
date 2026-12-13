@@ -1,0 +1,131 @@
+---
+import { getApiBaseUrl, type StoryArcSummary } from '@/lib/api';
+
+interface Props {
+  arcs: StoryArcSummary[];
+}
+
+const arcs = Astro.props.arcs.filter((arc) => arc?.event_count > 0 && arc.status !== 'resolved');
+---
+
+{arcs.length > 0 && (
+  <section aria-labelledby="arc-heading" class="border-b border-line pb-4">
+    <div class="flex min-h-12 items-center justify-between px-3.5 sm:px-4 py-2">
+      <h2 id="arc-heading" class="flex items-center gap-2 font-sans font-bold text-base text-ink">
+        <svg class="size-[18px] text-accent" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+          <path d="M4 7h11a5 5 0 0 1 0 10H9" />
+          <circle cx="5" cy="17" r="3" />
+          <circle cx="4" cy="7" r="2" fill="currentColor" />
+        </svg>
+        Story arcs
+      </h2>
+      {arcs.length > 1 && (
+        <div id="arc-controls" hidden class="gap-1">
+          {['Previous', 'Next'].map((label) => (
+            <button
+              type="button"
+              aria-label={`${label} story arc`}
+              aria-controls="arc-list"
+              class="pressable inline-flex size-8 items-center justify-center rounded-full border border-line cursor-pointer text-ink enabled:hover:bg-surface-hover enabled:hover:text-accent-text disabled:opacity-35 disabled:cursor-default"
+            >
+              <svg class:list={['size-4', label === 'Next' && 'rotate-180']} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="m15 6-6 6 6 6" />
+              </svg>
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+    <ul id="arc-list" class="clean-scroll flex gap-3 overflow-x-auto overscroll-x-contain snap-x snap-mandatory scroll-px-3.5 px-3.5 sm:scroll-px-4 sm:px-4">
+      {arcs.map((arc) => (
+        <li class="min-w-0 shrink-0 basis-[min(82%,17rem)] snap-start">
+          <a href={`/story/${arc.slug}`} class="arc-card group relative isolate flex h-full min-h-40 flex-col justify-end overflow-hidden rounded-2xl bg-surface p-3.5 text-white focus-visible:outline-offset-[-3px]">
+            <svg class="absolute inset-0 -z-20 size-full text-accent" viewBox="0 0 272 160" fill="none" aria-hidden="true">
+              <path d="M-10 76 Q14 76 36 68 Q60 60 84 45 Q120 22 154 26 Q185 29 217 39 Q251 50 286 10" stroke="currentColor" stroke-width="2" />
+              {[[36, 68], [84, 45], [154, 26], [217, 39]].map(([cx, cy]) => (
+                <circle cx={cx} cy={cy} r="5" stroke="currentColor" stroke-width="2" fill="var(--surface)" />
+              ))}
+            </svg>
+            {arc.cover_event_id && (
+              <img
+                src={`${getApiBaseUrl()}/v1/story-covers/${arc.cover_event_id}`}
+                alt=""
+                loading="lazy"
+                decoding="async"
+                fetchpriority="low"
+                class="absolute inset-0 -z-10 size-full object-cover object-[center_68%] motion-safe:transition-transform motion-safe:duration-300 motion-safe:group-hover:scale-[1.04]"
+              />
+            )}
+            <h3 class="line-clamp-3 text-base font-bold leading-tight [overflow-wrap:anywhere]">{arc.title}</h3>
+            <div class="mt-2 flex items-center gap-1.5 text-xs font-medium text-white/80 tabular-nums">
+              <span>{`${arc.event_count} ${arc.event_count === 1 ? 'article' : 'articles'}`}</span>
+              <span aria-hidden="true">·</span>
+              <span>{`${arc.day_count} ${arc.day_count === 1 ? 'day' : 'days'}`}</span>
+              <svg class="ml-auto size-4 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M4 12h16m-6-6 6 6-6 6" />
+              </svg>
+            </div>
+          </a>
+        </li>
+      ))}
+    </ul>
+  </section>
+)}
+
+<style>
+  #arc-controls:not([hidden]) {
+    display: flex;
+  }
+  .arc-card::before,
+  .arc-card::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+  }
+  .arc-card::before {
+    z-index: -1;
+    background: linear-gradient(transparent 12%, rgb(0 0 0 / 68%) 47%, rgb(0 0 0 / 96%));
+  }
+  .arc-card::after {
+    border: 1px solid rgb(255 255 255 / 17%);
+    border-radius: inherit;
+    transition: border-color 150ms ease;
+  }
+  .arc-card:hover::after {
+    border-color: var(--accent);
+  }
+</style>
+
+<script>
+  const list = document.querySelector<HTMLElement>('#arc-list');
+  list?.querySelectorAll('img').forEach((cover) => {
+    if (cover.complete && !cover.naturalWidth) cover.remove();
+    else cover.addEventListener('error', () => cover.remove(), { once: true });
+  });
+
+  const controls = document.querySelector<HTMLElement>('#arc-controls');
+  const [previous, next] = controls?.querySelectorAll('button') ?? [];
+  if (list && controls && previous && next) {
+    const sync = () => {
+      const end = list.scrollWidth - list.clientWidth;
+      controls.hidden = end <= 1;
+      previous.disabled = list.scrollLeft <= 1;
+      next.disabled = list.scrollLeft >= end - 1;
+    };
+
+    const move = (direction: number) => {
+      const [first, second] = list.children;
+      const step = second.getBoundingClientRect().left - first.getBoundingClientRect().left;
+      list.scrollBy({
+        left: direction * step,
+        behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+      });
+    };
+    previous.addEventListener('click', () => move(-1));
+    next.addEventListener('click', () => move(1));
+    list.addEventListener('scroll', sync, { passive: true });
+    new ResizeObserver(sync).observe(list);
+    sync();
+  }
+</script>

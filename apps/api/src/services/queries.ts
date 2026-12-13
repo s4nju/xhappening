@@ -116,19 +116,23 @@ export async function hydrateStoryArcSummaries(arcIds?: string[]) {
       storyArcId: events.storyArcId,
       eventCount: sql<number>`count(*)::int`,
       dayCount: sql<number>`count(distinct ${events.editionDate})::int`,
+      coverEventId: sql<string | null>`(array_agg(${events.id}
+        order by ${events.publishedAt} desc nulls last, ${events.id})
+        filter (where ${events.posterR2Key} is not null))[1]`,
     })
     .from(events)
     .where(and(inArray(events.storyArcId, ids), eq(events.editorialState, 'published')))
     .groupBy(events.storyArcId);
 
   const countMap = new Map(
-    counts.map((c) => [c.storyArcId, { eventCount: c.eventCount, dayCount: c.dayCount }]),
+    counts.map((c) => [c.storyArcId, c]),
   );
 
   return arcRows.map((a) => {
-    const stats = countMap.get(a.id) ?? { eventCount: 0, dayCount: 0 };
+    const stats = countMap.get(a.id) ?? { eventCount: 0, dayCount: 0, coverEventId: null };
     return {
       ...serializeStoryArc(a),
+      cover_event_id: stats.coverEventId,
       event_count: stats.eventCount,
       day_count: Math.max(stats.dayCount, stats.eventCount > 0 ? 1 : 0),
     };

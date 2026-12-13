@@ -160,8 +160,8 @@ if (itemListSchema) {
       homeFeed
       displayDate={shouldCarryOverFallback && !isCategoryLatestFallback ? data?.today_date_et : undefined}
       todayDate={date ? getTodayEditionDate() : undefined}
-      sectionLabel={hasStoriesToday && isEarlyEdition && fallbackEdition && data
-        ? `Today so far · ${formatDisplayDate(data.today_date_et)}`
+      sectionLabel={hasStoriesToday && isEarlyEdition && fallbackEdition
+        ? 'Today so far'
         : undefined}
       secondaryEdition={hasStoriesToday && isEarlyEdition ? fallbackEdition : null}
       enableInfiniteScroll={!isCategoryLatestFallback}

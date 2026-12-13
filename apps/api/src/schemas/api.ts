@@ -74,6 +74,7 @@ export const StoryArcSummarySchema = z
     last_updated_at: z.string(),
     event_count: z.number().int(),
     day_count: z.number().int(),
+    cover_event_id: z.string().uuid().nullable().optional(),
   })
   .openapi('StoryArcSummary');
 
@@ -211,7 +212,7 @@ export const ArchiveDateItemSchema = z
   .openapi('ArchiveDateItem');
 
 export const StoryArcDetailSchema = StoryArcSummarySchema
-  .omit({ event_count: true, day_count: true })
+  .omit({ event_count: true, day_count: true, cover_event_id: true })
   .extend({ events: z.array(EventListItemSchema.omit({ receipt_count: true })) })
   .openapi('StoryArcDetail');
 

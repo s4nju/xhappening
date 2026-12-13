@@ -144,6 +144,9 @@ importers:
       satori:
         specifier: ^0.12.1
         version: 0.12.2
+      sharp:
+        specifier: 0.34.5
+        version: 0.34.5
       undici:
         specifier: ^8.14.0
         version: 8.14.0

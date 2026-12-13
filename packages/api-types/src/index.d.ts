@@ -3072,6 +3072,8 @@ export interface components {
             last_updated_at: string;
             event_count: number;
             day_count: number;
+            /** Format: uuid */
+            cover_event_id?: string | null;
         };
         DailyEditionPayload: {
             edition_date: string;

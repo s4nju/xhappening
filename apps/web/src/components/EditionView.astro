@@ -2,8 +2,10 @@
 import type { DailyEditionPayload } from '@/lib/api';
 import { CATEGORY_MAP, formatDisplayDate, getEditionHref, type CategorySlug } from '@/lib/constants';
 import ActiveSagasSidebar from './ActiveSagasSidebar.astro';
+import BiuSidebarAd from './BiuSidebarAd.astro';
 import DateSelector from './DateSelector.astro';
 import EditionDayBlock from './EditionDayBlock.astro';
+import StoryArcRail from './StoryArcRail.astro';
 import WireEventRow from './WireEventRow.astro';
 
 interface Props {
@@ -44,11 +46,13 @@ const initialLoadedDates = [
   ...(secondaryEdition ? [secondaryEdition.edition_date] : []),
 ];
 
+const heading = category
+  ? CATEGORY_MAP[category]?.label ?? category
+  : isHomepage ? 'What Happened on Twitter Today' : 'What Happened on Twitter';
 const primaryDisplayDate = formatDisplayDate(headingDate);
 ---
 
 <div data-edition-shell data-anchor-date={anchorDate} data-category={category} data-topic-layout>
-  {/* Clean 2-Column Editorial Feed + Quiet Sticky Sidebar */}
   <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
     <div
       class="story-feed lg:col-span-8 min-w-0"
@@ -70,33 +74,13 @@ const primaryDisplayDate = formatDisplayDate(headingDate);
                 {sectionLabel}
               </div>
             )}
-            {isHomepage ? (
-              <>
-                <h1 class="font-display text-xl sm:text-2xl font-bold tracking-tight text-ink">
-                  What Happened on Twitter Today
-                </h1>
-                <div class="mt-0.5 text-xs sm:text-sm font-medium text-secondary tabular-nums">
-                  <time datetime={headingDate}>{primaryDisplayDate}</time>
-                </div>
-              </>
-            ) : category ? (
-              <>
-                <h1 class="font-display text-xl sm:text-2xl font-bold tracking-tight text-ink">
-                  {CATEGORY_MAP[category]?.label ?? category}
-                </h1>
-                <div class="mt-0.5 text-xs sm:text-sm font-medium text-secondary tabular-nums">
-                  {showEventDate ? (
-                    'Latest published coverage'
-                  ) : (
-                    <time datetime={headingDate}>{primaryDisplayDate}</time>
-                  )}
-                </div>
-              </>
-            ) : (
-              <h1 class="font-display text-2xl sm:text-3xl font-bold text-ink">
-                <span class="sr-only">What Happened on Twitter on </span>
-                <time datetime={headingDate}>{primaryDisplayDate}</time>
-              </h1>
+            <h1 class="font-display text-xl sm:text-2xl font-bold tracking-tight text-ink">
+              {heading}
+            </h1>
+            {category && showEventDate && (
+              <div class="mt-0.5 text-xs sm:text-sm font-medium text-secondary">
+                Latest published coverage
+              </div>
             )}
           </div>
 
@@ -110,6 +94,8 @@ const primaryDisplayDate = formatDisplayDate(headingDate);
             />
           </div>
         </header>
+
+        {isHomepage && <StoryArcRail arcs={edition.active_story_arcs} />}
 
         <section aria-label={`Stories for ${headingDate}`}>
           {edition.events.length > 0 ? (
@@ -177,8 +163,10 @@ const primaryDisplayDate = formatDisplayDate(headingDate);
       )}
     </div>
 
-    <div class="lg:col-span-4 lg:sticky lg:top-22 lg:mt-4">
-      <ActiveSagasSidebar activeSagas={edition.active_story_arcs} />
+    <div class="lg:col-span-4 lg:mt-4">
+      <ActiveSagasSidebar activeSagas={isHomepage ? [] : edition.active_story_arcs}>
+        {isHomepage && <BiuSidebarAd />}
+      </ActiveSagasSidebar>
     </div>
   </div>
 
