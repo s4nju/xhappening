@@ -95,7 +95,7 @@ Return STRICT JSON matching this EXACT schema (output "fact_plan" FIRST, include
   "origin_summary": "3-5 sentences: synthesized newsroom narrative with one natural date anchor, concrete details/stakes, and verbatim quote only when impactful.",
   "discourse_summary": "3-5 sentences: official/counterparty response (or one plain no-comment line), real fault line with specific arguments/voices, and concrete closing detail.",
   "update_summary": "Concise update summary if continuity.action is append_same_day_update, otherwise null",
-  "announcement_tweet": "Emoji and news in one sentence\\n\\nOne concrete consequence or revealing detail",
+  "announcement_tweet": "Punchy hook with a topic emoji and a reaction\\n\\nTease the twist without giving it away",
   "selected_receipt_ids": ["E1", "E2"],
   "entities": [
     {
@@ -152,7 +152,7 @@ export async function draftStoryBrief(params: {
     const fallbackDraft: EditorialDraftOutput = {
       headline,
       headline_candidates: [headline],
-      announcement_tweet: `🔎 ${headline}\n\nHow did this start?`,
+      announcement_tweet: `🔎 ${headline}`,
       slug_suggestion: toSlug(headline, 56),
       category: seed.category,
       verification_status: 'viral_discourse',

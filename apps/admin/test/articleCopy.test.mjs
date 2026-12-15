@@ -48,16 +48,18 @@ test('old single-paragraph tweets get a separate lead without a stock teaser', (
   assert.equal(announcementTweet(older, site), '📰 The city could add six trains.\n\nA vote is due Monday.');
 });
 
-test('edited articles use the stakes bullet and avoid repeating the headline', () => {
-  const edited = { ...article, announcement_tweet: null, tldr_bullets: [article.headline, article.tldr_bullets[1]] };
-  assert.equal(announcementTweet(edited, site), '📰 City considers more late-night trains\n\nThe vote is scheduled for Monday.');
+test('edited articles keep a single current hook in both copies without giving away the summary', () => {
+  const edited = { ...article, announcement_tweet: null };
+  const hook = '📰 City considers more late-night trains';
+  assert.equal(announcementTweet(edited, site), hook);
+  const brief = articleInfo(edited, site).split('Article reference')[0];
+  assert.ok(brief.includes(hook));
+  assert.doesNotMatch(brief, /six trains|Monday|Which routes/);
 });
 
-test('uses complete summary sentences and skips repeated facts', () => {
-  const edited = { ...article, announcement_tweet: null };
-  assert.equal(announcementTweet(edited, site), '📰 The proposal adds six trains.\n\nThe vote is scheduled for Monday.');
-  const repeated = { ...edited, tldr_bullets: [article.headline, article.headline.toUpperCase() + '.', 'The city votes Monday.'] };
-  assert.equal(announcementTweet(repeated, site), '📰 City considers more late-night trains\n\nThe city votes Monday.');
+test('uses the first complete summary sentence when the headline is too long', () => {
+  const edited = { ...article, announcement_tweet: null, headline: '車'.repeat(180) };
+  assert.equal(announcementTweet(edited, site), '📰 The proposal adds six trains.');
 });
 
 test('keeps sensitive status visible even without a generated tweet', () => {
@@ -75,7 +77,7 @@ test('rebuilds saved tweets containing an old deployment link', () => {
   const saved = { ...article, announcement_tweet: 'Old copy 👇\nhttps://xhappening-web.example.workers.dev/event/old' };
   assert.doesNotMatch(announcementTweet(saved, site), /https|workers\.dev/);
   const published = { ...saved, editorial_state: 'published', slug: 'trains' };
-  assert.equal(announcementTweet(published, site), '📰 The proposal adds six trains.\n\nThe vote is scheduled for Monday. 👇\n' + site + '/event/trains');
+  assert.equal(announcementTweet(published, site), '📰 City considers more late-night trains 👇\n' + site + '/event/trains');
 });
 
 test('keeps the emoji and article link within budget even with wide characters', () => {
@@ -94,7 +96,7 @@ test('does not duplicate emojis, link cues or a specific closing question', () =
   assert.equal(post, article.announcement_tweet + ' 👇\n' + site + '/event/trains');
 });
 
-test('image information includes all editorial sections and attributed posts without private notes or prompts', () => {
+test('image information includes all editorial sections and attributed posts without private notes', () => {
   const info = articleInfo({
     ...article,
     background_context: 'Service ended at midnight last year.',
@@ -114,6 +116,29 @@ test('image information includes all editorial sections and attributed posts wit
     'revised the agenda', 'Transit Authority @Transit', '@Council', 'Agenda attached.', 'Please send feedback.',
     'https://x.com/Council/status/123', 'https://example.org/agenda',
   ]) assert.ok(info.includes(part), part);
-  assert.ok(!info.includes(article.announcement_tweet));
+  assert.ok(info.indexOf(article.announcement_tweet) >= 0);
   assert.doesNotMatch(info, /Internal note|prompt|generate an image|undefined|null/i);
+});
+
+test('poster direction follows the formatted tweet before the article and excludes link cues', () => {
+  const published = {
+    ...article, editorial_state: 'published', slug: 'trains', verification_status: 'unverified_rumor',
+    announcement_tweet: 'The Green Line could run later. How late? 👇',
+  };
+  const info = articleInfo(published, site);
+  const [brief, reference] = info.split('Article reference');
+  const [body] = announcementTweet(published, site).split(' 👇');
+  assert.ok(brief.includes(body));
+  assert.match(brief, /Unverified —/);
+  assert.match(brief, /tweet’s mood/);
+  assert.match(brief, /leave the same question open/);
+  assert.doesNotMatch(brief, /👇|https:/);
+  assert.ok(reference.includes(article.headline));
+});
+
+test('keeps the hook and reaction emojis in the brief and adds one link cue on X', () => {
+  const body = '🚆 Missed the last train by 5 minutes? 👀\n\n🌙 How late could the Green Line run?';
+  const published = { ...article, editorial_state: 'published', slug: 'trains', announcement_tweet: body };
+  assert.equal(announcementTweet(published, site), body + ' 👇\n' + site + '/event/trains');
+  assert.ok(articleInfo(published, site).includes(body));
 });

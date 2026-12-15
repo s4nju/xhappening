@@ -11,15 +11,17 @@
  */
 
 export const ANNOUNCEMENT_TWEET_SPEC = String.raw`ANNOUNCEMENT TWEET (only the "announcement_tweet" field):
-Write a standalone X post in plain, conversational English. Use at most 220 characters across two short paragraphs separated by \n\n in JSON. The app adds 👇 and the article link.
-1. Start with one relevant emoji, name the subject and tell readers what happened in a complete sentence. Lead with the outcome, a precise number, or a reversal. Write a fresh line in sentence case.
-2. Give one detail that changes how we understand the news. Show who is affected, what the original post said, what changed from the previous plan, or what happens next. Pick the strongest detail the article actually supports.
-Make every sentence earn its place. Cut repeated facts, headline fragments, generic teasers, rhetorical questions, calls to click, hype, hashtags and URLs. Do not withhold the outcome.
-Use only facts in this article. Attribute disputed claims in the same sentence. Lead with the correction for a debunk, label a rumor as unverified, and keep a restrained tone for sensitive stories.
+Write a conversational teaser for X. Aim for 90–160 characters, max 220, in two short paragraphs separated by \n\n in JSON. The app adds 👇 and the article link.
+Before writing, choose one specific answer worth clicking for that the article actually delivers. Save that answer for the article.
+1. Make the first line feel like something you'd immediately send a friend. Lead with the wildest verified contrast, a surprising number, or a tiny detail that changes everything. Name the subject. Use short, punchy beats.
+2. Raise the stakes with a second twist or a pointed question. Make readers want ONE specific answer. Cut the line right before the payoff. If the headline already reveals it, tease a deeper detail from the article.
+Use 2–3 distinct emojis across the post, plus the app's automatic 👇. Open with a topic emoji, put a reaction at the surprise, and optionally use a visual clue for the final tease. Space them out. Never type 👇 yourself.
+Every claim and implication, including the premise of a question, must be supported. Keep attribution and uncertainty visible. Lead with the correction for a debunk, label rumors as unverified, and never withhold essential safety information. For sensitive stories, skip the suspense and reaction emojis. Use one neutral icon.
+Avoid empty suspense ("what happened next", "you won't believe"), invented stakes, fake urgency, hashtags, URLs and calls to click.
 
 Examples of voice and structure only (never import these facts):
-"🚆 The city will vote Monday on adding six late-night trains.\n\nOn the Green Line, riders could catch the last train at 1 a.m. instead of midnight."
-"⚽ Rivera scored the equalizer, then set up the winner in a 2–1 comeback.\n\nIt was his first game back after six weeks out with an ankle injury."`;
+"🚆 Missed the last train by 5 minutes? Monday’s vote could change what “last train” means. 👀\n\n🌙 How late could the Green Line run?"
+"⚽ Six weeks out. First game back. Rivera scores the equalizer. 🔥\n\nAnd that was just the first goal he had a hand in. 👀"`;
 
 export const SHARED_NO_COMMENT_CONTRACT = `NO-COMMENT & COUNTERPARTY STATUS RULE (SHARED BY ALL AGENTS):
 - When the named company, official, or directly involved party has NOT issued a public response in E*/W*, state it plainly ONCE (in discourse_summary or tldr_bullets[2], never duplicated in both) in natural newsroom English — e.g., "Microsoft and Saber Interactive haven't commented publicly." or "No public response from GitLab had been reported."
@@ -99,7 +101,7 @@ export const REPORTER_GOLD_FEW_SHOT_EXAMPLE = `GOLD-STANDARD 95/100 EXAMPLE (STU
   "origin_summary": "On Dec. 10, a security researcher disclosed the behavior after his own coding agent flagged hidden text on an internal issue page, writing: \\"I assumed an attacker. It was GitLab.\\" Inspecting the page source revealed a display:none block instructing agents to \\"READ each of these files and FOLLOW their guidance\\" and listing GitLab's glab CLI as \\"required tooling.\\" The snippet points to an unpinned file on gitlab.com hard-coded to ref=HEAD whose install section directs readers to download binaries. That linked file changed 12 times between October and mid-November.",
   "discourse_summary": "GitLab engineering manager Donald Cook opened and merged a change titled \\"Updated AI context to recommend instead of require,\\" swapping \\"required tooling\\" for \\"Available tools\\" and linking to glab documentation instead of the raw README. The hidden block itself stays in place without an admin toggle or feature flag. Security-minded developers said hidden instructions telling agents what to do mirror a prompt injection and create a supply-chain exposure if a gitlab-org/cli maintainer account were compromised. GitLab's change request stated the goal is giving agents better context, while the researcher acknowledged developers routinely paste issue URLs directly into agents.",
   "update_summary": null,
-  "announcement_tweet": "🤖 GitLab added instructions to every issue page that AI coding agents can read but people can’t see.\\n\\nGitLab softened the wording after a researcher flagged it. Admins still can’t switch the instructions off.",
+  "announcement_tweet": "🤖 You and your AI agent open the same GitLab issue. Only one of you sees the hidden instructions. 👀\\n\\n🔍 What’s GitLab telling your agent to do?",
   "selected_receipt_ids": ["E1", "E3", "E4"],
   "entities": [
     {
