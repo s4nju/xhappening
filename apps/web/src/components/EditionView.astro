@@ -34,6 +34,7 @@ const {
   enableInfiniteScroll = true,
 } = Astro.props;
 
+const showArcRail = isHomepage || Boolean(category);
 const headingDate = displayDate ?? edition.edition_date;
 const prevDate = headingDate > edition.edition_date ? edition.edition_date : edition.prev_date;
 const nextArchiveDate = edition.next_date && edition.next_date > headingDate ? edition.next_date : null;
@@ -95,7 +96,7 @@ const primaryDisplayDate = formatDisplayDate(headingDate);
           </div>
         </header>
 
-        {isHomepage && <StoryArcRail arcs={edition.active_story_arcs} />}
+        {showArcRail && <StoryArcRail arcs={edition.active_story_arcs} />}
 
         <section aria-label={`Stories for ${headingDate}`}>
           {edition.events.length > 0 ? (
@@ -164,7 +165,7 @@ const primaryDisplayDate = formatDisplayDate(headingDate);
     </div>
 
     <div class="lg:col-span-4 lg:mt-4">
-      <ActiveSagasSidebar activeSagas={isHomepage ? [] : edition.active_story_arcs}>
+      <ActiveSagasSidebar activeSagas={showArcRail ? [] : edition.active_story_arcs}>
         {isHomepage && <BiuSidebarAd />}
       </ActiveSagasSidebar>
     </div>

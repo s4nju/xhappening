@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, exists, inArray, ne, sql } from 'drizzle-orm';
 import { db } from '../db/index.js';
 import {
   appSettings,
@@ -94,7 +94,20 @@ export function serializeStoryArc(row: typeof storyArcs.$inferSelect) {
   };
 }
 
-export async function hydrateStoryArcSummaries(arcIds?: string[]) {
+export async function hydrateStoryArcSummaries(arcIds?: string[], category?: Category) {
+  // Match before limiting the rail, while keeping counts and covers for the full arc.
+  const categoryFilter = category
+    ? and(
+        ne(storyArcs.status, 'resolved'),
+        exists(
+          db.select({ id: events.id }).from(events).where(and(
+            eq(events.storyArcId, storyArcs.id),
+            eq(events.editorialState, 'published'),
+            eq(events.category, category),
+          )),
+        ),
+      )
+    : undefined;
   const arcRows =
     arcIds && arcIds.length > 0
       ? await db
@@ -105,6 +118,7 @@ export async function hydrateStoryArcSummaries(arcIds?: string[]) {
       : await db
           .select()
           .from(storyArcs)
+          .where(categoryFilter)
           .orderBy(desc(storyArcs.lastUpdatedAt))
           .limit(12);
 
@@ -304,7 +318,7 @@ export async function buildDailyEditionPayload(editionDate: string, category?: C
         .from(events)
         .where(publishedFilter)
         .orderBy(asc(events.editionDate)),
-      hydrateStoryArcSummaries(),
+      hydrateStoryArcSummaries(undefined, category),
       getLastSweepAt(),
     ]);
 
