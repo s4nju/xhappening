@@ -6,7 +6,7 @@ interface Props {
   alt: string;
   caption?: string;
   eager?: boolean;
-  maxHeightClass?: string;
+  featured?: boolean;
 }
 
 const {
@@ -14,7 +14,7 @@ const {
   alt,
   caption = alt,
   eager = false,
-  maxHeightClass = 'max-h-[560px]',
+  featured = false,
 } = Astro.props;
 ---
 
@@ -23,22 +23,72 @@ const {
   data-lightbox-src={src}
   data-lightbox-caption={caption}
   aria-label={`Inspect poster for ${alt}`}
-  class:list={[articleStyles.posterFrame, 'group/media relative block cursor-zoom-in text-left']}
+  class:list={[featured ? 'featured-poster' : articleStyles.posterFrame, 'group/media relative block cursor-zoom-in text-left']}
 >
+  {featured && <img class="poster-backdrop" src={src} alt="" aria-hidden="true" />}
   <img
     src={src}
     alt={alt}
     loading={eager ? 'eager' : 'lazy'}
     decoding="async"
     class:list={[
-      articleStyles.posterImage,
-      maxHeightClass,
+      featured
+        ? 'poster-art'
+        : [articleStyles.posterImage, 'max-h-[560px]'],
       'transition-transform duration-200 group-hover/media:scale-[1.01]',
     ]}
   />
-  <span
-    class="absolute bottom-2.5 right-2.5 rounded-full bg-black/75 text-white px-2.5 py-1 text-[11px] font-medium opacity-0 group-hover/media:opacity-100 transition-opacity duration-150 pointer-events-none"
-  >
-    Click to expand
-  </span>
+  {featured ? (
+    <span class="poster-expand" aria-hidden="true">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M14 4h6v6m0-6-6 6M10 20H4v-6m0 6 6-6" />
+      </svg>
+    </span>
+  ) : (
+    <span
+      class="absolute bottom-2.5 right-2.5 rounded-full bg-black/75 text-white px-2.5 py-1 text-[11px] font-medium opacity-0 group-hover/media:opacity-100 transition-opacity duration-150 pointer-events-none"
+    >
+      Click to expand
+    </span>
+  )}
 </button>
+
+<style>
+  .featured-poster {
+    width: 100%;
+    isolation: isolate;
+    overflow: hidden;
+    border-radius: 16px;
+    background: #090b0e;
+    padding: 14px 0;
+  }
+  .poster-backdrop {
+    position: absolute;
+    inset: -12%;
+    width: 124%;
+    max-width: none;
+    height: 124%;
+    object-fit: cover;
+    filter: blur(24px);
+    opacity: .46;
+    z-index: -1;
+  }
+  .poster-art {
+    display: block;
+    margin: auto;
+    width: auto;
+    max-width: 100%;
+    max-height: clamp(220px, 60vw, 280px);
+    border-radius: 8px;
+    box-shadow: 0 6px 22px #0008, 0 0 0 1px #ffffff24;
+  }
+  .poster-expand {
+    position: absolute;
+    right: 12px;
+    bottom: 12px;
+    padding: 8px;
+    border-radius: 50%;
+    background: #0009;
+    color: white;
+  }
+</style>

@@ -126,6 +126,28 @@ const jsonLdList = Array.isArray(jsonLd) ? jsonLd : jsonLd ? [jsonLd] : [];
     {jsonLdList.map((schema) => (
       <script is:inline type="application/ld+json" set:html={JSON.stringify(schema)} />
     ))}
+    <script>
+      const key = import.meta.env.PUBLIC_POSTHOG_KEY?.trim();
+      if (import.meta.env.PROD && key) {
+        import('posthog-js/dist/module.slim.no-external').then(({ default: posthog }) => {
+          posthog.init(key, {
+            api_host: import.meta.env.PUBLIC_POSTHOG_HOST?.trim() || 'https://us.i.posthog.com',
+            capture_pageview: true,
+            capture_pageleave: true,
+            autocapture: false,
+            rageclick: false,
+            person_profiles: 'never',
+            disable_session_recording: true,
+            disable_surveys: true,
+            advanced_disable_flags: true,
+            before_send: (event) =>
+              event?.event === '$pageview' || event?.event === '$pageleave' ? event : null,
+          });
+        }).catch(() => {
+          // Analytics may be blocked by the browser.
+        });
+      }
+    </script>
   </head>
   <body class="bg-bg text-ink min-h-dvh flex flex-col">
     <a

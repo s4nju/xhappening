@@ -27,6 +27,7 @@
     "boring-avatars-vanilla": "^1.0.2",
     "clsx": "^2.1.1",
     "openapi-fetch": "^0.13.5",
+    "posthog-js": "^1.459.0",
     "tailwind-merge": "^3.0.2",
     "tailwindcss": "^4.0.15"
   },

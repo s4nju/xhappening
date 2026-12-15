@@ -614,6 +614,12 @@ const jsonLd = event
         {/* Flat X-Style Article Reading Stream on Pure #000000 */}
         {hasBodyStream && (
           <div class="px-4 sm:px-6 py-5 space-y-7">
+            {posterUrl && (
+              <figure>
+                <ArticlePoster src={posterUrl} alt={event.headline} eager featured />
+              </figure>
+            )}
+
             {/* Quick Summary / Key Takeaways (Featured-Snippet Answer First) */}
             {tldrBullets.length > 0 && (
               <section aria-label="Quick summary" class="space-y-3">
@@ -633,31 +639,15 @@ const jsonLd = event
               </section>
             )}
 
-            {/* Attached Poster + Lead Catalyst Post (tweet comes under the poster, as on Twitter) */}
-            {(posterUrl || leadReceipt) && (
-              <div class="space-y-3">
-                {posterUrl && (
-                  <figure>
-                    <ArticlePoster
-                      src={posterUrl}
-                      alt={event.headline}
-                      eager={true}
-                      maxHeightClass="max-h-[640px]"
-                    />
-                  </figure>
+            {leadReceipt && (
+              <section aria-label="The post that started it" class="space-y-2">
+                {!posterUrl && (
+                  <div class={articleStyles.sectionLabel}>
+                    The post driving the story
+                  </div>
                 )}
-
-                {leadReceipt && (
-                  <section aria-label="The post that started it" class="space-y-2">
-                    {!posterUrl && (
-                      <div class={articleStyles.sectionLabel}>
-                        The post driving the story
-                      </div>
-                    )}
-                    <ReceiptCard receipt={leadReceipt} variant="compact" />
-                  </section>
-                )}
-              </div>
+                <ReceiptCard receipt={leadReceipt} variant="compact" />
+              </section>
             )}
 
             {/* Background Context ("Previously") when continuing an earlier story */}

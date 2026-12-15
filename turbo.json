@@ -4,10 +4,13 @@
   "globalEnv": ["NODE_ENV"],
   "tasks": {
     "build": {
+      "inputs": ["$TURBO_DEFAULT$", ".env", ".env.local", ".env.production", ".env.production.local"],
       "dependsOn": ["^build"],
       "env": [
         "PUBLIC_API_URL",
         "PUBLIC_CDN_URL",
+        "PUBLIC_POSTHOG_KEY",
+        "PUBLIC_POSTHOG_HOST",
         "PUBLIC_SITE_URL",
         "PUBLIC_TURNSTILE_SITE_KEY",
         "VITE_API_URL",
