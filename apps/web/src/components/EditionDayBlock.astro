@@ -56,6 +56,6 @@ const { edition, category, sectionLabel, jumpRange, showBackToTop = false } = As
   </div>
 
   <section aria-label={`Stories for ${edition.edition_date}`}>
-    {edition.events.map((event) => <WireEventRow event={event} categoryDate={edition.edition_date} />)}
+    {edition.events.map((event) => <WireEventRow featuredPoster event={event} categoryDate={edition.edition_date} />)}
   </section>
 </div>

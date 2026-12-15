@@ -9,9 +9,10 @@ interface Props {
   event: Omit<EventListItem, 'receipt_count'> & Pick<Partial<EventListItem>, 'receipt_count'>;
   categoryDate?: string;
   showDate?: boolean;
+  featuredPoster?: boolean;
 }
 
-const { event, categoryDate, showDate = false } = Astro.props;
+const { event, categoryDate, showDate = false, featuredPoster = false } = Astro.props;
 const categoryInfo = CATEGORY_MAP[event.category] ?? {
   label: event.category,
   shortLabel: event.category,
@@ -120,7 +121,7 @@ const heatBadge =
     {/* Attached Article Poster (Twitter/X style media frame) */}
     {posterUrl && (
       <div class="mt-3">
-        <ArticlePoster src={posterUrl} alt={event.headline} />
+        <ArticlePoster src={posterUrl} alt={event.headline} featured={featuredPoster} />
       </div>
     )}
 

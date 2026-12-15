@@ -1,4 +1,5 @@
 ---
+import { inlineImage } from '@/lib/uploaded-image';
 import { articleStyles } from '@/lib/article-styles';
 
 interface Props {
@@ -16,6 +17,7 @@ const {
   eager = false,
   featured = false,
 } = Astro.props;
+const preview = inlineImage(src);
 ---
 
 <button
@@ -25,9 +27,10 @@ const {
   aria-label={`Inspect poster for ${alt}`}
   class:list={[featured ? 'featured-poster' : articleStyles.posterFrame, 'group/media relative block cursor-zoom-in text-left']}
 >
-  {featured && <img class="poster-backdrop" src={src} alt="" aria-hidden="true" />}
+  {featured && <img class="poster-backdrop" loading={eager ? 'eager' : 'lazy'} {...preview} decoding="async" alt="" aria-hidden="true" />}
   <img
-    src={src}
+    {...preview}
+    fetchpriority={eager ? 'high' : 'auto'}
     alt={alt}
     loading={eager ? 'eager' : 'lazy'}
     decoding="async"

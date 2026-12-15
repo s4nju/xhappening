@@ -1,4 +1,5 @@
 ---
+import { inlineImage } from '@/lib/uploaded-image';
 import ProfileAvatar from '@/components/ProfileAvatar.astro';
 import { articleStyles } from '@/lib/article-styles';
 import type { Receipt } from '@/lib/api';
@@ -222,7 +223,8 @@ const copyQuotePayload = `“${receipt.content_snapshot.trim()}” — ${receipt
           class="group/media relative block w-full mb-3 rounded-xl border border-line overflow-hidden bg-surface-subtle cursor-zoom-in text-left"
         >
           <img
-            src={receipt.media_url}
+            {...inlineImage(receipt.media_url)}
+            decoding="async"
             alt={`Media from ${handleDisplay}`}
             class="w-full max-h-[420px] object-contain transition-transform duration-200 group-hover/media:scale-[1.015]"
             loading="lazy"

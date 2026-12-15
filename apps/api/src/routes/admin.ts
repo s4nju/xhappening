@@ -66,6 +66,7 @@ import {
   serializeReceipt,
   sortEventsForWire,
 } from '../services/queries.js';
+import { prepareAdminImage } from '../services/admin-image.js';
 import { resolveCdnUrl, uploadBufferToR2 } from '../services/r2.js';
 import { sendResendEmail } from '../services/resend.js';
 import { editorialConfig } from '../pipeline/editorial/editorial-config.js';
@@ -2247,19 +2248,13 @@ const uploadPosterImageRoute = createRoute({
   responses: UploadImageResponses,
 });
 
-const ALLOWED_IMAGE_TYPES: Record<string, string> = {
-  'image/png': 'png',
-  'image/jpeg': 'jpg',
-  'image/webp': 'webp',
-  'image/gif': 'gif',
-};
 const MAX_UPLOAD_BYTES = 8 * 1024 * 1024; // 8 MB
 
-async function parseUploadedImageRequest(req: {
+async function uploadAdminImage(folder: 'receipts' | 'posters', req: {
   header: (name: string) => string | undefined;
   formData: () => Promise<FormData>;
   json: () => Promise<unknown>;
-}): Promise<{ buffer: Buffer; mimeType: string; ext: string } | { error: string }> {
+}): Promise<{ error: string } | { r2_key: string; url: string; bytes: number; mocked: boolean }> {
   const contentTypeHeader = req.header('content-type') ?? '';
   let buffer: Buffer;
   let mimeType: string;
@@ -2287,63 +2282,36 @@ async function parseUploadedImageRequest(req: {
     buffer = Buffer.from(stripped, 'base64');
   }
 
-  const ext = ALLOWED_IMAGE_TYPES[mimeType];
-  if (!ext) {
-    return { error: `Unsupported image type: ${mimeType}` };
-  }
   if (buffer.byteLength === 0 || buffer.byteLength > MAX_UPLOAD_BYTES) {
     return { error: 'Image must be between 1 byte and 8 MB' };
   }
 
-  return { buffer, mimeType, ext };
+  const baseKey = `${folder}/${todayET()}/${crypto.randomUUID()}`;
+  let images;
+  try {
+    images = await prepareAdminImage(baseKey, buffer, mimeType);
+  } catch {
+    return { error: 'Invalid image. Use a matching PNG, JPEG, WebP or GIF up to 50 megapixels.' };
+  }
+
+  await Promise.all(images.previews.map(uploadBufferToR2));
+  const uploaded = await uploadBufferToR2(images.primary);
+  return {
+    r2_key: uploaded.key,
+    url: uploaded.url,
+    bytes: uploaded.bytes,
+    mocked: uploaded.mocked,
+  };
 }
 
 adminRoutes.openapi(uploadReceiptImageRoute, async (c) => {
-  const parsed = await parseUploadedImageRequest(c.req);
-  if ('error' in parsed) {
-    return c.json({ error: parsed.error }, 400);
-  }
-
-  const key = `receipts/${todayET()}/${crypto.randomUUID()}.${parsed.ext}`;
-  const uploaded = await uploadBufferToR2({
-    key,
-    body: parsed.buffer,
-    contentType: parsed.mimeType,
-  });
-
-  return c.json(
-    {
-      r2_key: uploaded.key,
-      url: uploaded.url,
-      bytes: uploaded.bytes,
-      mocked: uploaded.mocked,
-    },
-    201,
-  );
+  const result = await uploadAdminImage('receipts', c.req);
+  return 'error' in result ? c.json(result, 400) : c.json(result, 201);
 });
 
 adminRoutes.openapi(uploadPosterImageRoute, async (c) => {
-  const parsed = await parseUploadedImageRequest(c.req);
-  if ('error' in parsed) {
-    return c.json({ error: parsed.error }, 400);
-  }
-
-  const key = `posters/${todayET()}/${crypto.randomUUID()}.${parsed.ext}`;
-  const uploaded = await uploadBufferToR2({
-    key,
-    body: parsed.buffer,
-    contentType: parsed.mimeType,
-  });
-
-  return c.json(
-    {
-      r2_key: uploaded.key,
-      url: uploaded.url,
-      bytes: uploaded.bytes,
-      mocked: uploaded.mocked,
-    },
-    201,
-  );
+  const result = await uploadAdminImage('posters', c.req);
+  return 'error' in result ? c.json(result, 400) : c.json(result, 201);
 });
 
 // ============================================================================

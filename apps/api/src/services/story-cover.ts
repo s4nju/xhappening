@@ -5,7 +5,7 @@ import { events } from '../db/schema.js';
 import { resolveCdnUrl } from './r2.js';
 
 // Only process our poster uploads. Never fetch an external URL from an article.
-const posterKey = /^posters\/\d{4}-\d{2}-\d{2}\/[a-f0-9-]{36}\.(?:png|jpg|webp|gif)$/;
+const posterKey = /^posters\/\d{4}-\d{2}-\d{2}\/[a-f0-9-]{36}\.(?:png|jpg|webp|gif|v1-\d{1,4}x\d{1,4}\.webp)$/;
 const covers = new Map<string, { expires: number; result: Promise<Buffer | null> }>();
 
 // Share in-flight renders and avoid a fresh database lookup per card on each page load.
